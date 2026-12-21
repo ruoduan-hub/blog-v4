@@ -1,22 +1,8 @@
-/* Subtle page transition: never traps LCP content at opacity 0 */
-@keyframes page-enter {
-  from {
-    transform: translateY(3px);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-.page-transition {
-  animation: page-enter 0.16s cubic-bezier(0.25, 0.1, 0.25, 1) both;
-}
-
-/* Gentle scroll-triggered lift for below-the-fold sections */
+/* Gentle scroll-triggered lift for below-the-fold sections (used by ScrollReveal on /about) */
 @keyframes scroll-reveal {
   from {
     opacity: 0.72;
-    transform: translateY(12px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;

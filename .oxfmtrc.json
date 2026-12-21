@@ -15,6 +15,7 @@
     "public/**",
     "out/**",
     "yarn.lock",
-    "data/blog/**"
+    "data/blog/**",
+    "next-env.d.ts"
   ]
 }

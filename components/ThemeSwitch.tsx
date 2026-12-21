@@ -94,7 +94,7 @@ const ThemeSwitch = () => {
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((prev) => !prev)}
-        className="hover:text-primary-600 dark:hover:text-primary-400 inline-flex size-9 items-center justify-center rounded-md text-gray-700 transition-colors hover:bg-gray-100 motion-reduce:transition-none dark:text-gray-300 dark:hover:bg-gray-900"
+        className="hover:border-primary-600 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 inline-flex size-9 cursor-pointer items-center justify-center rounded-none border border-[#C5C6C0] bg-[#FDFDFC] text-gray-700 transition-colors active:scale-[0.98] motion-reduce:transition-none dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-300"
       >
         {mounted ? (
           resolvedTheme === 'dark' ? (
@@ -114,7 +114,7 @@ const ThemeSwitch = () => {
           tabIndex={-1}
           aria-label="外观主题选项"
           onKeyDown={handleMenuKeyDown}
-          className="absolute top-full right-0 z-50 mt-2 w-36 origin-top-right rounded-lg border border-gray-200 bg-white p-1 shadow-md dark:border-gray-800 dark:bg-gray-950"
+          className="absolute top-full right-0 z-50 mt-2 w-40 origin-top-right divide-y divide-[#DFDFDA] rounded-none border border-[#C5C6C0] bg-[#FDFDFC] dark:divide-[#23262D] dark:border-[#343842] dark:bg-[#16181C]"
         >
           {THEME_OPTIONS.map((option, index) => {
             const Icon = option.icon
@@ -130,10 +130,10 @@ const ThemeSwitch = () => {
                 role="menuitemradio"
                 aria-checked={isActive}
                 onClick={() => handleSelect(option.value)}
-                className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-sm transition-colors motion-reduce:transition-none ${
+                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-none px-3 py-2 text-sm transition-colors motion-reduce:transition-none ${
                   isActive
-                    ? 'bg-primary-50 text-primary-700 dark:bg-primary-950/60 dark:text-primary-300 font-medium'
-                    : 'text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-900'
+                    ? 'border-primary-500 text-primary-700 dark:border-primary-400 dark:text-primary-400 border-l-2 bg-[#ECECE8] font-medium dark:bg-[#1E2026]'
+                    : 'border-l-2 border-transparent text-gray-700 hover:bg-[#ECECE8]/60 dark:text-gray-300 dark:hover:bg-[#1E2026]/60'
                 }`}
               >
                 <span className="flex items-center gap-2">
@@ -142,7 +142,7 @@ const ThemeSwitch = () => {
                 </span>
                 {isActive && (
                   <Check
-                    className="text-primary-600 dark:text-primary-400 size-3.5 shrink-0"
+                    className="text-primary-700 dark:text-primary-400 size-3.5 shrink-0"
                     strokeWidth={1.75}
                     aria-hidden="true"
                   />

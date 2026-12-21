@@ -32,8 +32,8 @@ const basePath = process.env.BASE_PATH || ''
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#090e0e' },
+    { media: '(prefers-color-scheme: light)', color: '#F6F6F4' },
+    { media: '(prefers-color-scheme: dark)', color: '#0F1012' },
   ],
 }
 
@@ -54,7 +54,7 @@ export const metadata: Metadata = {
       {
         rel: 'mask-icon',
         url: `${basePath}/static/favicons/safari-pinned-tab.svg`,
-        color: '#2d8a80',
+        color: '#C84632',
       },
     ],
   },
@@ -99,7 +99,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${geist.variable} ${geistMono.variable} scroll-smooth`}
       suppressHydrationWarning
     >
-      <body className="bg-background text-foreground pl-[calc(100vw-100%)] antialiased">
+      <body className="bg-[#F6F6F4] pl-[calc(100vw-100%)] text-[#141517] antialiased dark:bg-[#0F1012] dark:text-[#F2F3F5]">
         <ThemeProviders>
           <Analytics analyticsConfig={siteMetadata.analytics as AnalyticsConfig} />
           <SectionContainer>

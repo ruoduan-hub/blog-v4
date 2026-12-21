@@ -8,21 +8,32 @@ import siteMetadata from '@/data/siteMetadata'
 
 const MAX_DISPLAY = 5
 
-export default function Home({ posts }: { posts: CoreContent<Blog>[] }) {
+export default function Home({
+  posts,
+  tagCount = 0,
+}: {
+  posts: CoreContent<Blog>[]
+  tagCount?: number
+}) {
   const displayPosts = posts.slice(0, MAX_DISPLAY)
 
   return (
     <>
-      <LabHero postCount={posts.length} />
-      <section className="border-t border-gray-200 dark:border-gray-800">
-        <div className="flex items-baseline justify-between gap-4 pt-8 pb-2">
-          <h2 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-gray-50">
-            最新文章
-          </h2>
+      <LabHero postCount={posts.length} tagCount={tagCount} />
+      <section className="border-t border-[#DFDFDA] dark:border-[#23262D]">
+        <div className="flex items-baseline justify-between gap-4 border-b border-[#DFDFDA] py-4 dark:border-[#23262D]">
+          <div className="flex items-baseline gap-3">
+            <h2 className="text-lg font-semibold tracking-tight text-[#141517] dark:text-[#F2F3F5]">
+              最新文章
+            </h2>
+            <span className="font-mono text-xs tracking-[0.06em] text-[#5D6169] tabular-nums dark:text-[#8E939E]">
+              LATEST {String(displayPosts.length).padStart(2, '0')} / {posts.length}
+            </span>
+          </div>
           {posts.length > MAX_DISPLAY && (
             <Link
               href="/blog"
-              className="text-primary-700 hover:text-primary-600 dark:text-primary-400 dark:hover:text-primary-300 text-sm font-medium transition-colors"
+              className="text-primary-700 hover:text-primary-600 dark:text-primary-400 dark:hover:text-primary-300 font-mono text-xs font-semibold tracking-wide transition-colors"
               aria-label="查看所有文章"
             >
               全部文章 →

@@ -75,13 +75,13 @@ export function GiscusComments(_props: GiscusCommentsProps) {
 
   if (missing.length > 0) {
     return (
-      <p className="rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300">
+      <p className="rounded-none border border-[#C5C6C0] bg-[#FDFDFC] px-4 py-3 text-sm text-gray-600 dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-400">
         Giscus 评论未配置：缺少 {missing.join(', ')}。 请访问{' '}
         <a
           href="https://giscus.app"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-primary-500 underline"
+          className="text-primary-700 dark:text-primary-400 underline"
         >
           giscus.app
         </a>{' '}

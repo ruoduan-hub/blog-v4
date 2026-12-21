@@ -13,24 +13,36 @@ function PostFeedItem({ post }: { post: CoreContent<Blog> }) {
   const { slug, date, title, summary, tags } = post
 
   return (
-    <li className="py-7">
-      <article className="grid gap-3 md:grid-cols-[132px_1fr] md:items-baseline md:gap-6">
+    <li className="group relative px-4 py-6 transition-colors duration-150 hover:bg-[#FDFDFC] dark:hover:bg-[#16181C]">
+      <span
+        aria-hidden="true"
+        className="bg-primary-500 dark:bg-primary-400 pointer-events-none absolute inset-y-0 left-0 w-[2px] opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+      />
+      <article className="grid gap-2.5 md:grid-cols-[124px_1fr] md:items-baseline md:gap-6">
         <time
           dateTime={date}
-          className="font-mono text-xs leading-6 font-medium text-gray-600 tabular-nums dark:text-gray-400"
+          className="font-mono text-xs leading-6 font-medium text-[#5D6169] tabular-nums dark:text-[#8E939E]"
           suppressHydrationWarning
         >
           {formatDate(date, siteMetadata.locale)}
         </time>
         <div className="min-w-0">
-          <h3 className="text-xl leading-7 font-semibold tracking-[-0.015em]">
-            <Link
-              href={`/blog/${slug}`}
-              className="hover:text-primary-600 dark:hover:text-primary-400 text-gray-950 transition-colors dark:text-gray-50"
+          <div className="flex items-baseline justify-between gap-4">
+            <h3 className="min-w-0 text-lg leading-7 font-semibold tracking-[-0.015em] sm:text-xl">
+              <Link
+                href={`/blog/${slug}`}
+                className="group-hover:text-primary-700 dark:group-hover:text-primary-400 text-[#141517] transition-colors duration-150 dark:text-[#F2F3F5]"
+              >
+                {title}
+              </Link>
+            </h3>
+            <span
+              aria-hidden="true"
+              className="text-primary-600 dark:text-primary-400 hidden shrink-0 font-mono text-xs opacity-0 transition-opacity duration-150 group-hover:opacity-100 sm:inline"
             >
-              {title}
-            </Link>
-          </h3>
+              →
+            </span>
+          </div>
           {tags.length > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {tags.map((tag) => (
@@ -39,7 +51,7 @@ function PostFeedItem({ post }: { post: CoreContent<Blog> }) {
             </div>
           )}
           {summary && (
-            <p className="mt-3 line-clamp-2 max-w-[65ch] text-sm leading-7 text-gray-600 dark:text-gray-400">
+            <p className="mt-3 line-clamp-2 max-w-[66ch] text-sm leading-7 text-[#5D6169] dark:text-[#8E939E]">
               {summary}
             </p>
           )}
@@ -51,11 +63,11 @@ function PostFeedItem({ post }: { post: CoreContent<Blog> }) {
 
 export function PostFeed({ posts }: PostFeedProps) {
   if (!posts.length) {
-    return <p className="py-10 text-sm text-gray-600 dark:text-gray-400">还没有文章。</p>
+    return <p className="py-10 text-sm text-[#5D6169] dark:text-[#8E939E]">还没有文章。</p>
   }
 
   return (
-    <ul className="divide-y divide-gray-200 dark:divide-gray-800">
+    <ul className="divide-y divide-[#DFDFDA] dark:divide-[#23262D]">
       {posts.map((post) => (
         <PostFeedItem key={post.slug} post={post} />
       ))}

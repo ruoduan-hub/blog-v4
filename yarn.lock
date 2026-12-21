@@ -2739,6 +2739,7 @@ __metadata:
     husky: ^9.0.0
     lint-staged: ^13.0.0
     lucide-react: ^1.21.0
+    motion: ^15.0.3
     next: 16.5.3
     next-themes: ^0.4.6
     oxfmt: ^0.83.0
@@ -3665,6 +3666,27 @@ __metadata:
   version: 0.2.2
   resolution: "format@npm:0.2.2"
   checksum: 646a60e1336250d802509cf24fb801e43bd4a70a07510c816fa133aa42cdbc9c21e66e9cc0801bb183c5b031c9d68be62e7fbb6877756e52357850f92aa28799
+  languageName: node
+  linkType: hard
+
+"framer-motion@npm:15.0.3":
+  version: 15.0.3
+  resolution: "framer-motion@npm:15.0.3"
+  dependencies:
+    motion-dom: 15.0.3
+    motion-utils: 15.0.0
+  peerDependencies:
+    react: ^18.0.0 || ^19.0.0
+    react-dom: ^18.0.0 || ^19.0.0
+    remix: ^3.1.0
+  peerDependenciesMeta:
+    react:
+      optional: true
+    react-dom:
+      optional: true
+    remix:
+      optional: true
+  checksum: 4ad7985ba5b4efbad36838b05dc744c7ebe1ac052c480db83a85e74a571ec4423c5cc7682b87ea35d8429d83747c95f286036d7a8c2ab06f85dcc49f18465e3d
   languageName: node
   linkType: hard
 
@@ -5754,6 +5776,42 @@ __metadata:
   version: 0.5.2
   resolution: "moo@npm:0.5.2"
   checksum: 5a41ddf1059fd0feb674d917c4774e41c877f1ca980253be4d3aae1a37f4bc513f88815041243f36f5cf67a62fb39324f3f997cf7fb17b6cb00767c165e7c499
+  languageName: node
+  linkType: hard
+
+"motion-dom@npm:15.0.3":
+  version: 15.0.3
+  resolution: "motion-dom@npm:15.0.3"
+  dependencies:
+    motion-utils: 15.0.0
+  checksum: 5373b6194e83dc25ac3cc48cd3d946d7839ddb90e674db77cd68dce9005e6e3bc3806a40f8616bd8e259afda96cc54c4c6f3adb0d53bf16085760f1109abffbd
+  languageName: node
+  linkType: hard
+
+"motion-utils@npm:15.0.0":
+  version: 15.0.0
+  resolution: "motion-utils@npm:15.0.0"
+  checksum: 1122b45213fc6e3397e5ca8e7cdcaec4407f6cc23fea711ca642de59f1d707e23db88fae9f1f4c26024750abebb0bd3b59cb8be5f91324fc4b66580a0c7a4ec7
+  languageName: node
+  linkType: hard
+
+"motion@npm:^15.0.3":
+  version: 15.0.3
+  resolution: "motion@npm:15.0.3"
+  dependencies:
+    framer-motion: 15.0.3
+  peerDependencies:
+    react: ^18.0.0 || ^19.0.0
+    react-dom: ^18.0.0 || ^19.0.0
+    remix: ^3.1.0
+  peerDependenciesMeta:
+    react:
+      optional: true
+    react-dom:
+      optional: true
+    remix:
+      optional: true
+  checksum: a8852a254995435e1c7c3fac731abcfc4f8b57f33cf303008eb57b937f27a34ecd6a0592da474e4cdca979c2be14bfe33e8373e907e8b40bb042ab89be009b96
   languageName: node
   linkType: hard
 

@@ -1,6 +1,6 @@
 {
-  "name": "R D",
-  "short_name": "R D",
+  "name": "CHAD LAB",
+  "short_name": "CHAD LAB",
   "icons": [
     {
       "src": "/static/favicons/android-chrome-192x192.png",
@@ -19,7 +19,7 @@
       "purpose": "any maskable"
     }
   ],
-  "theme_color": "#000000",
-  "background_color": "#000000",
+  "theme_color": "#F6F6F4",
+  "background_color": "#0F1012",
   "display": "standalone"
 }

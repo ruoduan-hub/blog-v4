@@ -2,6 +2,7 @@
 
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 
 export default function Pre({ children }: { children: React.ReactNode }) {
   const preRef = useRef<HTMLPreElement>(null)
@@ -20,7 +21,9 @@ export default function Pre({ children }: { children: React.ReactNode }) {
     const code = preRef.current?.textContent
     if (!code) return
 
-    await navigator.clipboard.writeText(code)
+    const success = await copyToClipboard(code)
+    if (!success) return
+
     setCopied(true)
     if (timerRef.current) {
       window.clearTimeout(timerRef.current)
@@ -29,25 +32,37 @@ export default function Pre({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="group relative">
-      <button
-        aria-label={copied ? '已复制' : '复制代码'}
-        title={copied ? '已复制' : '复制代码'}
-        className={`absolute top-2.5 right-2.5 z-10 inline-flex size-8 cursor-pointer items-center justify-center rounded-md border transition-all focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 ${
-          copied
-            ? 'border-primary-400 bg-primary-50 text-primary-700 opacity-100 dark:border-primary-600 dark:bg-primary-950 dark:text-primary-300'
-            : 'hover:border-primary-300 hover:text-primary-700 dark:hover:border-primary-700 dark:hover:text-primary-300 border-gray-200 bg-white/95 text-gray-600 dark:border-gray-700 dark:bg-gray-900/95 dark:text-gray-300'
-        }`}
-        onClick={onCopy}
-        type="button"
-      >
-        {copied ? (
-          <Check aria-hidden="true" className="size-4" strokeWidth={1.75} />
-        ) : (
-          <Copy aria-hidden="true" className="size-4" strokeWidth={1.75} />
-        )}
-      </button>
-      <pre ref={preRef}>{children}</pre>
+    <div className="group relative my-6 overflow-hidden rounded-none border border-[#C5C6C0] bg-[#E4E4DF] dark:border-[#343842] dark:bg-[#0B0C0E]">
+      <div className="flex items-center justify-between border-b border-[#DFDFDA] bg-[#ECECE8] px-3 py-1.5 dark:border-[#23262D] dark:bg-[#16181C]">
+        <span className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.12em] text-gray-600 uppercase dark:text-gray-400">
+          <span
+            aria-hidden="true"
+            className="bg-primary-500 dark:bg-primary-400 size-1.5 shrink-0"
+          />
+          CODE
+        </span>
+        <button
+          aria-label={copied ? '已复制代码' : '复制代码'}
+          title={copied ? '已复制代码' : '复制代码'}
+          className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-none border px-2.5 font-mono text-[11px] font-medium transition-colors active:scale-[0.98] ${
+            copied
+              ? 'border-primary-600 bg-primary-600 text-white'
+              : 'hover:border-primary-600 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 border-[#C5C6C0] bg-[#FDFDFC] text-gray-700 dark:border-[#343842] dark:bg-[#0B0C0E] dark:text-gray-300'
+          }`}
+          onClick={onCopy}
+          type="button"
+        >
+          {copied ? (
+            <Check aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+          ) : (
+            <Copy aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+          )}
+          <span>{copied ? '已复制' : '复制'}</span>
+        </button>
+      </div>
+      <pre ref={preRef} className="my-0! rounded-none! border-0! bg-transparent!">
+        {children}
+      </pre>
     </div>
   )
 }

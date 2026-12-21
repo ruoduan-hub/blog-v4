@@ -34,41 +34,41 @@ function Pagination({ totalPages, currentPage, basePath }: PaginationProps) {
   return (
     <nav
       aria-label="分页导航"
-      className="mt-4 flex items-center justify-between border-t border-gray-200 pt-6 pb-8 text-sm dark:border-gray-800"
+      className="mt-6 flex items-center justify-between border-t border-[#DFDFDA] pt-6 pb-8 text-sm dark:border-[#23262D]"
     >
       {prevPage ? (
         <Link
           href={prevHref}
           rel="prev"
-          className="hover:border-primary-300 hover:text-primary-700 dark:hover:border-primary-800 dark:hover:text-primary-300 inline-flex h-9 items-center rounded-md border border-gray-200 bg-white px-3.5 font-medium text-gray-800 transition-colors active:scale-[0.98] dark:border-gray-800 dark:bg-gray-950 dark:text-gray-200"
+          className="hover:border-primary-600 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 inline-flex h-9 items-center rounded-none border border-[#C5C6C0] bg-[#FDFDFC] px-3.5 font-medium text-gray-900 transition-colors active:scale-[0.98] dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-100"
         >
           ← 上一页
         </Link>
       ) : (
         <span
           aria-disabled="true"
-          className="inline-flex h-9 items-center rounded-md border border-gray-200/70 bg-gray-50 px-3.5 font-medium text-gray-400 select-none dark:border-gray-800/70 dark:bg-gray-900/50 dark:text-gray-600"
+          className="inline-flex h-9 items-center rounded-none border border-[#DFDFDA] bg-[#ECECE8]/70 px-3.5 font-medium text-gray-500 select-none dark:border-[#23262D] dark:bg-[#0B0C0E]/70 dark:text-gray-500"
         >
           ← 上一页
         </span>
       )}
 
-      <span className="font-mono text-xs font-medium text-gray-600 tabular-nums dark:text-gray-400">
-        {currentPage} / {totalPages}
+      <span className="font-mono text-xs font-medium tracking-wider text-gray-600 uppercase tabular-nums dark:text-gray-400">
+        {`PAGE ${String(currentPage).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')}`}
       </span>
 
       {nextPage ? (
         <Link
           href={nextHref}
           rel="next"
-          className="hover:border-primary-300 hover:text-primary-700 dark:hover:border-primary-800 dark:hover:text-primary-300 inline-flex h-9 items-center rounded-md border border-gray-200 bg-white px-3.5 font-medium text-gray-800 transition-colors active:scale-[0.98] dark:border-gray-800 dark:bg-gray-950 dark:text-gray-200"
+          className="hover:border-primary-600 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 inline-flex h-9 items-center rounded-none border border-[#C5C6C0] bg-[#FDFDFC] px-3.5 font-medium text-gray-900 transition-colors active:scale-[0.98] dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-100"
         >
           下一页 →
         </Link>
       ) : (
         <span
           aria-disabled="true"
-          className="inline-flex h-9 items-center rounded-md border border-gray-200/70 bg-gray-50 px-3.5 font-medium text-gray-400 select-none dark:border-gray-800/70 dark:bg-gray-900/50 dark:text-gray-600"
+          className="inline-flex h-9 items-center rounded-none border border-[#DFDFDA] bg-[#ECECE8]/70 px-3.5 font-medium text-gray-500 select-none dark:border-[#23262D] dark:bg-[#0B0C0E]/70 dark:text-gray-500"
         >
           下一页 →
         </span>
@@ -100,24 +100,36 @@ export default function ListLayoutWithTags({
 
   return (
     <div className="py-8 md:py-10">
-      <header className="border-b border-gray-200 pb-6 dark:border-gray-800">
-        <h1 className="text-balance text-3xl leading-tight font-semibold tracking-[-0.025em] text-gray-950 sm:text-4xl dark:text-gray-50">
-          {title}
-        </h1>
+      <header className="flex flex-col justify-between gap-4 border-b border-[#DFDFDA] pb-6 sm:flex-row sm:items-end dark:border-[#23262D]">
+        <div>
+          <p className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.14em] text-gray-600 uppercase dark:text-gray-400">
+            <span
+              aria-hidden="true"
+              className="bg-primary-500 dark:bg-primary-400 size-1.5 shrink-0"
+            />
+            {normalizedCurrentTag ? 'TAGS / 主题归档' : 'BLOG / 实验日志'}
+          </p>
+          <h1 className="mt-2 text-balance text-3xl leading-tight font-semibold tracking-[-0.03em] text-gray-950 sm:text-4xl dark:text-gray-50">
+            {title}
+          </h1>
+        </div>
+        <div className="font-mono text-xs text-gray-600 tabular-nums dark:text-gray-400">
+          {`本页 ${String(posts.length).padStart(2, '0')} 篇`}
+        </div>
       </header>
 
       {/* Mobile horizontal tag filter bar */}
       <nav
         aria-label="标签筛选"
-        className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pt-5 pb-2 sm:hidden"
+        className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pt-5 pb-2 sm:hidden"
       >
         <Link
           href="/blog"
           aria-current={isAllPostsActive ? 'page' : undefined}
-          className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+          className={`shrink-0 rounded-none border px-3 py-1.5 text-xs font-medium transition-colors ${
             isAllPostsActive
-              ? 'border-primary-600 bg-primary-600 text-white dark:border-primary-500 dark:bg-primary-500 dark:text-gray-950'
-              : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-primary-300 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300'
+              ? 'border-primary-600 bg-primary-600 text-white'
+              : 'hover:border-primary-600 dark:hover:border-primary-400 border-[#C5C6C0] bg-[#FDFDFC] text-gray-700 dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-300'
           }`}
         >
           全部文章
@@ -129,14 +141,14 @@ export default function ListLayoutWithTags({
               key={t}
               href={`/tags/${slug(t)}`}
               aria-current={isActive ? 'page' : undefined}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 font-mono text-xs font-medium transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-none border px-2.5 py-1.5 font-mono text-xs font-medium transition-colors ${
                 isActive
-                  ? 'border-primary-600 bg-primary-600 text-white dark:border-primary-500 dark:bg-primary-500 dark:text-gray-950'
-                  : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-primary-300 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300'
+                  ? 'border-primary-600 bg-primary-600 text-white'
+                  : 'hover:border-primary-600 dark:hover:border-primary-400 border-[#C5C6C0] bg-[#FDFDFC] text-gray-700 dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-300'
               }`}
             >
               <span>{t}</span>
-              <span className="tabular-nums opacity-75">{tagCounts[t]}</span>
+              <span className="tabular-nums opacity-80">{tagCounts[t]}</span>
             </Link>
           )
         })}
@@ -148,31 +160,40 @@ export default function ListLayoutWithTags({
         </Link>
       </nav>
 
-      <div className="mt-6 flex items-start gap-10 lg:gap-14">
-        {/* Desktop sticky Lab Tag Index sidebar */}
+      <div className="mt-8 flex items-start gap-8 lg:gap-12">
+        {/* Desktop sticky blueprint Tag Index sidebar */}
         <aside
           aria-label="标签索引"
-          className="sticky top-6 hidden max-h-[calc(100vh-3rem)] w-[240px] shrink-0 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50/60 p-5 sm:block lg:w-[260px] dark:border-gray-800 dark:bg-gray-900/50"
+          className="sticky top-6 hidden max-h-[calc(100vh-3rem)] w-[240px] shrink-0 overflow-y-auto rounded-none border border-[#C5C6C0] bg-[#FDFDFC] sm:block lg:w-[260px] dark:border-[#343842] dark:bg-[#16181C]"
         >
-          <div className="mb-3 border-b border-gray-200 pb-3 dark:border-gray-800">
+          <div className="flex items-center justify-between border-b border-[#DFDFDA] bg-[#ECECE8] px-4 py-2.5 dark:border-[#23262D] dark:bg-[#0B0C0E]">
+            <span className="font-mono text-[11px] font-medium tracking-[0.12em] text-gray-700 uppercase dark:text-gray-300">
+              TAG INDEX
+            </span>
+            <span className="font-mono text-[11px] text-gray-600 tabular-nums dark:text-gray-400">
+              {String(sortedTags.length).padStart(2, '0')}
+            </span>
+          </div>
+
+          <div className="border-b border-[#DFDFDA] dark:border-[#23262D]">
             {isAllPostsActive ? (
               <span
                 aria-current="page"
-                className="text-primary-700 dark:text-primary-400 block text-sm font-semibold"
+                className="border-primary-500 text-primary-700 dark:border-primary-400 dark:text-primary-400 block border-l-2 bg-[#ECECE8]/70 px-4 py-2.5 text-sm font-semibold dark:bg-[#1E2026]"
               >
                 全部文章
               </span>
             ) : (
               <Link
                 href="/blog"
-                className="hover:text-primary-700 dark:hover:text-primary-400 block text-sm font-semibold text-gray-800 transition-colors dark:text-gray-200"
+                className="hover:text-primary-700 dark:hover:text-primary-400 block border-l-2 border-transparent px-4 py-2.5 text-sm font-semibold text-gray-900 transition-colors hover:bg-[#ECECE8]/50 dark:text-gray-100 dark:hover:bg-[#1E2026]/70"
               >
                 全部文章
               </Link>
             )}
           </div>
 
-          <ul className="space-y-1">
+          <ul className="divide-y divide-[#DFDFDA]/70 dark:divide-[#23262D]/80">
             {sortedTags.map((t) => {
               const isActive = normalizedCurrentTag === slug(t)
               return (
@@ -180,7 +201,7 @@ export default function ListLayoutWithTags({
                   {isActive ? (
                     <span
                       aria-current="page"
-                      className="bg-primary-50 text-primary-700 dark:bg-primary-950/70 dark:text-primary-300 flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 font-mono text-xs font-semibold"
+                      className="border-primary-500 text-primary-700 dark:border-primary-400 dark:text-primary-400 flex items-center justify-between gap-2 border-l-2 bg-[#ECECE8]/80 px-4 py-2 font-mono text-xs font-semibold dark:bg-[#1E2026]"
                     >
                       <span className="truncate">{t}</span>
                       <span className="shrink-0 tabular-nums">{tagCounts[t]}</span>
@@ -188,11 +209,11 @@ export default function ListLayoutWithTags({
                   ) : (
                     <Link
                       href={`/tags/${slug(t)}`}
-                      className="hover:bg-white hover:text-primary-700 dark:hover:bg-gray-950 dark:hover:text-primary-400 flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 font-mono text-xs text-gray-700 transition-colors dark:text-gray-300"
+                      className="hover:border-primary-500 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 flex items-center justify-between gap-2 border-l-2 border-transparent px-4 py-2 font-mono text-xs text-gray-700 transition-colors hover:bg-[#ECECE8]/45 dark:text-gray-300 dark:hover:bg-[#1E2026]/60"
                       aria-label={`查看 ${t} 标签下的文章`}
                     >
                       <span className="truncate">{t}</span>
-                      <span className="shrink-0 text-gray-500 tabular-nums dark:text-gray-400">
+                      <span className="shrink-0 text-gray-600 tabular-nums dark:text-gray-400">
                         {tagCounts[t]}
                       </span>
                     </Link>
@@ -203,30 +224,44 @@ export default function ListLayoutWithTags({
           </ul>
         </aside>
 
-        {/* Main article list */}
+        {/* Main article list with zero-jitter stationary hover */}
         <div className="min-w-0 flex-1">
           {posts.length === 0 ? (
-            <p className="py-10 text-sm text-gray-600 dark:text-gray-400">该分类下暂无文章。</p>
+            <div className="rounded-none border border-[#C5C6C0] bg-[#FDFDFC] p-8 text-sm text-gray-600 dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-400">
+              该分类下暂无文章。
+            </div>
           ) : (
-            <ul className="divide-y divide-gray-200 dark:divide-gray-800">
+            <ul className="divide-y divide-[#DFDFDA] border-t border-b border-[#DFDFDA] dark:divide-[#23262D] dark:border-[#23262D]">
               {posts.map((post) => {
                 const { path, date, title: postTitle, summary, tags } = post
                 return (
-                  <li key={path} className="py-6 first:pt-0">
-                    <article className="space-y-2.5">
-                      <dl>
-                        <dt className="sr-only">发布时间</dt>
-                        <dd className="font-mono text-xs leading-5 font-medium text-gray-600 tabular-nums dark:text-gray-400">
-                          <time dateTime={date} suppressHydrationWarning>
-                            {formatDate(date, siteMetadata.locale)}
-                          </time>
-                        </dd>
-                      </dl>
+                  <li key={path} className="group">
+                    <article className="relative space-y-2.5 py-6 pr-3 pl-4 transition-colors duration-150 hover:bg-[#FDFDFC] dark:hover:bg-[#16181C]">
+                      <span
+                        aria-hidden="true"
+                        className="bg-primary-500 dark:bg-primary-400 pointer-events-none absolute inset-y-0 left-0 w-[2px] opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                      />
+                      <div className="flex items-center justify-between gap-3">
+                        <dl>
+                          <dt className="sr-only">发布时间</dt>
+                          <dd className="font-mono text-xs leading-5 font-medium text-gray-600 tabular-nums dark:text-gray-400">
+                            <time dateTime={date} suppressHydrationWarning>
+                              {formatDate(date, siteMetadata.locale)}
+                            </time>
+                          </dd>
+                        </dl>
+                        <span
+                          aria-hidden="true"
+                          className="text-primary-700 dark:text-primary-400 shrink-0 font-mono text-xs opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                        >
+                          →
+                        </span>
+                      </div>
                       <div>
                         <h2 className="text-xl leading-7 font-semibold tracking-[-0.015em]">
                           <Link
                             href={`/${path}`}
-                            className="hover:text-primary-600 dark:hover:text-primary-400 text-gray-950 transition-colors dark:text-gray-50"
+                            className="group-hover:text-primary-700 dark:group-hover:text-primary-400 text-gray-950 transition-colors duration-150 dark:text-gray-50"
                           >
                             {postTitle}
                           </Link>

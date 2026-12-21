@@ -23,7 +23,15 @@ export default function ProgressBar() {
 
     let cancelled = false
 
+    const cancelActiveAnimations = () => {
+      bar.getAnimations().forEach((animation) => animation.cancel())
+    }
+
     const run = async () => {
+      cancelActiveAnimations()
+      bar.style.transform = 'scaleX(0)'
+      bar.style.opacity = '1'
+
       const steps = [
         { scaleX: 0.25, opacity: 1, duration: 80 },
         { scaleX: 0.55, duration: 120 },
@@ -32,29 +40,37 @@ export default function ProgressBar() {
         { scaleX: 1, duration: 50 },
       ]
 
-      for (const step of steps) {
-        if (cancelled) return
-        const animation = bar.animate(
-          {
-            transform: [
-              `scaleX(${bar.getAnimations().length > 0 ? 'inherit' : '0'})`,
-              `scaleX(${step.scaleX})`,
-            ],
-            opacity: [null, step.opacity ?? 1],
-          },
-          { duration: step.duration, fill: 'forwards', easing: 'ease-out' }
-        )
-        await animation.finished
-      }
+      try {
+        for (const step of steps) {
+          if (cancelled) return
+          const animation = bar.animate(
+            {
+              transform: `scaleX(${step.scaleX})`,
+              opacity: step.opacity ?? 1,
+            },
+            { duration: step.duration, fill: 'forwards', easing: 'ease-out' }
+          )
+          await animation.finished
+        }
 
-      if (!cancelled) {
-        bar.animate({ opacity: [1, 0] }, { duration: 150, fill: 'forwards', easing: 'ease-out' })
+        if (!cancelled) {
+          const fadeOut = bar.animate(
+            { opacity: 0 },
+            { duration: 150, fill: 'forwards', easing: 'ease-out' }
+          )
+          await fadeOut.finished
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          return
+        }
       }
     }
 
     run()
     return () => {
       cancelled = true
+      cancelActiveAnimations()
     }
   }, [routeKey])
 
@@ -62,7 +78,7 @@ export default function ProgressBar() {
     <div
       ref={barRef}
       aria-hidden="true"
-      className="bg-primary-500 pointer-events-none fixed top-0 right-0 left-0 z-50 h-[2px] origin-left"
+      className="bg-primary-500 dark:bg-primary-400 pointer-events-none fixed top-0 right-0 left-0 z-50 h-[2px] origin-left rounded-none"
       style={{ transform: 'scaleX(0)', opacity: '0' }}
     />
   )

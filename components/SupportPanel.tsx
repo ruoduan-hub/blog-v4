@@ -23,7 +23,10 @@ export function SupportPanel() {
   return (
     <section className="py-10">
       <div className="mb-6">
-        <h2 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-gray-50">
+        <p className="font-mono text-[11px] font-medium tracking-[0.14em] text-gray-600 uppercase dark:text-gray-400">
+          SUPPORT / 赞赏
+        </p>
+        <h2 className="mt-1.5 text-xl font-semibold tracking-tight text-gray-950 dark:text-gray-50">
           赞赏支持
         </h2>
         <p className="mt-2 max-w-lg text-sm leading-7 text-gray-600 dark:text-gray-400">
@@ -32,8 +35,8 @@ export function SupportPanel() {
       </div>
 
       <Dialog>
-        <DialogTrigger className="group hover:border-primary-300 hover:bg-primary-50/40 dark:hover:border-primary-800 dark:hover:bg-primary-950/30 inline-flex cursor-pointer items-center gap-3.5 rounded-lg border border-gray-200 bg-white px-5 py-3.5 text-left transition-colors active:scale-[0.98] dark:border-gray-800 dark:bg-gray-950">
-          <span className="bg-primary-50 text-primary-700 border-primary-200/80 dark:bg-primary-950 dark:text-primary-300 dark:border-primary-800/80 flex size-9 shrink-0 items-center justify-center rounded-md border">
+        <DialogTrigger className="group hover:border-primary-600 dark:hover:border-primary-400 inline-flex cursor-pointer items-center gap-3.5 rounded-none border border-[#C5C6C0] bg-[#FDFDFC] px-5 py-3.5 text-left transition-colors active:scale-[0.98] dark:border-[#343842] dark:bg-[#16181C]">
+          <span className="text-primary-700 dark:text-primary-400 flex size-9 shrink-0 items-center justify-center rounded-none border border-[#DFDFDA] bg-[#ECECE8] dark:border-[#23262D] dark:bg-[#0B0C0E]">
             <Coffee aria-hidden="true" className="size-4" strokeWidth={1.75} />
           </span>
 
@@ -46,12 +49,12 @@ export function SupportPanel() {
 
           <ChevronRight
             aria-hidden="true"
-            className="group-hover:text-primary-600 dark:group-hover:text-primary-400 ml-2 size-4 text-gray-400 transition-transform group-hover:translate-x-0.5 dark:text-gray-500"
+            className="group-hover:text-primary-700 dark:group-hover:text-primary-400 ml-2 size-4 text-gray-600 transition-transform group-hover:translate-x-0.5 dark:text-gray-400"
             strokeWidth={1.75}
           />
         </DialogTrigger>
 
-        <DialogContent className="max-w-md rounded-lg border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950">
+        <DialogContent className="max-w-md rounded-none border-[#C5C6C0] bg-[#FDFDFC] dark:border-[#343842] dark:bg-[#16181C]">
           <DialogHeader>
             <DialogTitle className="text-center text-lg text-gray-950 dark:text-gray-50">
               感谢你的支持
@@ -62,16 +65,16 @@ export function SupportPanel() {
           </DialogHeader>
 
           {/* Segmented switcher for payment QR codes */}
-          <div className="mx-auto flex w-full max-w-[280px] rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-gray-800 dark:bg-gray-900">
+          <div className="mx-auto grid w-full max-w-[280px] grid-cols-2 gap-px border border-[#C5C6C0] bg-[#DFDFDA] dark:border-[#343842] dark:bg-[#23262D]">
             {QR_ITEMS.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setActiveTab(item.key)}
-                className={`flex-1 cursor-pointer rounded-md py-2 text-sm font-medium transition-colors ${
+                className={`cursor-pointer rounded-none py-2 text-sm font-medium transition-colors ${
                   activeTab === item.key
-                    ? 'bg-white text-primary-700 ring-1 ring-gray-200 dark:bg-gray-950 dark:text-primary-300 dark:ring-gray-700'
-                    : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
+                    ? 'bg-primary-600 text-white'
+                    : 'bg-[#FDFDFC] text-gray-700 hover:bg-[#ECECE8] dark:bg-[#16181C] dark:text-gray-300 dark:hover:bg-[#1E2026]'
                 }`}
               >
                 {item.label}
@@ -84,7 +87,7 @@ export function SupportPanel() {
             (item) =>
               activeTab === item.key && (
                 <div key={item.key} className="mt-2">
-                  <div className="relative mx-auto aspect-square w-full max-w-[240px] overflow-hidden rounded-lg border border-gray-200 bg-white p-4">
+                  <div className="relative mx-auto aspect-square w-full max-w-[240px] overflow-hidden rounded-none border border-[#C5C6C0] bg-white p-4">
                     <Image
                       src={item.src}
                       alt={`${item.label}二维码`}

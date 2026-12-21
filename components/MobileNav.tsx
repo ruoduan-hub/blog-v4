@@ -71,9 +71,9 @@ const MobileNav = () => {
         aria-expanded={navShow}
         aria-haspopup="dialog"
         onClick={() => setNavShow(true)}
-        className="hover:text-primary-600 dark:hover:text-primary-400 inline-flex size-9 items-center justify-center rounded-md text-gray-700 transition-colors hover:bg-gray-100 motion-reduce:transition-none sm:hidden dark:text-gray-300 dark:hover:bg-gray-900"
+        className="hover:border-primary-600 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 inline-flex size-9 cursor-pointer items-center justify-center rounded-none border border-[#C5C6C0] bg-[#FDFDFC] text-gray-700 transition-colors active:scale-[0.98] motion-reduce:transition-none sm:hidden dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-300"
       >
-        <Menu className="size-5" strokeWidth={1.75} aria-hidden="true" />
+        <Menu className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </button>
 
       {navShow && (
@@ -83,46 +83,49 @@ const MobileNav = () => {
           aria-labelledby={titleId}
           className="fixed inset-0 z-60 m-0 h-full max-h-none w-full max-w-none border-0 bg-transparent p-0 sm:hidden"
         >
-          <div
-            aria-hidden="true"
-            onClick={closeNav}
-            className="fixed inset-0 bg-gray-950/35 dark:bg-black/60"
-          />
+          <div aria-hidden="true" onClick={closeNav} className="fixed inset-0 bg-black/55" />
 
           <div
             ref={panelRef}
-            className="fixed inset-y-0 right-0 z-70 flex w-[min(85vw,20rem)] flex-col border-l border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-950"
+            className="fixed inset-y-0 right-0 z-70 flex w-[min(85vw,20rem)] flex-col rounded-none border-l border-[#C5C6C0] bg-[#F6F6F4] dark:border-[#343842] dark:bg-[#0F1012]"
           >
-            <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-gray-800">
+            <div className="flex items-center justify-between border-b border-[#DFDFDA] bg-[#ECECE8] px-5 py-3.5 dark:border-[#23262D] dark:bg-[#0B0C0E]">
               <span
                 id={titleId}
-                className="font-mono text-xs font-medium tracking-wider text-gray-500 uppercase dark:text-gray-400"
+                className="inline-flex items-center gap-2 font-mono text-xs font-medium tracking-[0.12em] text-gray-700 uppercase dark:text-gray-300"
               >
-                导航菜单
+                <span
+                  aria-hidden="true"
+                  className="bg-primary-500 dark:bg-primary-400 size-1.5 shrink-0"
+                />
+                NAV / 导航菜单
               </span>
               <button
                 ref={closeButtonRef}
                 type="button"
                 aria-label="关闭导航菜单"
                 onClick={closeNav}
-                className="hover:text-primary-600 dark:hover:text-primary-400 inline-flex size-9 items-center justify-center rounded-md text-gray-700 transition-colors hover:bg-gray-100 motion-reduce:transition-none dark:text-gray-300 dark:hover:bg-gray-900"
+                className="hover:border-primary-600 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 inline-flex size-9 cursor-pointer items-center justify-center rounded-none border border-[#C5C6C0] bg-[#FDFDFC] text-gray-700 transition-colors active:scale-[0.98] motion-reduce:transition-none dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-300"
               >
-                <X className="size-5" strokeWidth={1.75} aria-hidden="true" />
+                <X className="size-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
             </div>
 
             <nav
               aria-label="移动端主导航"
-              className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4"
+              className="flex flex-1 flex-col divide-y divide-[#DFDFDA] overflow-y-auto dark:divide-[#23262D]"
             >
-              {headerNavLinks.map((link) => (
+              {headerNavLinks.map((link, index) => (
                 <Link
                   key={link.title}
                   href={link.href}
                   onClick={() => setNavShow(false)}
-                  className="hover:text-primary-600 dark:hover:text-primary-400 rounded-lg px-3 py-2.5 text-base font-medium text-gray-900 transition-colors hover:bg-gray-100 motion-reduce:transition-none dark:text-gray-100 dark:hover:bg-gray-900"
+                  className="hover:text-primary-700 dark:hover:text-primary-400 flex items-center justify-between rounded-none px-5 py-3.5 text-base font-medium text-gray-950 transition-colors hover:bg-[#FDFDFC] motion-reduce:transition-none dark:text-gray-50 dark:hover:bg-[#16181C]"
                 >
-                  {link.title}
+                  <span>{link.title}</span>
+                  <span className="font-mono text-xs text-gray-600 tabular-nums dark:text-gray-400">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
                 </Link>
               ))}
             </nav>

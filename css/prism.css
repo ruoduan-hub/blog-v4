@@ -1,28 +1,26 @@
 @reference "./tailwind.css";
 
 /**
- * Prism syntax highlighting.
- * Light mode uses a high-contrast Mineral Lab light palette (WCAG AA on light surface).
- * Dark mode uses the Night Owl token palette tuned for dark surfaces.
+ * Prism syntax highlighting — Architectural Alabaster / Deep Anodized Obsidian / Leica Cinnabar.
  */
 
 /* Code title bar */
 .remark-code-title {
-  @apply rounded-t-lg px-4 py-2.5 font-mono text-xs font-semibold tracking-wide;
-  background: oklch(0.955 0.006 190);
-  color: oklch(0.32 0.015 190);
-  border: 1px solid oklch(0.88 0.008 190);
+  @apply rounded-none px-4 py-2 font-mono text-xs font-semibold tracking-wide;
+  background: #ecece8;
+  color: #2f3237;
+  border: 1px solid #c5c6c0;
   border-bottom: none;
 }
 
 .dark .remark-code-title {
-  background: oklch(0.21 0.012 190);
-  color: oklch(0.78 0.008 190);
-  border-color: oklch(0.28 0.014 190);
+  background: #16181c;
+  color: #d5d8de;
+  border-color: #23262d;
 }
 
 .remark-code-title + div > pre {
-  @apply mt-0 rounded-t-none;
+  @apply mt-0 rounded-none;
   border-top-left-radius: 0 !important;
   border-top-right-radius: 0 !important;
 }
@@ -37,88 +35,89 @@
 }
 
 .code-line.inserted {
-  background: oklch(0.55 0.12 160 / 0.14);
+  background: oklch(0.55 0.11 150 / 0.11);
 }
 
 .code-line.deleted {
-  background: oklch(0.55 0.18 25 / 0.14);
+  background: oklch(0.562 0.162 28 / 0.13);
 }
 
 .highlight-line {
   @apply border-primary-500 -mx-4 border-l-4;
-  background: oklch(0.92 0.024 180 / 0.55);
+  background: oklch(0.562 0.162 28 / 0.07);
 }
 
 .dark .highlight-line {
-  background: oklch(0.25 0.02 185 / 0.55);
+  @apply border-primary-400;
+  background: oklch(0.655 0.145 28 / 0.14);
 }
 
 .line-number::before {
   @apply mr-4 -ml-2 inline-block w-4 text-right;
   content: attr(line);
-  color: oklch(0.52 0.012 190);
+  color: #7c8088;
 }
 
 .dark .line-number::before {
-  color: oklch(0.46 0.012 190);
+  color: #5b616c;
 }
 
-/* Light mode: Precision Mineral Lab high-contrast token theme */
+/* Light mode: Architectural Alabaster high-contrast token theme */
 .token.comment,
 .token.prolog,
 .token.cdata {
-  color: oklch(0.48 0.014 195);
+  color: #646870;
   font-style: italic;
 }
 
 .token.punctuation {
-  color: oklch(0.42 0.018 210);
+  color: #4c5058;
 }
 
 .namespace {
-  color: oklch(0.4 0.06 200);
+  color: #434851;
 }
 
 .token.deleted {
-  color: oklch(0.5 0.18 22);
+  color: #9b3020;
   font-style: italic;
 }
 
 .token.symbol,
 .token.property {
-  color: oklch(0.42 0.1 182);
+  color: #8f2d1e;
 }
 
 .token.tag,
 .token.operator,
 .token.keyword {
-  color: oklch(0.44 0.115 178);
+  color: #a63423;
 }
 
 .token.boolean {
-  color: oklch(0.48 0.17 15);
+  color: #9b3020;
 }
 
 .token.number {
-  color: oklch(0.48 0.14 48);
+  color: #854016;
 }
 
 .token.constant,
 .token.function,
 .token.builtin,
 .token.char {
-  color: oklch(0.44 0.14 255);
+  color: #264d86;
 }
 
 .token.selector,
 .token.doctype {
-  color: oklch(0.45 0.14 300);
+  color: #673d89;
   font-style: italic;
 }
 
 .token.attr-name,
 .token.inserted {
-  color: oklch(0.42 0.12 145);
+  color: #246141;
   font-style: italic;
 }
 
@@ -127,77 +126,77 @@
 .token.entity,
 .language-css .token.string,
 .style .token.string {
-  color: oklch(0.42 0.12 145);
+  color: #246141;
 }
 
 .token.class-name,
 .token.atrule,
 .token.attr-value {
-  color: oklch(0.46 0.13 55);
+  color: #784418;
 }
 
 .token.regex,
 .token.important,
 .token.variable {
-  color: oklch(0.24 0.015 210);
+  color: #1c1f24;
 }
 
-/* Dark mode: Night Owl token theme (Sarah Drasner, MIT License) */
+/* Dark mode: Deep Anodized Obsidian token theme over #0B0C0E */
 .dark .token.comment,
 .dark .token.prolog,
 .dark .token.cdata {
-  color: rgb(125, 148, 148);
+  color: #7c828f;
   font-style: italic;
 }
 
 .dark .token.punctuation {
-  color: rgb(199, 146, 234);
+  color: #a2a8b4;
 }
 
 .dark .namespace {
-  color: rgb(178, 204, 214);
+  color: #c1c6d0;
 }
 
 .dark .token.deleted {
-  color: rgba(239, 83, 80, 0.8);
+  color: #e47868;
   font-style: italic;
 }
 
 .dark .token.symbol,
 .dark .token.property {
-  color: rgb(128, 203, 196);
+  color: #e39182;
 }
 
 .dark .token.tag,
 .dark .token.operator,
 .dark .token.keyword {
-  color: rgb(127, 219, 202);
+  color: #df6b57;
 }
 
 .dark .token.boolean {
-  color: rgb(255, 117, 140);
+  color: #ea9a8b;
 }
 
 .dark .token.number {
-  color: rgb(247, 140, 108);
+  color: #e8a76e;
 }
 
 .dark .token.constant,
 .dark .token.function,
 .dark .token.builtin,
 .dark .token.char {
-  color: rgb(130, 170, 255);
+  color: #8cb2eb;
 }
 
 .dark .token.selector,
 .dark .token.doctype {
-  color: rgb(199, 146, 234);
+  color: #c2a2e8;
   font-style: italic;
 }
 
 .dark .token.attr-name,
 .dark .token.inserted {
-  color: rgb(173, 219, 103);
+  color: #8ec996;
   font-style: italic;
 }
 
@@ -206,19 +205,19 @@
 .dark .token.entity,
 .dark .language-css .token.string,
 .dark .style .token.string {
-  color: rgb(173, 219, 103);
+  color: #8ec996;
 }
 
 .dark .token.class-name,
 .dark .token.atrule,
 .dark .token.attr-value {
-  color: rgb(255, 203, 139);
+  color: #e8c382;
 }
 
 .dark .token.regex,
 .dark .token.important,
 .dark .token.variable {
-  color: rgb(214, 222, 235);
+  color: #e4e7ec;
 }
 
 .token.important,

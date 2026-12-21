@@ -36,30 +36,29 @@ export default function PostSimple({ content, next, prev, children }: LayoutProp
     <>
       <ScrollTopAndComment />
       <article className="mx-auto max-w-[68ch] py-6 md:py-8">
-        <header className="space-y-3 border-b border-gray-200 pb-7 dark:border-gray-800">
-          <dl className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-gray-600 tabular-nums dark:text-gray-400">
-            <div>
-              <dt className="sr-only">发布时间</dt>
-              <dd>
+        <header className="space-y-5 border-b border-[#DFDFDA] pb-8 dark:border-[#23262D]">
+          <dl className="grid grid-cols-2 gap-px border border-[#C5C6C0] bg-[#DFDFDA] dark:border-[#343842] dark:bg-[#23262D]">
+            <div className="bg-[#FDFDFC] px-4 py-3 dark:bg-[#16181C]">
+              <dt className="font-mono text-[10px] font-medium tracking-[0.14em] text-gray-600 uppercase dark:text-gray-400">
+                PUBLISHED / 发布日期
+              </dt>
+              <dd className="mt-1 font-mono text-xs font-medium text-gray-950 tabular-nums dark:text-gray-50">
                 <time dateTime={date}>{formatDate(date, siteMetadata.locale)}</time>
               </dd>
             </div>
-            {readingMinutes !== null && (
-              <>
-                <span aria-hidden="true" className="text-gray-300 dark:text-gray-700">
-                  ·
-                </span>
-                <div>
-                  <dt className="sr-only">预计阅读时间</dt>
-                  <dd>{`约 ${readingMinutes} 分钟阅读`}</dd>
-                </div>
-              </>
-            )}
+            <div className="bg-[#FDFDFC] px-4 py-3 dark:bg-[#16181C]">
+              <dt className="font-mono text-[10px] font-medium tracking-[0.14em] text-gray-600 uppercase dark:text-gray-400">
+                READ TIME / 预计阅读
+              </dt>
+              <dd className="mt-1 font-mono text-xs font-medium text-gray-950 tabular-nums dark:text-gray-50">
+                {readingMinutes !== null ? `约 ${readingMinutes} 分钟` : '技术笔记'}
+              </dd>
+            </div>
           </dl>
           <PageTitle>{title}</PageTitle>
         </header>
 
-        <div className="divide-y divide-gray-200 pb-8 dark:divide-gray-800">
+        <div className="divide-y divide-[#DFDFDA] pb-8 dark:divide-[#23262D]">
           <div className="prose dark:prose-invert max-w-none pt-8 pb-10">{children}</div>
 
           {siteMetadata.comments && (
@@ -76,13 +75,13 @@ export default function PostSimple({ content, next, prev, children }: LayoutProp
                 {prev && prev.path && (
                   <Link
                     href={`/${prev.path}`}
-                    className="group hover:border-primary-300 dark:hover:border-primary-800 rounded-lg border border-gray-200 bg-white p-4 transition-colors hover:bg-gray-50/70 dark:border-gray-800 dark:bg-gray-950 dark:hover:bg-gray-900/60"
+                    className="group hover:border-primary-600 dark:hover:border-primary-400 rounded-none border border-[#C5C6C0] bg-[#FDFDFC] p-4 transition-colors hover:bg-[#ECECE8]/50 dark:border-[#343842] dark:bg-[#16181C] dark:hover:bg-[#1E2026]"
                     aria-label={`上一篇：${prev.title}`}
                   >
-                    <span className="text-xs font-medium text-gray-600 dark:text-gray-400">
+                    <span className="font-mono text-[11px] font-medium text-gray-600 dark:text-gray-400">
                       ← 上一篇
                     </span>
-                    <p className="group-hover:text-primary-700 dark:group-hover:text-primary-400 mt-1 line-clamp-2 text-sm font-medium text-gray-800 transition-colors dark:text-gray-200">
+                    <p className="group-hover:text-primary-700 dark:group-hover:text-primary-400 mt-1 line-clamp-2 text-sm font-medium text-gray-900 transition-colors dark:text-gray-100">
                       {prev.title}
                     </p>
                   </Link>
@@ -90,13 +89,13 @@ export default function PostSimple({ content, next, prev, children }: LayoutProp
                 {next && next.path && (
                   <Link
                     href={`/${next.path}`}
-                    className="group hover:border-primary-300 dark:hover:border-primary-800 rounded-lg border border-gray-200 bg-white p-4 text-left transition-colors hover:bg-gray-50/70 sm:text-right dark:border-gray-800 dark:bg-gray-950 dark:hover:bg-gray-900/60"
+                    className="group hover:border-primary-600 dark:hover:border-primary-400 rounded-none border border-[#C5C6C0] bg-[#FDFDFC] p-4 text-left transition-colors hover:bg-[#ECECE8]/50 sm:text-right dark:border-[#343842] dark:bg-[#16181C] dark:hover:bg-[#1E2026]"
                     aria-label={`下一篇：${next.title}`}
                   >
-                    <span className="text-xs font-medium text-gray-600 dark:text-gray-400">
+                    <span className="font-mono text-[11px] font-medium text-gray-600 dark:text-gray-400">
                       下一篇 →
                     </span>
-                    <p className="group-hover:text-primary-700 dark:group-hover:text-primary-400 mt-1 line-clamp-2 text-sm font-medium text-gray-800 transition-colors dark:text-gray-200">
+                    <p className="group-hover:text-primary-700 dark:group-hover:text-primary-400 mt-1 line-clamp-2 text-sm font-medium text-gray-900 transition-colors dark:text-gray-100">
                       {next.title}
                     </p>
                   </Link>

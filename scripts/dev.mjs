@@ -1,25 +1,37 @@
+/**
+ * Local dev runner: invokes contentlayer2 and Next.js CLI entrypoints directly via `process.execPath`
+ * (avoiding slow `npx` spawns / ~/.npmrc warnings) and scopes `--no-deprecation` strictly to contentlayer2.
+ */
 import { spawn, spawnSync } from 'node:child_process'
+import path from 'node:path'
 
-const isWindows = process.platform === 'win32'
-const binExt = isWindows ? '.cmd' : ''
+const cwd = process.cwd()
+const contentlayerCli = path.join(cwd, 'node_modules', 'contentlayer2', 'bin', 'cli.cjs')
+const nextCli = path.join(cwd, 'node_modules', 'next', 'dist', 'bin', 'next')
 
-const initialBuild = spawnSync(`npx${binExt}`, ['contentlayer2', 'build'], {
+const baseEnv = { ...process.env, INIT_CWD: cwd }
+const contentlayerNodeOptions = [process.env.NODE_OPTIONS, '--no-deprecation']
+  .filter(Boolean)
+  .join(' ')
+const contentlayerEnv = { ...baseEnv, NODE_OPTIONS: contentlayerNodeOptions }
+
+const initialBuild = spawnSync(process.execPath, ['--no-deprecation', contentlayerCli, 'build'], {
   stdio: 'inherit',
-  env: { ...process.env, INIT_CWD: process.cwd() },
+  env: contentlayerEnv,
 })
 
 if (initialBuild.status !== 0) {
   process.exit(initialBuild.status ?? 1)
 }
 
-const contentlayerProc = spawn(`npx${binExt}`, ['contentlayer2', 'dev'], {
+const contentlayerProc = spawn(process.execPath, ['--no-deprecation', contentlayerCli, 'dev'], {
   stdio: 'inherit',
-  env: { ...process.env, INIT_CWD: process.cwd() },
+  env: contentlayerEnv,
 })
 
-const nextProc = spawn(`npx${binExt}`, ['next', 'dev', ...process.argv.slice(2)], {
+const nextProc = spawn(process.execPath, [nextCli, 'dev', ...process.argv.slice(2)], {
   stdio: 'inherit',
-  env: { ...process.env, INIT_CWD: process.cwd() },
+  env: baseEnv,
 })
 
 const shutdown = (signal) => {

@@ -48,7 +48,7 @@ const ScrollTopAndComment = () => {
 
   return (
     <div
-      className="fixed right-6 bottom-6 z-30 hidden flex-col gap-2.5 md:flex"
+      className="fixed right-6 bottom-6 z-30 hidden flex-col gap-px border border-[#C5C6C0] bg-[#DFDFDA] md:flex dark:border-[#343842] dark:bg-[#23262D]"
       style={{
         opacity: exiting ? 0 : show ? 1 : 0,
         transform: exiting ? 'translateY(8px)' : show ? 'translateY(0)' : 'translateY(8px)',
@@ -61,7 +61,7 @@ const ScrollTopAndComment = () => {
           type="button"
           aria-label="跳转至评论"
           onClick={handleScrollToComment}
-          className="hover:border-primary-300 hover:text-primary-600 dark:hover:border-primary-800 dark:hover:text-primary-400 flex size-10 cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white/95 text-gray-600 transition-colors active:scale-[0.98] dark:border-gray-800 dark:bg-gray-900/95 dark:text-gray-400"
+          className="hover:text-primary-700 dark:hover:text-primary-400 flex size-10 cursor-pointer items-center justify-center rounded-none bg-[#FDFDFC] text-gray-700 transition-colors hover:bg-[#ECECE8] active:scale-[0.98] dark:bg-[#16181C] dark:text-gray-300 dark:hover:bg-[#1E2026]"
         >
           <MessageSquare aria-hidden="true" className="size-4" strokeWidth={1.75} />
         </button>
@@ -70,7 +70,7 @@ const ScrollTopAndComment = () => {
         type="button"
         aria-label="返回顶部"
         onClick={handleScrollTop}
-        className="hover:border-primary-300 hover:text-primary-600 dark:hover:border-primary-800 dark:hover:text-primary-400 flex size-10 cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white/95 text-gray-600 transition-colors active:scale-[0.98] dark:border-gray-800 dark:bg-gray-900/95 dark:text-gray-400"
+        className="hover:text-primary-700 dark:hover:text-primary-400 flex size-10 cursor-pointer items-center justify-center rounded-none bg-[#FDFDFC] text-gray-700 transition-colors hover:bg-[#ECECE8] active:scale-[0.98] dark:bg-[#16181C] dark:text-gray-300 dark:hover:bg-[#1E2026]"
       >
         <ArrowUp aria-hidden="true" className="size-4" strokeWidth={1.75} />
       </button>
