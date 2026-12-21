@@ -1,0 +1,225 @@
+---
+title: Tidytext 文本挖掘实战：停用词否定陷阱、Bigram 共现拆解与多词典情感分析边界
+date: '2026-12-04'
+tags:
+  - Data-Science
+  - R
+  - Tidyverse
+categories:
+  - 数据科学
+draft: false
+images:
+  - /static/images/blog/ai-ds-text-mining.png
+summary: >-
+  基于 tidyverse、tidytext 与 janeaustenr 完整构建整洁文本挖掘流水线，剖析 unnest_tokens 机制与标准停用词表误删否定词导致极性反转的工程陷阱；实战演示精确词频条形图、Bigram 共现与否定审计、TF-IDF 提取以及 Bing/NRC/AFINN 三大词典对比与语义边界。
+authors:
+  - default
+---
+
+> **TL;DR**
+> - Julia Silge 与 David Robinson (2016, 2017) 提出的整洁文本（Tidy Text）范式将非结构化文本拉平为“每行一个词元（One-Token-Per-Row）”表格，让文本清洗、词频统计、TF-IDF 和情感分析能够直接复用 `dplyr` 与 `ggplot2` 全部基础设施。
+> - 文本预处理中最隐蔽的致命坑是**盲目执行 `anti_join(stop_words)`**：标准英文停用词表包含 `"not"`、`"no"`、`"never"`、`"without"` 等否定触发词，在情感分析前直接过滤它们会把 `"not good"` 和 `"never happy"` 硬生生反转成正面好评！
+> - 展示高频词时，按频数降序排列的精确条形图（`slice_max` + `geom_col` + `coord_flip`）在信息准确度上远超词云（词云仅适合快速视觉概览）；提取多文档特征词应使用 `bind_tf_idf()` 压低跨文档泛词权重。
+> - Bing（二分类）、NRC（八情绪+正负）与 AFINN（`-5` 到 `+5` 整数分）三大词典透明、零训练成本，但天然受限于否定、反讽、领域多义词（如 `"sick"`、`"unpredictable"`）与词典净分非校准概率三大边界。
+
+做非结构化文本分析时，很多人第一反应是直接上昂贵的大模型 API 或者复杂的深度学习框架，却忽略了在探索阶段先用一套透明、可审计、秒级可跑的统计文本挖掘流水线摸清语料底细。反过来，也有人在用 R 做词典情感分析时，机械照搬网上的三行模板代码，把停用词一删、词典一连、正负词数一减就交差，完全没意识到自己把评论里成百上千条 `"not happy"` 里的 `"not"` 给删光了，算出来的正面情绪竟然比真实情况高出一大截。这篇笔记基于 `tidyverse`、`tidytext` 与 `janeaustenr` 经典文本语料，完整拆解整洁文本挖掘八步流水线、停用词否定陷阱、Bigram 共现审计、TF-IDF 数学与三大情感词典的工程边界。
+
+## 为什么“每行一个词元”能彻底重构 R 文本挖掘工作流？
+
+在 `tidytext` 出现之前，R 的传统文本包（如 `tm` 或 `quanteda` 的早期工作流）大多围绕稀疏文档词项矩阵（Document-Term Matrix, DTM）运转。矩阵结构虽然对线性代数和主题模型很友好，却与常规数据框分析格格不入：想按章节、作者或时间分组画图，或者想关联外部元数据表，都需要不停在稀疏矩阵和 `data.frame` 之间来回转换。
+
+Julia Silge 与 David Robinson (2016) 在 *Journal of Open Source Software* 推出的 `tidytext` 包以及 2017 年的经典著作 *Text Mining with R: A Tidy Approach* 将 Hadley Wickham 的整洁数据原则直接引入了自然语言处理，确立了八步端到端文本流水线：**Raw text -> Clean -> Tokenise -> Stop words -> Frequencies -> Bigrams -> Sentiment -> Interpret**。
+
+![Tidytext 整洁文本挖掘、Bigram 否定审计与多词典情感分析流程图](/static/images/blog/svg-ds-08-tidytext-sentiment.svg)
+
+整条流水线的发动机是 `unnest_tokens(word, text)`。当你把包含原文字符串与元数据（如书名、章节号、行号、评论时间）的 `tibble` 喂给它时，它在底层一次性完成四件事：（1）按指定粒度（默认单词，也支持 `ngrams`、句子、段落）切分文本；（2）自动将所有英文字符转为小写；（3）自动剥离标点符号；（4）把原始行的全部元数据列完整复制到拆分出的每一行词元上。
+
+## 停用词过滤为什么会制造灾难？否定反转与精确词频可视化
+
+完成 `unnest_tokens()` 后，下一步通常是过滤无实质语义的功能词（如 `the`、`of`、`and`）和纯数字噪音（使用正则 `filter(!str_detect(word, "^[0-9]+$"))`）。但在执行 `anti_join(stop_words)` 时，有一个我在实际项目里踩过的大坑必须提前预警：**`tidytext::stop_words` 整合了 SMART、Snowball 和 Onix 三套词表，里面赫然躺着 `"not"`、`"no"`、`"never"`、`"without"`、`"cannot"` 等核心否定词！**
+
+如果你做的是**主题词频统计**（看文档在讨论什么实体对象），删掉 `"not"` 无伤大雅；但如果你接下来要做**情感分析**，提前跑一次无差别的 `anti_join(stop_words)` 就会酿成极性反转事故：句子 `"The service was not good and never reliable"` 被过滤后，留下的情感词只剩下 `"good"` 和 `"reliable"`，词典会毫不犹豫地给这条差评打上高分好评！
+
+正确的工程清洗规范是按任务定制停用词白名单，或者在 Bigram 阶段显式保留否定触发词做极性审计。同时，在可视化高频词时，请严格遵循 Cleveland & McGill 感知原则：**用按频数排序的水平条形图（`slice_max(n, n = 15)` + `geom_col()` + `coord_flip()`）呈现精确频数对比，而把词云（Word Cloud）严格降级为“仅限快速视觉概览”的辅助草图**（因为词云用字号面积和无序排版编码数值，人眼根本无法精确比较两个词的真实频数差距）。
+
+![整洁文本挖掘与词典情感分析概念插图](/static/images/blog/ai-ds-text-mining.png)
+
+下面这段 R 代码基于简·奥斯汀 6 部经典小说语料（`janeaustenr::austen_books()`），演示带行号追踪的分词、正则数字剔除、保护否定词的自定义停用词过滤，以及多部作品的 TF-IDF 特征词提取：
+
+```r
+library(tidyverse)
+library(tidytext)
+library(janeaustenr)
+
+# 1. 给每部小说打上行号与章节元数据，构造整洁文本底座
+austen_lines <- austen_books() |>
+  mutate(
+    linenumber = row_number(),
+    chapter = cumsum(str_detect(text, regex("^chapter [\\divxlc]", ignore_case = TRUE))),
+    .by = book
+  )
+
+# 2. 分词 + 正则去纯数字 + 保护核心否定词的定制停用词表
+negation_keep <- c("not", "no", "never", "without", "cannot", "hardly")
+safe_stop_words <- stop_words |>
+  filter(!word %in% negation_keep)
+
+austen_tokens <- austen_lines |>
+  unnest_tokens(word, text) |>
+  filter(!str_detect(word, "^[0-9]+$")) |>
+  anti_join(safe_stop_words, by = join_by(word))
+
+# 3. 精确高频词条形图（排除否定词以便看实词主题，展示 Top 12）
+austen_tokens |>
+  filter(!word %in% negation_keep) |>
+  count(word, sort = TRUE) |>
+  slice_max(n, n = 12) |>
+  mutate(word = fct_reorder(word, n)) |>
+  ggplot(aes(x = n, y = word)) +
+  geom_col(fill = "#0072B2", width = 0.68) +
+  geom_text(aes(label = scales::comma(n)), hjust = -0.15, size = 3.4) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(
+    title = "简·奥斯汀全集高频实词 Top 12（精确条形图优于词云）",
+    x = "词频（次）", y = NULL
+  ) +
+  theme_minimal(base_size = 12)
+
+# 4. 计算跨作品 TF-IDF：精准揪出每部小说最具区分度的专有特征词
+austen_tfidf <- austen_lines |>
+  unnest_tokens(word, text) |>
+  count(book, word, sort = TRUE) |>
+  bind_tf_idf(word, book, n) |>
+  slice_max(tf_idf, n = 5, by = book)
+
+print(austen_tfidf)
+```
+
+从数学上看，`bind_tf_idf()` 计算的是词项频率 $\text{tf}(t, d)$ 与逆文档频率 $\text{idf}(t) = \ln(N / n_t)$ 的乘积。在 6 部小说里处处出现的通用词（如 `"miss"`、`"time"`、`"lady"`），由于 $n_t = N = 6$，$\ln(6/6) = 0$，其 TF-IDF 自动归零；而每部作品独有的人物姓名与核心意象（如 *Pride & Prejudice* 中的 `darcy`、`bennet`，*Emma* 中的 `woodhouse`、`weston`）会瞬间跃居榜首。
+
+## Bigram 共现与否定词审计流水线
+
+单个词（Unigram）彻底丢掉了词序上下文。为了把局部短语搭配和否定修饰找回来，我们需要把分词粒度升级到 **Bigram（二元连续词组）**。标准的整洁 Bigram 流水线分为四步：`unnest_tokens(bigram, text, token = "ngrams", n = 2)` -> `separate_wider_delim()` 拆成 `word1` 和 `word2` -> 分流清洗或定向审计 -> `unite()` 重新拼接。
+
+利用这套结构，我们可以**精确量化词典法在否定结构上到底翻了多少车**：筛选出所有 `word1` 属于否定触发词（`"not"`, `"no"`, `"never"`, `"without"`）的二元词组，再把 `word2` 关联到 AFINN 情感词典，就能直接算出每个被否定词反转的词项给整篇文本贡献了多少“反向误判总分”！
+
+```r
+# 构建 Bigram 流水线：审计否定词导致的 AFINN 情感误判幅度
+austen_bigrams <- austen_lines |>
+  unnest_tokens(bigram, text, token = "ngrams", n = 2) |>
+  filter(!is.na(bigram)) |>
+  separate_wider_delim(bigram, delim = " ", names = c("word1", "word2"))
+
+# 1. 常规有意义短语提取：两端均去掉停用词与数字后重新 unite()
+clean_bigrams <- austen_bigrams |>
+  filter(
+    !word1 %in% stop_words$word,
+    !word2 %in% stop_words$word,
+    !str_detect(word1, "^[0-9]+$"),
+    !str_detect(word2, "^[0-9]+$")
+  ) |>
+  unite(bigram, word1, word2, sep = " ") |>
+  count(book, bigram, sort = TRUE)
+
+# 2. 否定触发词审计：找出最容易把情感得分算反的 "not + 情感词" 组合
+negation_triggers <- c("not", "no", "never", "without")
+
+negated_impact <- austen_bigrams |>
+  filter(word1 %in% negation_triggers) |>
+  inner_join(get_sentiments("afinn"), by = join_by(word2 == word)) |>
+  count(word1, word2, value, sort = TRUE) |>
+  mutate(misattributed_score = n * value) |>
+  arrange(desc(abs(misattributed_score)))
+
+head(negated_impact, 12)
+```
+
+跑完 `negated_impact` 你会看到触目惊心的结果：在简·奥斯汀小说里，`"not like"`、`"no great"`、`"not happy"`、`"not good"`、`"never better"` 高频出现。单字词典模型把 `"not good"` 当成 `+3` 加进了总分，实际语境却是负面评价；把 `"not bad"` 当成 `-3` 扣掉，实际却是温和肯定。定量跑出这张否定审计表，比空口说“词典法有局限”有力得多。
+
+### 词典覆盖率审计与文本长度归一化
+
+除了否定词反转，词典法还有两个经常被忽略的工程细节：
+- **词典覆盖率（Coverage Rate）**：在计算情感分之前，务必统计有多少比例的实词根本没有命中词典。在高度口语化的社交媒体评论或专业技术论坛中，通用词典的命中率可能低至 8% 以下，此时整篇文档的情感分仅仅由两三个孤立词决定，抽样方差极大。
+- **文档长度归一化（Length Normalization）**：一篇 2,000 字的长影评天然比一条 15 字的短评命中更多情感词，直接比较原始净得分 `positive - negative` 会导致长文档永远霸占极端高分和极端低分两端。跨文档对比时，必须按文档总词数或命中的情感词总数进行归一化，计算**每百词净情感强度**或 **$(P - N) / (P + N)$ 极性比率**，并设置最小命中词数门槛过滤噪音短句。
+
+## Bing、NRC 与 AFINN 三大词典怎么选？词典法的四大硬边界
+
+`tidytext` 通过 `get_sentiments()` 封装了学术界最著名的三套开源英文情感词典，它们的设计哲学与输出维度截然不同：
+
+| 词典名称 | 学术出处 | 标注维度与数值尺度 | 典型优势 | 工程注意事项 |
+| :--- | :--- | :--- | :--- | :--- |
+| **Bing** | Hu & Liu (2004, KDD) | 二分类：`positive` / `negative`（常编码为 `+1` / `-1`） | 覆盖商品评论词汇广，净情绪趋势直观清晰 | 无法区分“轻微不满”与“极度愤怒”的强度差异 |
+| **NRC** | Mohammad & Turney (2013) | 8 种细粒度情绪（喜悦、信任、恐惧、愤怒等）+ 2 种正负向 | 支持多标签情绪画像，适合叙事文本与舆情细分 | 单个词可能对应多个标签，`inner_join()` 会合法扩充行数 |
+| **AFINN** | Finn Årup Nielsen (2011) | 连续整数强度分值：`-5`（极负）到 `+5`（极正） | 保留情感强弱梯度，便于按文档或时间窗加总对比 | 词汇量相对较小（约 2477 词），在专业领域覆盖率偏低 |
+
+下面演示如何在同一批文本切片（按每 80 行为一个叙事进度窗口）上同步对比 Bing 净情感分与 AFINN 累积得分，同时统计 NRC 情绪分布：
+
+```r
+# 以《傲慢与偏见》为例，按每 80 行切分叙事进度，对比 Bing 与 AFINN 情绪曲线
+pp_tokens <- austen_lines |>
+  filter(book == "Pride & Prejudice") |>
+  unnest_tokens(word, text) |>
+  mutate(section = linenumber %/% 80)
+
+bing_curve <- pp_tokens |>
+  inner_join(get_sentiments("bing"), by = join_by(word)) |>
+  count(section, sentiment) |>
+  pivot_wider(names_from = sentiment, values_from = n, values_fill = 0) |>
+  mutate(score = positive - negative, method = "Bing (pos - neg)") |>
+  select(section, score, method)
+
+afinn_curve <- pp_tokens |>
+  inner_join(get_sentiments("afinn"), by = join_by(word)) |>
+  summarise(score = sum(value), .by = section) |>
+  mutate(method = "AFINN (sum value)")
+
+# 合并对比两条叙事弧线（结构波峰波谷高度一致，但基准零线存在系统偏移）
+bind_rows(bing_curve, afinn_curve) |>
+  ggplot(aes(x = section, y = score, fill = method)) +
+  geom_col(show.legend = FALSE) +
+  facet_wrap(~ method, ncol = 1, scales = "free_y") +
+  scale_fill_manual(values = c("Bing (pos - neg)" = "#0072B2", "AFINN (sum value)" = "#009E73")) +
+  labs(
+    title = "《傲慢与偏见》叙事进度情感曲线：Bing 与 AFINN 词典对照",
+    x = "叙事窗口（每 80 行）", y = "窗口净情感分"
+  ) +
+  theme_minimal(base_size = 11)
+
+# NRC 情绪标签统计（注意：NRC 一词多标签，必须显式声明 relationship = "many-to-many"）
+nrc_profile <- pp_tokens |>
+  inner_join(
+    get_sentiments("nrc"),
+    by = join_by(word),
+    relationship = "many-to-many"
+  ) |>
+  count(sentiment, sort = TRUE)
+
+print(nrc_profile)
+```
+
+在把词典情感分析写进正式报告前，必须坦诚交代它的**四大硬边界**，绝不能过度包装：
+1. **否定与转折盲区**：如前所述，单字查表无法原生理解 `"not good"` 或 `"expected great quality, got junk"`。
+2. **反讽与隐喻失效**：网络评论里大量出现的反话（如 `"Brilliant update, broke my Wi-Fi again!"`）会骗过所有静态词典。
+3. **领域多义词与俚语错配（Domain Polysemy & OOV）**：在街头文化或潮玩评论里，`"sick"` 和 `"insane"` 常表达极度赞叹，词典却一律判为重度负面；影评里的 `"unpredictable"` 是褒义，而在软件或航班评价里却是致命差评；新造网络俚语和拼写错误更是完全落在词典词表之外（Out-of-Vocabulary）。
+4. **词典余额不是校准概率**：一篇文档的 Bing 净分是 `+8`，只能说明它命中了比负面词多 8 个的正面词，它既受文档长度影响，也不能解释为“该评论有 80% 概率是好评”。
+
+因此，最稳妥的工程定位是：把 `tidytext` 词典法与 Bigram 否定审计作为**可解释、零成本的探索性基线与宏观趋势雷达**；一旦业务需要针对单条短评做高精度正负分类、反讽识别或方面级归因，再在此基线之上引入领域微调的监督模型或预训练 Transformer。
+
+## 从整洁文本迈向主题建模与跨模型升级路径
+
+当语料规模扩展到数万条用户反馈或上千篇长文档时，除了词频、TF-IDF 与词典情感打分，整洁文本表还可以零摩擦地对接无监督主题建模与现代 NLP 流水线。在 `tidytext` 生态中，调用 `cast_dtm(document, word, n)` 只需一行代码就能把整洁计数表转换为 `topicmodels` 所需的稀疏文档词项矩阵，随后拟合潜在狄利克雷分配模型（LDA），再调用 `tidy(lda_model, matrix = "beta")` 与 `matrix = "gamma"` 把“主题-词概率分布”与“文档-主题归属分布”重新拉回整洁格式，直接交给 `ggplot2` 分面可视化。
+
+在实际工程选型中，我总结了一条渐进式文本分析升级路线，避免一上来就过度设计：
+1. **第一阶段（探索与基线）**：用 `tidytext` 完成分词、自定义停用词清洗、TF-IDF 特征词提取与 Bigram 否定审计，半小时内摸清语料噪音分布、高频痛点词与否定/多义词错配比例。
+2. **第二阶段（轻量监督分类）**：当需要针对特定垂直领域（如金融研报、临床反馈、软件缺陷单）做高精度情感或意图分类且手头已有 1,000 到 5,000 条人工标注数据时，把清洗后的 unigram + bigram TF-IDF 矩阵（注意必须在训练集折内拟合 IDF 权重以防数据泄露）喂给正则化逻辑回归或线性 SVM，往往能在毫秒级推理速度下获得极强基线。
+3. **第三阶段（上下文深度语义）**：仅当误差分析表明大量误判集中在复杂反讽、跨句转折、长距离否定或方面级细粒度情感（例如同一句话里“物流极快但屏幕漏光”）时，再引入领域微调的 RoBERTa/DeBERTa 或结构化提示词 LLM，并用第二阶段的基线指标作为严格的性价比对照门槛。
+
+把词典法的透明可审计性、Bigram 的上下文纠偏能力与分层升级路线结合起来，文本挖掘既不会沦为失真的玩具计数，也不会盲目堆砌昂贵的黑盒算力。
+
+## 参考资料
+
+1. Silge, J., & Robinson, D. (2016). *tidytext: Text Mining and Analysis Using Tidy Data Principles in R*. Journal of Open Source Software, 1(3), 37. https://doi.org/10.21105/joss.00037
+2. Silge, J., & Robinson, D. (2017). *Text Mining with R: A Tidy Approach*. O'Reilly Media. https://www.tidytextmining.com/
+3. Hu, M., & Liu, B. (2004). *Mining and Summarizing Customer Reviews*. Proceedings of the Tenth ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD '04), 168-177. https://doi.org/10.1145/1014052.1014073
+4. Mohammad, S. M., & Turney, P. D. (2013). *Crowdsourcing a Word-Emotion Association Lexicon*. Computational Intelligence, 29(3), 436-465. https://doi.org/10.1111/j.1467-8640.2012.00460.x
+5. Posit / Tidyverse Team. *tidytext Package Reference*. https://juliasilge.github.io/tidytext/

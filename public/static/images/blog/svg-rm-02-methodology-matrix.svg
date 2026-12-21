@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480" viewBox="0 0 960 480">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#312E81"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="960" height="480" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="960" height="68" rx="12" fill="#FFFFFF"/>
+  <line x1="0" y1="68" x2="960" y2="68" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#0F172A">定量、定性与混合研究方法论选型与实证对照</text>
+  <text x="26" y="52" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">方法必须服从研究问题：数值化 ≠ 实验，定性 ≠ 不科学，混合 ≠ 简单拼盘</text>
+  <rect x="782" y="19" width="154" height="30" rx="15" fill="#EEF2FF" stroke="#312E81" stroke-width="1.2"/>
+  <text x="859" y="38.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#312E81">Research-Methods</text>
+  <rect x="26.0" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="26.0" y="90" width="289.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="26.0" y="110" width="289.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="26.0" y1="120" x2="315.3333333333333" y2="120" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="38.0" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">定量研究 (Quantitative)</text>
+  <text x="305.3333333333333" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">Numbers</text>
+  <text x="38.0" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">目标: 测量、比较与检验假设</text>
+  <text x="38.0" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">核心要求: 公平基线、独立测试集</text>
+  <text x="38.0" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">防数据泄露与分布偏移审计</text>
+  <text x="38.0" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">经典警示 (Mohanty 2016):</text>
+  <text x="38.0" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">受控集 99.35% -&gt; 真实外部集 31.40%</text>
+  <text x="38.0" y="235" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">评测语境直接推翻表面结论</text>
+  <line x1="170.66666666666666" y1="288" x2="170.66666666666666" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="335.3333333333333" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="335.3333333333333" y="90" width="289.3333333333333" height="30" rx="10" fill="#F0FDFA"/>
+  <rect x="335.3333333333333" y="110" width="289.3333333333333" height="10" fill="#F0FDFA"/>
+  <line x1="335.3333333333333" y1="120" x2="624.6666666666666" y2="120" stroke="#0D9488" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="347.3333333333333" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#0D9488">定性研究 (Qualitative)</text>
+  <text x="614.6666666666666" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#0D9488">Context</text>
+  <text x="347.3333333333333" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">目标: 理解机制、语境与使用障碍</text>
+  <text x="347.3333333333333" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">核心要求: 目的抽样、透明编码</text>
+  <text x="347.3333333333333" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">研究者反思性 (Reflexivity)</text>
+  <text x="347.3333333333333" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">经典实证 (Coggins 2022):</text>
+  <text x="347.3333333333333" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">40 开发者 + 101 终端用户访谈</text>
+  <text x="347.3333333333333" y="235" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">揭示 15 类语言/信任/网络部署陷阱</text>
+  <line x1="480.0" y1="288" x2="480.0" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="644.6666666666666" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="644.6666666666666" y="90" width="289.3333333333333" height="30" rx="10" fill="#FFFBEB"/>
+  <rect x="644.6666666666666" y="110" width="289.3333333333333" height="10" fill="#FFFBEB"/>
+  <line x1="644.6666666666666" y1="120" x2="934.0" y2="120" stroke="#D97706" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="656.6666666666666" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#D97706">混合方法 (Mixed Methods)</text>
+  <text x="924.0" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#D97706">Integrated</text>
+  <text x="656.6666666666666" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">目标: 定量广度 + 定性深度真整合</text>
+  <text x="656.6666666666666" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">严禁两套结果各写各的互不对话</text>
+  <text x="656.6666666666666" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">三角互证但审慎回避因果宣称</text>
+  <text x="656.6666666666666" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">经典实证 (Adla 2025):</text>
+  <text x="656.6666666666666" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">1,354 问卷回归 + 1 年参与式反馈</text>
+  <text x="656.6666666666666" y="235" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">驱动多语种与音视频交互重构</text>
+  <line x1="789.3333333333333" y1="288" x2="789.3333333333333" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="26" y="314" width="908" height="108" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="26" y="314" width="908" height="30" rx="10" fill="#EFF6FF"/>
+  <rect x="26" y="334" width="908" height="10" fill="#EFF6FF"/>
+  <line x1="26" y1="344" x2="934" y2="344" stroke="#2563EB" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="38" y="334" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#2563EB">选型决策底线：方法论 (Methodology) 是合理性论证，方法 (Methods) 是具体操作</text>
+  <text x="924" y="334" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#2563EB">Decision Rule</text>
+  <text x="38" y="364" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">1. 仅回答“提升了多少” -&gt; 定量受控实验 + 独立外部验证；2. 回答“为什么用户拒绝采纳” -&gt; 定性深度访谈与主题分析；</text>
+  <text x="38" y="383" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">3. 同时回答“模型在哪里失效”与“现场为什么失效” -&gt; 混合方法整合设计（定量定位误差切片，定性解释根因）。</text>
+  <rect x="24" y="438" width="912" height="28" rx="6" fill="#F1F5F9"/>
+  <text x="480.0" y="456" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600" fill="#475569">参考实证：Mohanty et al. (2016) | Coggins et al. (2022) | Adla et al. (2025)</text>
+</svg>

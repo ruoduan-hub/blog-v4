@@ -1,0 +1,204 @@
+---
+title: 实证数据分析与克制报告：预分析审计、决策阈值代价权衡与异常值隔离规范
+date: '2026-11-06'
+tags:
+  - Research-Methods
+  - Experimental-Design
+categories:
+  - 科研方法
+draft: false
+images:
+  - /static/images/blog/ai-stat-hypothesis-tails.png
+summary: >-
+  围绕 Question 到 Interpretation 的推理链展开实证数据分析实战：详解物理越界与缺标签预分析审计、偏态统计与 Welch t 检验边界、GroupShuffleSplit 与 0.50/0.35 阈值非对称代价代码、Isolation Forest 复核规范与克制报告准则。
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **分析前先审计，严禁把脏数据直接喂给模型**：物理边界违例（如面积占比 112%）、重复记录与缺失标签必须在探索和建模前进入独立隔离区并留存日志，绝不可静默删行。
+> - **默认 0.50 概率阈值往往是错误的业务决策**：将分类阈值从 `0.50` 下调至 `0.35` 可以把漏报（FN）从 `10` 降到 `8`，代价是误报（FP）从 `26` 升至 `30`；阈值选型本质是领域非对称错误代价的权衡。
+> - **统计显著与异常检测都有清晰边界**：Welch t 检验能刻画抽样模型下的均值差异，但推不出因果或上线可行性；Isolation Forest 只能把可疑点标出来交由人工复核，严禁自动静默剔除。
+> - **克制报告比夸大结论更有分量**：在 `Results -> Discussion -> Limitations` 中明确交代偏差方向，禁用“证明了”“始终有效”“已具备上线条件”等越界表述。
+
+很多人在跑完数据采集、拿到一份干净的 CSV 之后，恨不得三分钟内就把 `LogisticRegression().fit()` 或 `scipy.stats.ttest_ind()` 跑起来，看到 `p < 0.05` 或准确率破 80% 就准备写结论。我早期做物联网遥测和视觉特征表分析时也吃过这个亏：有一回明明模型评估分数很稳，细查错误样本时却发现表里混着十几条传感器故障导致的“百分比等于 112%”的脏数据，还有几十条在特征缩放时就已经跨站点泄露的样本。
+
+严谨的数据分析不是调包跑分，而是沿着 **`Question（问题）-> Data（数据）-> Analysis（分析）-> Interpretation（解释）`** 这条严格推理链步步为营。这篇笔记把预分析审计、偏态统计、防泄露基线建模、非对称决策阈值权衡、异常检测与克制报告的完整实战方法整理成可直接复用的工程流程。
+
+## 为什么跑统计检验和模型前必须先做预分析数据审计？
+
+**任何统计量或机器学习模型对输入的物理合理性都是盲目的：如果表里混入了超出物理边界的传感器故障值、重复主键或缺失目标标签，程序照样会吐出精确到小数点后四位的“合法”结果，而结论早已失真。**
+
+![实证数据分析流程、阈值代价权衡与异常隔离门禁](/static/images/blog/svg-rm-07-analysis-threshold.svg)
+
+在运行任何可视化或统计建模之前，我的第一步固定是执行**预分析数据审计（Pre-Analysis Data Audit）**，强制核查以下五项：
+
+1. **维度与群聚结构核验**：检查 `df.shape`、各列数据类型以及唯一群聚标识（如 `site_id`）的数量与分布，防止某个采集站点数据完全丢失却浑然不知。
+2. **物理与领域边界审计**：例如百分比指标必须落在 `[0, 100]` 区间内，一旦发现 `lesion_pct = 112.0` 或负延迟，必须明确判定为测量/录入故障。
+3. **重复 ID 与近亲冗余排查**：检查样本主键是否重复，避免同一观测被计入两次导致有效样本量虚增或跨切分泄露。
+4. **缺失标签处理**：特征缺失可以在训练集内独立插补，但**目标标签（Target）缺失的记录绝不能靠猜测填充**，必须剔除出监督训练池并记录比例。
+5. **隔离与留痕（Quarantine & Log）**：所有未通过审计的记录统一移入独立的 `quarantine_df` 并写入审计日志（记录条数、原因、站点分布），严禁在脚本里静默 `df.dropna()` 了事。
+
+## 偏态描述统计与 Welch t 检验的适用边界在哪里？
+
+**在存在重尾或偏态的实证数据中，单独汇报均值会严重扭曲真实分布中心；而哪怕 Welch t 检验跑出了极小的 p 值，它回答的也只是抽样模型下的组间差异，绝不等价于因果效应或工程上线价值。**
+
+做描述性汇总时，一个极低成本却非常管用的习惯是同时检查均值、中位数和标准差（例如 `df.groupby("condition")["severity"].agg(["count", "mean", "median", "std"])`）。一旦某组的均值显著偏离中位数，就说明分布存在明显偏态或极端值。此时切忌本能地把所有超过均值三倍标准差的点一律删掉：你必须先区分它们究竟是**传感器故障/录入错误**，还是**真实存在的罕见高危事件**。把真实发生的极端故障删干净，模型在纸面上确实更漂亮，上线后遇到真正的大故障却会彻底失明。
+
+在比较两组连续变量的均值差异时，Bernard L. Welch（1947）在 *Biometrika* 提出的 **Welch t 检验**（`scipy.stats.ttest_ind(..., equal_var=False)`）因为不依赖严格的等方差假设，比传统 Student t 检验稳健得多。但落到结果解读时，必须守住两条边界：
+
+- **显著不等于因果**：两组站点在特征均值上出现 $p < 0.01$，可能是由光照、季节、设备型号等混淆变量共同引起的；
+- **显著不等于上线可用**：正如美国统计学会（Wasserstein & Lazar, 2016）在关于 p 值的权威声明中反复警示的，p 值无法衡量效应大小或现实重要性，大样本下微不足道的微小差异同样会产生极小 p 值，必须结合效应量、置信区间与业务容忍度综合判断。
+
+![假设检验尾部概率、非对称错误代价与显著性边界示意图](/static/images/blog/ai-stat-hypothesis-tails.png)
+
+## 决策阈值为什么不能无脑默认 0.50？防泄露分类与非对称代价实战
+
+**分类模型输出的连续概率只是风险排序依据，把 `0.50` 当成默认二分类切分点，等于暗中假设“漏报一次（FN）”和“误报一次（FP）”的现实代价完全相等，而这在绝大多数真实工程场景中都不成立。**
+
+举一个贴近现场评估的真实权衡数字：假设在一个高危异常检测留出集上，使用防泄露逻辑回归流水线进行概率预测。当决策阈值设在默认的 **`0.50`** 时，测试集上出现了 **10 个假阴性（FN）** 和 **26 个假阳性（FP）**；而当你把触发告警的阈值下调到 **`0.35`** 后，**FN 从 `10` 降到了 `8`**（多拦住了 2 起可能引发扩散的高危漏报），代价是 **FP 从 `26` 上升到了 `30`**（增加了 4 次人工复核或误告警成本）。
+
+选 `0.50` 还是 `0.35` 并不是一个纯数学优化问题，而是**领域非对称错误代价决策**：如果每漏报一次高危故障会造成十万元级损失，而多复核一次误报只需五分钟人工成本，那么 `0.35` 显然更合理；反之，如果误报会触发昂贵的物理停机或有害化学喷洒，就必须收紧阈值甚至引入不确定性拒识区间。
+
+下面这段完整的 Python 实战脚本把**预分析审计、群聚级防泄露切分（`GroupShuffleSplit`）、`DummyClassifier` 下界基线、`make_pipeline` 折内缩放逻辑回归、多阈值 FN/FP 代价对比以及 Isolation Forest 人工复核告警**串成了一个可直接运行的标准模板：
+
+```python
+import numpy as np
+import pandas as pd
+from scipy import stats
+from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import IsolationForest
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import confusion_matrix, f1_score, recall_score
+from sklearn.model_selection import GroupShuffleSplit
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+
+def build_synthetic_field_data(seed: int = 42) -> pd.DataFrame:
+    """构造含站点群聚结构、偏态噪声与少量物理越界脏数据的模拟表，用于演示分析管线。"""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for site in range(1, 13):
+        site_shift = rng.normal(0, 0.35)
+        for idx in range(25):
+            severity = float(np.clip(rng.gamma(shape=2.2, scale=12.0) + site_shift * 8, 0, 98))
+            humidity = float(np.clip(rng.normal(62 + site_shift * 10, 12), 15, 99))
+            logit = -2.1 + 0.055 * severity + 0.012 * humidity + rng.normal(0, 0.6)
+            y = int(rng.random() < (1.0 / (1.0 + np.exp(-logit))))
+            rows.append({
+                "record_id": f"S{site:02d}_{idx:03d}",
+                "site_id": f"SITE_{site:02d}",
+                "lesion_pct": severity,
+                "humidity_pct": humidity,
+                "target": y,
+            })
+    df = pd.DataFrame(rows)
+    # 注入 2 条物理边界违例与 1 条缺失标签，用于验证预分析隔离审计
+    df.loc[5, "lesion_pct"] = 112.0
+    df.loc[18, "lesion_pct"] = -4.5
+    df.loc[40, "target"] = np.nan
+    return df
+
+
+df_raw = build_synthetic_field_data()
+
+# 1. 预分析审计与异常隔离
+invalid = (
+    df_raw["target"].isna()
+    | (df_raw["lesion_pct"] < 0)
+    | (df_raw["lesion_pct"] > 100)
+    | df_raw["record_id"].duplicated()
+)
+quarantine_df = df_raw[invalid].copy()
+clean_df = df_raw[~invalid].copy()
+clean_df["target"] = clean_df["target"].astype(int)
+print(f"[审计] 原始={len(df_raw)}, 隔离={len(quarantine_df)}, 进入分析={len(clean_df)}")
+
+# 2. 偏态描述统计与 Welch t 检验（不假设等方差）
+print(clean_df.groupby("target")["lesion_pct"].agg(["count", "mean", "median", "std"]).round(2))
+g0 = clean_df.loc[clean_df["target"] == 0, "lesion_pct"]
+g1 = clean_df.loc[clean_df["target"] == 1, "lesion_pct"]
+t_stat, p_val = stats.ttest_ind(g1, g0, equal_var=False)
+print(f"[Welch t 检验] t = {t_stat:.3f}, p = {p_val:.4e} (仅反映抽样差异，非因果证明)")
+
+# 3. 群聚防泄露切分 + Dummy 基线 + Pipeline 平衡逻辑回归
+features = ["lesion_pct", "humidity_pct"]
+gss = GroupShuffleSplit(n_splits=1, test_size=0.4, random_state=42)
+tr_idx, te_idx = next(gss.split(clean_df, clean_df["target"], groups=clean_df["site_id"]))
+X_tr, y_tr = clean_df.iloc[tr_idx][features], clean_df.iloc[tr_idx]["target"]
+X_te, y_te = clean_df.iloc[te_idx][features], clean_df.iloc[te_idx]["target"]
+
+dummy = DummyClassifier(strategy="most_frequent").fit(X_tr, y_tr)
+print(f"[Dummy 基线] Macro-F1 = {f1_score(y_te, dummy.predict(X_te), average='macro'):.3f}")
+
+pipe = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", random_state=42))
+pipe.fit(X_tr, y_tr)
+probs = pipe.predict_proba(X_te)[:, 1]
+
+# 4. 概率阈值非对称代价对比（0.50 vs 0.35）
+for th in (0.50, 0.35):
+    preds = (probs >= th).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y_te, preds).ravel()
+    rec = recall_score(y_te, preds)
+    f1_m = f1_score(y_te, preds, average="macro")
+    print(f"[阈值 {th:.2f}] FN={fn}, FP={fp}, Recall={rec:.3f}, Macro-F1={f1_m:.3f}")
+
+# 5. Isolation Forest 仅用于标记可疑点交人工复核，严禁静默删行
+iso = IsolationForest(contamination=0.05, random_state=42).fit(X_tr)
+te_flags = iso.predict(X_te) == -1
+print(f"[Isolation Forest] 测试集标记待人工复核异常记录: {int(te_flags.sum())} 条")
+```
+
+请特别留意第 5 步中对 **Isolation Forest**（Liu, Ting & Zhou, 2008）的定位：无监督异常检测算法非常适合从高维遥测或特征表里把偏离常规密度的记录高亮出来，作为**人工复核队列（Human Inspection Queue）**的优先级排序工具，但**绝对不能写成“检测到 `-1` 就自动静默删除”**，否则你极有可能把最有价值的罕见真实故障给悄悄抹掉了。
+
+把概率决策阈值权衡进一步上升到数学决策论（Bayesian Decision Theory）视角，选 `0.50` 还是 `0.35` 其实有非常清晰的闭式推导。设一次假阴性漏报的现实代价为 $C_{\text{FN}}$，一次假阳性误报的现实代价为 $C_{\text{FP}}$，当模型输出一个经过良好校准的后验正类概率 $\hat{p} = P(Y=1 \mid x)$ 时：
+
+- 若判定为正类（触发干预），期望错误代价为 $(1 - \hat{p}) \cdot C_{\text{FP}}$；
+- 若判定为负类（不干预），期望错误代价为 $\hat{p} \cdot C_{\text{FN}}$。
+
+令两者相等，即可解出使总期望代价最小化的**理论最优概率阈值** $\tau^*$：
+
+$$\tau^* = \frac{C_{\text{FP}}}{C_{\text{FP}} + C_{\text{FN}}}$$
+
+代一组数字进去立刻就能看透其中的工程含义：只有当 $C_{\text{FP}} = C_{\text{FN}}$ 时，$\tau^*$ 才刚好等于默认的 `0.50`；如果某类现场病害或设备故障的漏报代价大约是误报复核代价的 2 倍（$C_{\text{FN}} \approx 2 C_{\text{FP}}$），最优决策阈值就会自然下移到 $\tau^* = 1 / (1 + 2) \approx 0.333$，这正好解释了为什么把阈值从 `0.50` 调到 `0.35` 能更贴合高漏报代价场景的业务需求。
+
+需要额外警惕一个容易被忽视的前提：上述闭式公式高度依赖**预测概率的校准质量（Probability Calibration）**。逻辑回归在满足线性对数几率假设时概率通常较准，但深度神经网络、随机森林和梯度提升树输出的原始分数往往存在系统性过自信（把真实 70% 概率吹成 95%）。因此，在正式基于非对称代价设定 $\tau^*$ 之前，必须先在独立验证集上画一条可靠性曲线（Reliability Diagram）并计算 Brier Score 或期望校准误差（ECE），必要时通过 Platt Scaling 或等渗回归（Isotonic Regression）在验证集上完成概率校准，切忌直接拿未校准的原始分数做代价最优切分。
+
+同样地，在解读 **Welch t 检验**时，也可以把统计量公式写出来加深直觉：
+
+$$t = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}}}$$
+
+分母随着样本量 $n_1, n_2$ 的增大按 $\sqrt{n}$ 缩小，这意味着哪怕两组真实均值只差微不足道的 0.1 个单位，只要你把传感器日志拉长到十万行，$t$ 统计量就会膨胀到极大、p 值趋近于零。因此，在实证分析报告中，把 **Welch t 检验的 p 值、95% 均值差置信区间与标准化效应量（如 Cohen's $d$ 或 Hedges' $g$）** 捆绑在一起汇报，才是真正防止大样本统计幻觉的专业习惯。
+
+## 定性分析的三种流派与克制科学报告规范
+
+**除了定量统计表，许多综合项目还包含访谈与开放反馈文本；混淆定性分析流派（例如把词频统计当成深度主题分析）或是在报告结尾肆意拔高结论，都会瞬间拉低整篇研究的专业可信度。**
+
+在定性文本分析中，需要分清三种常见路径的边界：
+
+- **主题分析（Thematic Analysis）**：以 Braun & Clarke（2006）为代表，核心是从原始语料中反复编码并提炼跨越不同受访者的深层意义模式（Themes）。必须牢记：**词频高不等于合理主题（Word frequency $\neq$ Justified theme）**，一个只出现过三次却精准揭示致命安全隐患的表达，其研究权重可能远大于出现五十次的礼貌客套词。
+- **内容分析（Content Analysis）**：更偏重系统化、可计数的文本归类与频次分布统计，通常要求严格的编码本与编码者间一致性系数。
+- **叙事分析（Narrative Analysis）**：聚焦个体按时间顺序讲述的完整经历与决策转折点，适合理解用户在复杂工作流中的动态心理变化。
+
+最后，在落笔撰写分析报告时，严格遵循 **`Results（客观呈现）-> Discussion（结合机制与文献讨论）-> Limitations（明确局限与偏差方向）`** 的三段式克制结构。下面是我在定稿前必做的一轮“过度宣称词扫雷表”：
+
+| 危险的过度宣称表述（禁用） | 为什么越界 | 克制且精准的科学改写 |
+| :--- | :--- | :--- |
+| “结果**证明了**模型 B 优于模型 A” | 有限样本实证无法提供数学意义上的绝对证明 | “在当前 6 个留出站点的测试集上，观测到模型 B 的召回率高于基线，但需结合不确定性区间审慎解读” |
+| “该算法在现场**始终有效**” | 忽略了域偏移、极端光照与未覆盖子群 | “在本次采集涵盖的温和与中度光照条件下表现稳定，极端恶劣环境下的外推有效性尚未证实” |
+| “准确率达 85%，**已具备全面上线条件**” | 混淆了离线指标与含人工复核、误差代价的部署安全门槛 | “离线指标达到了条件试点的初步门槛，后续需结合不确定性拒识与人工复核机制开展受控试点评估” |
+
+把预分析审计、阈值代价意识和克制报告养成肌肉记忆，你的实证分析就不再是“调包碰运气”，而是一套任何同行挑不出硬伤的工程证据链。
+
+在实际交付分析报告前，我还会额外执行一轮**敏感性分析（Sensitivity Analysis）**来验证结论的稳健程度。具体做法很简单：把刚才放进隔离区的边界异常记录（排除明显物理不可能的 `112%`，仅保留真实但极端的重尾样本）分别做“纳入全量分析”与“截尾稳健分析”两套对照，同时对比不同群聚随机种子下的阈值曲线。如果两组结果在核心方向、效应量级和业务决策建议上高度一致，说明结论具备良好的抗噪韧性；一旦删掉区区三条极端记录就让原本显著的结论彻底反转，那这组发现就属于极其脆弱的偶然产物，必须在讨论章节如实披露，绝不能当成稳健规律大书特书。
+
+另外，针对分类模型的概率阈值选型，团队在评审时最好不要只贴一个 `0.50` 和一个 `0.35` 的孤立数字，而是顺手画一张以阈值为横轴、以总加权错误代价 $L(\tau) = C_{\text{FN}} \cdot \text{FN}(\tau) + C_{\text{FP}} \cdot \text{FP}(\tau)$ 为纵轴的**代价曲线**。这样一来，业务方和领域专家不需要懂对数几率或逻辑回归梯度，也能直观看到当漏报与误报的成本比从 `2:1` 调整到 `5:1` 时，最优工作点如何平滑移动，从而把原本藏在代码里的魔法数字 `0.50` 变成公开透明、可共同担责的工程决策，也让整套实证分析经得起业务方与学术同行的双重复核。
+
+## 参考资料
+
+1. Welch, B. L. (1947). The generalization of 'Student's' problem when several different population variances are involved. *Biometrika*, 34(1–2), 28–35. https://doi.org/10.1093/biomet/34.1-2.28
+2. Wasserstein, R. L., & Lazar, N. A. (2016). The ASA Statement on p-Values: Context, Process, and Purpose. *The American Statistician*, 70(2), 129–133. https://doi.org/10.1080/00031305.2016.1154108
+3. Liu, F. T., Ting, K. M., & Zhou, Z.-H. (2008). Isolation Forest. In *Proceedings of the 2008 Eighth IEEE International Conference on Data Mining (ICDM '08)*, 413–422. https://doi.org/10.1109/ICDM.2008.17
+4. Braun, V., & Clarke, V. (2006). Using thematic analysis in psychology. *Qualitative Research in Psychology*, 3(2), 77–101. https://doi.org/10.1191/1478088706qp063oa
+5. Scikit-learn Developers. (2025). *GroupShuffleSplit: scikit-learn API Documentation*. https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GroupShuffleSplit.html

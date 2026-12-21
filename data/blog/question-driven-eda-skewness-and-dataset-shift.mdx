@@ -1,0 +1,223 @@
+---
+title: 问题驱动的探索性数据分析（EDA）：偏态抗噪、哨兵值审计与数据集偏移预警
+date: '2026-08-07'
+tags:
+  - Data-Science
+  - R
+  - Tidyverse
+categories:
+  - 数据科学
+draft: false
+images:
+  - /static/images/blog/ai-stat-distributions.png
+summary: >-
+  系统拆解迭代式 EDA 四步闭环与五个核心发问，通过数学与数值算例对比均值标准差与中位数 IQR 的抗噪崩溃点；深入剖析右偏、左偏与多峰隐藏子群的诊断方法、哨兵异常值审计，并结合 Quiñonero-Candela 等人 (2009) 剖析数据集偏移对下游模型的静默破坏。
+authors:
+  - default
+---
+
+> **TL;DR**
+> - 高质量 EDA 不是机械地把所有列跑一遍 `summary()`，而是围绕分布形态、集中趋势、离散程度、异常值与隐藏分组执行 `Inspect -> Summarise -> Visualise -> Ask again` 迭代循环。
+> - 均值与标准差的崩溃点为 0%，单个极端值即可将其彻底拉偏：在样本 `c(4, 5, 5, 6, 6, 7)` 中仅混入一个 `40`，均值立刻从 `5.50` 飙升至 `10.43`，而中位数仅从 `5.5` 微移至 `6.0`。
+> - 分布形态直接决定后续建模策略：右偏分布满足 $\text{mean} > \text{median}$，左偏满足 $\text{mean} < \text{median}$，而多峰分布几乎总是暗示数据里混杂了未拆分的异质子群。
+> - 均值和标准差完全相同的两组数据，分布形态可能天差地别；若训练期与上线期出现**数据集偏移（Dataset Shift）**，未经分布对比检验的模型会在生产环境悄无声息地失效。
+
+我见过不少数据项目在建模阶段花了几周调参，最后上线表现一落千丈，回头排查才发现问题早在 EDA 阶段就埋下了：要么是只看了均值和标准差，没发现特征严重右偏且混着 `Rainfall = 99999` 的哨兵值；要么是训练数据和测试数据来自不同季节，分布已经发生剧烈偏移，却因为两批数据的均值碰巧差不多而蒙混过关。John Tukey (1977) 之所以强调“探索性数据分析是侦探工作”，正是因为统计摘要只能回答你已经想到的问题，而系统化的分布可视化能逼出你根本没预料到的反常结构。这篇文章系统整理了问题驱动的 EDA 迭代框架、稳健统计量抗噪推导、多峰与哨兵审计，以及数据集偏移（Dataset Shift）的早期预警方法。
+
+## 为什么机械跑 `summary()` 不算 EDA？四步迭代循环与五个发问
+
+在真实分析场景中，把整张表丢给自动化摘要函数、瞄一眼最大值最小值就关掉，最多只能算“数据预览”，远不是探索性数据分析。有效的 EDA 是一个以具体疑问驱动的闭环：**Inspect（检视结构与颗粒度） -> Summarise（计算经典与稳健双轨统计量） -> Visualise（绘制多尺度分布与分组图） -> Ask again（针对意外图形提出新假设并下钻）**。
+
+![问题驱动的 EDA 循环与数据集偏移预警流程图](/static/images/blog/svg-ds-02-eda-shift.svg)
+
+每次拿到一份新数据，我都强迫自己在写任何模型代码前，用以下五个核心问题把主要变量过一遍：
+
+1. **分布形态（Distribution）**：变量是对称单峰、长尾偏态、双峰还是高度离散的零膨胀结构？
+2. **中心位置（Centre）**：典型观测落在哪里？均值和中位数之间的差距有多大？
+3. **离散程度（Spread）**：数据是紧密聚拢还是跨度极大？全距（Range）、标准差（SD）和四分位距（IQR）给出的信号是否一致？
+4. **反常数值（Unusual Values）**：极端点是传感器故障/哨兵编码，还是业务里真实存在的高价值大客户？
+5. **隐藏分组与模式（Groups & Patterns）**：按时间、地区、设备或品类切开后，整体分布是不是由多个截然不同的子分布叠加而成的？
+
+这五个问题彼此咬合。例如，只要发现均值远大于中位数，就应该立刻怀疑右偏或极端高值；只要直方图出现两个波峰，就必须顺藤摸瓜找分类维度做分层切片，而不是直接套用假设单峰正态的算法。
+
+## 均值为什么一碰极端值就崩？集中与离散指标的数学抗噪性
+
+在统计学里，衡量一个估计量抵抗脏数据能力的严格指标叫做**有限样本崩溃点（Breakdown Point）**：即至少需要污染多大比例的样本，才能把这个统计量推向正无穷或负无穷。算术平均数 $\bar{x} = \frac{1}{n}\sum_{i=1}^n x_i$ 和样本标准差 $s = \sqrt{\frac{1}{n-1}\sum_{i=1}^n (x_i - \bar{x})^2}$ 的崩溃点都是 $1/n \to 0$，意味着只要有**1 条**异常记录，整个估计就会彻底失真。
+
+我们用一个极简的数值算例就能直观感受到这种破坏力。假设某接口 6 次请求的耗时（单位：毫秒）为 `c(4, 5, 5, 6, 6, 7)`，此时数据完全对称：
+- 均值 $\bar{x} = (4 + 5 + 5 + 6 + 6 + 7) / 6 = 5.50$
+- 中位数 $\text{Median} = (5 + 6) / 2 = 5.50$
+- 标准差 $s \approx 1.05$，四分位距 $\text{IQR} = Q_3 - Q_1 = 6.0 - 5.0 = 1.0$
+
+现在假设第 7 次请求碰上一次垃圾回收停顿，耗时记录为 `40`，样本变为 `c(4, 5, 5, 6, 6, 7, 40)`：
+- 均值瞬间暴涨到 $\bar{x} = 73 / 7 \approx 10.43$（几乎翻倍，比前 6 次里的最大值 7 还要高出一大截！）
+- 标准差从 `1.05` 飙升至 `13.07`（放大超过 12 倍！）
+- 反观稳健统计量：中位数仅从 `5.5` 微移至 `6.0`，IQR 仅从 `1.0` 变为 `1.5`。
+
+这就是为什么中位数（崩溃点 50%）和四分位距 $\text{IQR} = Q_3 - Q_1$（崩溃点 25%）在偏态与含噪数据中具有不可替代的价值。在实际汇报中，我的固定习惯是按分布形态选择配对指标，绝不混搭（例如不要把“中位数”配“标准差”）：
+
+| 分布特征与变量类型 | 推荐中心指标 | 推荐离散指标 | 抗噪崩溃点 | 适用与失效边界 |
+| :--- | :--- | :--- | :---: | :--- |
+| 近似对称、无极端值（数值） | 均值 $\bar{x}$ | 标准差 $s$ / 方差 $s^2$ | 0% | 统计效率最高，便于衔接入参检验与线性模型 |
+| 偏态、长尾或含异常值（数值） | 中位数 $\text{Median}$ | 四分位距 $\text{IQR} = Q_3 - Q_1$ / MAD | 25%–50% | 忠实反映“典型个体”，但对尾部极端事件总量不敏感 |
+| 关注绝对边界与极值风险（数值） | 均值 + P95/P99 | 全距（Range = Max - Min） | 0% | 运维 SLA 或极端洪水防灾需显式监控尾部，不可只看中位数 |
+| 名义类别型变量 | 众数（Mode） | 类别数、香农熵、Top-k 占比 | 不适用 | 注意多众数或零膨胀场景，务必同时报告完整频数表 |
+
+## 偏态、多峰与哨兵值诊断：从分布形态读出隐藏结构
+
+看分布形态时，统计量与图形必须互为印证。对于连续数值变量，偏度（Skewness）定量刻画了分布的不对称方向：
+
+$$g_1 = \frac{\frac{1}{n}\sum_{i=1}^n (x_i - \bar{x})^3}{\left(\frac{1}{n}\sum_{i=1}^n (x_i - \bar{x})^2\right)^{3/2}}$$
+
+- **对称分布（Symmetric，$g_1 \approx 0$）**：$\text{mean} \approx \text{median}$，典型如成人身高、标准测量误差。
+- **右偏 / 正偏分布（Right-skewed，$g_1 > 0$）**：长尾拖向右侧大值区，均值被右尾拉高，呈现 $\text{mean} > \text{median}$。个人收入、房产价格、接口响应延迟、降雨量几乎都是右偏。
+- **左偏 / 负偏分布（Left-skewed，$g_1 < 0$）**：长尾拖向左侧小值区，均值被低值拉低，呈现 $\text{mean} < \text{median}$。常见于高分扎堆的简单测试成绩、高龄人群的退休年龄分布或设备正常寿命。
+
+![对称分布、偏态分布与多峰子群结构的视觉对比](/static/images/blog/ai-stat-distributions.png)
+
+比偏态更容易被忽略的是**多峰分布（Multimodal Distribution）**。一旦直方图或核密度图出现两个或多个清晰波峰，几乎可以断定你的数据集把两个以上物理机制不同的子群混在了一起（比如把男女身高混在一起、把工作日和周末的流量混在一起，或者把两个不同物种的形态测量混在一起）。多峰数据的全局均值甚至可能落在两个波峰之间的“低谷”里，代表不了任何一个真实子群！遇到多峰分布，正确的动作不是做对数变换，而是立刻寻找分类变量做分层 EDA（Stratified EDA）。
+
+另一类高频分布畸变来自**哨兵值（Sentinel Values）**。比如气象站数据里，正常的日降雨量集中在 `0` 到 `150 mm`，但某几行被录成了 `Rainfall = 99999`。当你画直方图时，整个图形会呈现出极端诡异的形态：左侧紧贴 0 点竖着一根细细的针，中间是一大片空白，最右侧 `99999` 处几乎看不见一个小点。这种“针状直方图”是哨兵值污染最明显的视觉指纹。
+
+下面这段 R 代码演示了如何用 Tidyverse 一次性完成“经典 vs 稳健统计量对照 + 偏度计算 + 哨兵值隔离审计 + 多峰子群拆解”：
+
+```r
+library(tidyverse)
+
+set.seed(2026)
+
+# 构造模拟气象与延迟数据：包含正常右偏观测、哨兵值 99999 以及双峰隐藏子群
+weather_eda <- tibble(
+  station_zone = rep(c("Coastal", "Inland"), each = 200),
+  rainfall_mm = c(
+    rgamma(198, shape = 2.2, scale = 12), 99999, 99999,
+    rgamma(200, shape = 1.5, scale = 4)
+  ),
+  temp_c = c(
+    rnorm(200, mean = 18, sd = 2.5),
+    rnorm(200, mean = 29, sd = 2.8)
+  )
+)
+
+# 1. 演示单个极端值/哨兵值对均值与中位数的破坏性反差
+demo_vec <- c(4, 5, 5, 6, 6, 7)
+demo_with_outlier <- c(demo_vec, 40)
+
+tibble(
+  dataset = c("Clean (n=6)", "With single 40 (n=7)"),
+  mean = c(mean(demo_vec), mean(demo_with_outlier)),
+  median = c(median(demo_vec), median(demo_with_outlier)),
+  sd = c(sd(demo_vec), sd(demo_with_outlier)),
+  iqr = c(IQR(demo_vec), IQR(demo_with_outlier))
+) |>
+  print()
+
+# 2. 哨兵值审计：先隔离可疑极端值，再对比清洗前后分布指标
+rainfall_audit <- weather_eda |>
+  mutate(is_sentinel = rainfall_mm >= 9999) |>
+  summarise(
+    n_total = n(),
+    n_sentinel = sum(is_sentinel),
+    raw_mean = mean(rainfall_mm),
+    raw_median = median(rainfall_mm),
+    clean_mean = mean(rainfall_mm[!is_sentinel]),
+    clean_median = median(rainfall_mm[!is_sentinel]),
+    clean_iqr = IQR(rainfall_mm[!is_sentinel]),
+    .by = station_zone
+  )
+
+print(rainfall_audit)
+
+# 3. 检查 temp_c 全局汇总 vs 分层汇总（揭示双峰隐藏子群）
+temp_global <- weather_eda |>
+  summarise(scope = "Global (Mixed)", mean_t = mean(temp_c), sd_t = sd(temp_c))
+
+temp_stratified <- weather_eda |>
+  summarise(mean_t = mean(temp_c), sd_t = sd(temp_c), .by = station_zone) |>
+  rename(scope = station_zone)
+
+bind_rows(temp_global, temp_stratified) |>
+  print()
+```
+
+跑完上面第三步你会发现，`temp_c` 的全局均值大约在 `23.5` 摄氏度，但实际上无论是沿海站点（均值 `18`）还是内陆站点（均值 `29`），真正落在 `23.5` 附近的观测反而非常稀少。
+
+### 分箱宽度、峰度与对数变换的诊断细节
+
+在实际画直方图做形态诊断时，分箱宽度（`binwidth`）的选择常常会彻底改变肉眼结论。统计学里常用的两个自动化基准是 **Freedman-Diaconis 规则**（$h = 2 \cdot \text{IQR} \cdot n^{-1/3}$，对偏态和离群点高度稳健）与 **Sturges 规则**（分箱数 $k = \lceil \log_2 n + 1 \rceil$，仅适合对称正态小样本）。我的固定做法是先按 Freedman-Diaconis 规则看宏观偏态，再把 `binwidth` 缩小到原来的三分之一甚至五分之一：窄分箱能够立刻暴露出传感器量程截断、人工四舍五入导致的整数堆积（Heaping，例如受访者年龄大量扎堆在 20、30、40 岁）以及被粗分箱抹平的窄双峰。
+
+除了三阶中心矩偏度 $g_1$，四阶中心矩**超额峰度（Excess Kurtosis）** $g_2 = \frac{m_4}{m_2^2} - 3$ 同样是评估尾部风险的关键探针。正态分布的超额峰度为 `0`；如果某项金融收益或系统响应延迟的超额峰度高达 `15` 以上（厚尾 / Leptokurtic），说明极端事件发生的真实频率比正态假设高出几个数量级，此时用 $\bar{x} \pm 2s$ 去估算 95% 覆盖区间会严重低估黑天鹅风险。面对严重右偏且严格为正的变量（如人均消费额、降雨强度），对数变换 $x' = \ln(x)$ 或 $\ln(x + 1)$ 往往能把乘法效应转化为加法效应并拉平右尾，但务必在报告中交代“对数空间中的均值对应原空间中的几何均值，而非算术均值”。
+
+## 什么是数据集偏移（Dataset Shift）？为什么它能静默摧毁模型？
+
+在机器学习与统计建模的真实落地中，最危险的假设莫过于“训练集和未来上线数据服从完全相同的联合分布 $P_{\text{train}}(X, Y) = P_{\text{test}}(X, Y)$”。Joaquin Quiñonero-Candela、Masashi Sugiyama、Anton Schwaighofer 与 Neil Lawrence (2009) 在 MIT Press 经典著作 *Dataset Shift in Machine Learning* 中系统剖析了当这一前提被打破时，模型性能为何会在毫无报错的情况下急剧崩塌。
+
+数据集偏移主要表现为三种形式：
+- **协变量偏移（Covariate Shift）**：输入特征的边缘分布 $P(X)$ 发生变化，但条件映射规律 $P(Y \mid X)$ 保持不变。例如信用风控模型在年轻白领群体上训练，上线后涌入大量个体商户，特征分布整体右移，模型在稀疏外推区域预测方差剧增。
+- **标签偏移（Label / Prior Shift）**：目标类别的先验比例 $P(Y)$ 发生变化，而类别条件特征分布 $P(X \mid Y)$ 不变。例如传染病流行高峰期阳性率从 1% 跳升到 25%，导致原本校准良好的后验概率输出严重低估风险。
+- **概念漂移（Concept Drift）**：最致命的偏移，即输入到输出的真实映射机制 $P(Y \mid X)$ 本身随时间改变。比如消费者偏好变迁或反欺诈对抗升级，昨天的正常行为特征今天可能变成了攻击指纹。
+
+EDA 阶段最隐蔽的盲区在于：**即使训练集和测试集的均值和标准差几乎一模一样，它们的真实分布形态也可能已经发生了剧烈偏移**（例如从单峰正态变成了双峰混合，或者尾部厚重度骤增）。因此，在进入任何建模前，把训练集与验证/测试集的特征分布叠加画在同一张密度图上，并辅以双样本 Kolmogorov-Smirnov（KS）检验或分位数对比（Q-Q 图），是成本极低却极其有效的防线。
+
+```r
+# 构造均值与标准差几乎一致、但分布形态完全不同的“隐蔽偏移”对照
+set.seed(2026)
+n <- 500
+train_x <- rnorm(n, mean = 50, sd = 10)
+# 测试集由两个分离的子峰混合而成，精心匹配均值≈50、标准差≈10
+test_x <- c(rnorm(n / 2, mean = 41, sd = 4.3), rnorm(n / 2, mean = 59, sd = 4.3))
+
+shift_df <- tibble(
+  split = rep(c("Train", "Test"), each = n),
+  feature_x = c(train_x, test_x)
+)
+
+# 1. 仅看均值和标准差，几乎看不出任何差异！
+shift_df |>
+  summarise(
+    mean_x = mean(feature_x),
+    sd_x = sd(feature_x),
+    p10 = quantile(feature_x, 0.10),
+    p50 = quantile(feature_x, 0.50),
+    p90 = quantile(feature_x, 0.90),
+    .by = split
+  )
+
+# 2. 用双样本 KS 检验定量捕捉分布形态偏移
+ks.test(train_x, test_x)
+
+# 3. 叠加核密度图：一眼识破单峰到双峰的结构性偏移
+ggplot(shift_df, aes(x = feature_x, fill = split, color = split)) +
+  geom_density(alpha = 0.30, linewidth = 0.9) +
+  scale_fill_manual(values = c("Train" = "#0072B2", "Test" = "#D55E00")) +
+  scale_color_manual(values = c("Train" = "#0072B2", "Test" = "#D55E00")) +
+  labs(
+    title = "均值与标准差几乎相同，但测试集已发生明显双峰偏移",
+    subtitle = "仅靠一阶/二阶矩监控会漏报结构性分布变化，需结合密度叠加图与 KS 检验",
+    x = "特征 X",
+    y = "核密度估计"
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+上面这个实验非常值得自己跑一遍：两批数据的均值都是 `50` 左右、标准差都是 `10` 左右，单看日志监控表完全风平浪静；但核密度图和 KS 检验（$p < 10^{-5}$）会立刻拉响警报。
+
+### 生产环境落地数据集偏移监测的量化指标
+
+除了双样本 KS 检验（度量两条经验累积分布函数之间的最大垂直距离 $D = \sup_x |F_{\text{train}}(x) - F_{\text{test}}(x)|$），工业界在监控数值与类别特征偏移时还广泛使用 **群体稳定性指标（Population Stability Index, PSI）** 与 **Wasserstein 距离（推土机距离）**。PSI 将特征划分为 $B$ 个分箱，比较训练集占比 $p_i$ 与上线期占比 $q_i$：
+
+$$\text{PSI} = \sum_{i=1}^{B} (q_i - p_i) \ln\left(\frac{q_i}{p_i}\right)$$
+
+经验上，当 $\text{PSI} < 0.1$ 时分布稳定，$0.1 \le \text{PSI} < 0.25$ 提示温和偏移需重点观察，一旦 $\text{PSI} \ge 0.25$ 则说明特征分布已发生显著漂移，必须暂停自动决策并重新排查上游采集或触发模型重训。需要提醒的是，KS 检验在大样本（如百万级日志）下极其敏感，极微小的业务无感变动也能跑出极小 $p$ 值，因此上线监控应同时看效应幅度（如 KS 统计量 $D$ 本身或 PSI 数值）而非只盯 $p$ 值。
+
+## 工程实践中的 EDA 避坑底线
+
+做完多轮 EDA 之后，怎样避免“看图太多反而把自己绕晕”？我的经验是守住三条底线：第一，每次探索都同步记录分箱宽度（`binwidth`）变化对直方图的影响，窄分箱能暴露四舍五入堆积与多峰，宽分箱看宏观偏态；第二，发现哨兵值或极端值后绝不在原始表里静默覆盖，而是通过显式布尔标记列隔离并在报告里交代条数；第三，凡是涉及跨时间或跨批次建模的任务，把 Train vs Test 特征密度对比图放进固定的 EDA 检查单，把数据集偏移挡在训练之前。
+
+## 参考资料
+
+1. Tukey, J. W. (1977). *Exploratory Data Analysis*. Addison-Wesley. https://www.pearson.com/en-us/subject-catalog/p/exploratory-data-analysis/P200000006266
+2. Quiñonero-Candela, J., Sugiyama, M., Schwaighofer, A., & Lawrence, N. D. (Eds.). (2009). *Dataset Shift in Machine Learning*. MIT Press. https://mitpress.mit.edu/9780262170055/dataset-shift-in-machine-learning/
+3. Wickham, H., Çetinkaya-Rundel, M., & Grolemund, G. (2023). *R for Data Science (2nd ed.): Exploratory Data Analysis*. O'Reilly Media. https://r4ds.hadley.nz/eda.html
+4. Matejka, J., & Fitzmaurice, G. (2017). *Same Stats, Different Graphs: Generating Datasets with Varied Appearance and Identical Statistics through Simulated Annealing*. CHI '17, 1290-1294. https://doi.org/10.1145/3025453.3025912
+5. NIST/SEMATECH. *e-Handbook of Statistical Methods: Exploratory Data Analysis*. https://www.itl.nist.gov/div898/handbook/eda/eda.htm

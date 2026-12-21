@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480" viewBox="0 0 960 480">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="960" height="480" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="960" height="68" rx="12" fill="#FFFFFF"/>
+  <line x1="0" y1="68" x2="960" y2="68" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#0F172A">参数 vs 非参数检验对照与 Mann-Whitney U / 卡方列联表机制</text>
+  <text x="26" y="52" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">当偏态或离群值破坏正态假设时，切换秩和检验保全一类错误率；大样本卡方须严分统计显著与绝对风险</text>
+  <rect x="782" y="19" width="154" height="30" rx="15" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+  <text x="859" y="38.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#0D9488">Statistics</text>
+  <rect x="26.0" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="26.0" y="90" width="289.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="26.0" y="110" width="289.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="26.0" y1="120" x2="315.3333333333333" y2="120" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="38.0" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">参数 &lt;-&gt; 非参数映射表</text>
+  <text x="305.3333333333333" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">Mapping</text>
+  <text x="38.0" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">独立双样本 t &lt;-&gt; Mann-Whitney U</text>
+  <text x="38.0" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">配对样本 t &lt;-&gt; Wilcoxon 符号秩检验</text>
+  <text x="38.0" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">Pearson 相关 &lt;-&gt; Spearman 秩相关</text>
+  <text x="38.0" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">单因素 ANOVA &lt;-&gt; Kruskal-Wallis</text>
+  <text x="38.0" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">权衡: 非参数微损功效, 换取分布稳健</text>
+  <line x1="170.66666666666666" y1="288" x2="170.66666666666666" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="335.3333333333333" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="335.3333333333333" y="90" width="289.3333333333333" height="30" rx="10" fill="#FFFBEB"/>
+  <rect x="335.3333333333333" y="110" width="289.3333333333333" height="10" fill="#FFFBEB"/>
+  <line x1="335.3333333333333" y1="120" x2="624.6666666666666" y2="120" stroke="#D97706" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="347.3333333333333" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#D97706">Mann-Whitney U 核心机制</text>
+  <text x="614.6666666666666" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#D97706">Rank Test</text>
+  <text x="347.3333333333333" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">混合两组排序, 相同值取平均秩 (Mid-rank)</text>
+  <text x="347.3333333333333" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">秩和恒等校验: R1 + R2 = m(m+1)/2</text>
+  <text x="347.3333333333333" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">U1 = n1*n2 + n2(n2+1)/2 - R2</text>
+  <text x="347.3333333333333" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">取 U_obs = min(U1, U2)</text>
+  <text x="347.3333333333333" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">关键反转: U_obs &lt;= U_crit 才拒绝 H0!</text>
+  <line x1="480.0" y1="288" x2="480.0" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="644.6666666666666" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="644.6666666666666" y="90" width="289.3333333333333" height="30" rx="10" fill="#FFF1F2"/>
+  <rect x="644.6666666666666" y="110" width="289.3333333333333" height="10" fill="#FFF1F2"/>
+  <line x1="644.6666666666666" y1="120" x2="934.0" y2="120" stroke="#E11D48" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="656.6666666666666" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#E11D48">卡方独立性检验与绝对风险</text>
+  <text x="924.0" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#E11D48">Chi-Square</text>
+  <text x="656.6666666666666" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">chi^2 = sum (O - E)^2 / E, df=(r-1)(c-1)</text>
+  <text x="656.6666666666666" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">期望频数 &lt; 5 比例过高 -&gt; Fisher 精确检验</text>
+  <text x="656.6666666666666" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">182 万剂疫苗案例 (JAMA 2021):</text>
+  <text x="656.6666666666666" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">性别差异 p &lt; 0.05 (统计显著)</text>
+  <text x="656.6666666666666" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">但绝对风险仅 ~11.1 / 百万剂 (极低!)</text>
+  <line x1="789.3333333333333" y1="288" x2="789.3333333333333" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="26" y="314" width="908" height="108" rx="10" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="26" y="314" width="908" height="30" rx="10" fill="#F0FDFA"/>
+  <rect x="26" y="334" width="908" height="10" fill="#F0FDFA"/>
+  <line x1="26" y1="344" x2="934" y2="344" stroke="#0D9488" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="38" y="334" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#0D9488">统计显著 ≠ 临床/业务高风险：报告列联表必须并列呈现相对比、绝对发生率与标准化残差</text>
+  <text x="924" y="334" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#0D9488">Interpretation</text>
+  <text x="38" y="364" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">超大样本会让极微小的比例差异轻松跨过 p &lt; 0.05 门槛；结合标准化残差定位异常单元格，并给出绝对风险差才是硕士级数据解读。</text>
+  <rect x="24" y="438" width="912" height="28" rx="6" fill="#F1F5F9"/>
+  <text x="480.0" y="456" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600" fill="#475569">参考：Shimabukuro &amp; Nair (JAMA, 2021) | Spassiani et al. (Vaccines, 2020) | Cochran (1954)</text>
+</svg>

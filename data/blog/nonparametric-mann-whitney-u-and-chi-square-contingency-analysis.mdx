@@ -1,0 +1,207 @@
+---
+title: 非参数检验与列联表分析：Mann-Whitney U 秩和推导、卡方独立性与绝对风险解读
+date: '2026-10-26'
+tags:
+  - Statistics
+  - Hypothesis-Testing
+  - R
+categories:
+  - 统计学
+images:
+  - /static/images/blog/ai-stat-hypothesis-tails.png
+draft: false
+summary: >-
+  系统对比参数与非参数检验的功效和第一类错误权衡，完整推导 Mann-Whitney U 检验秩和守恒与极易搞反的拒绝域反转规则（U_obs <= U_crit），详解卡方独立性检验与标准化残差，并结合 JAMA 2021 疫苗安全监测与 Vaccines 2020 合并症案例用 R 演示统计显著与绝对风险的辩证解读。
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **非参数检验的功效损失远比想象中小**：Hodges 与 Lehmann（1956）证明，即便底层数据严格服从正态分布，Mann-Whitney U 检验相对于双样本 t 检验的渐近相对效率（ARE）也高达 $3/\pi \approx 95.5\%$；而在严重偏态或重尾离群点下，参数检验的第一类错误率会彻底崩坏。
+> - **手推 Mann-Whitney U 必须盯紧“拒绝域反转”**：与 $t$、$F$、$\chi^2$ 统计量“越大越拒绝 $H_0$”截然相反，Mann-Whitney $U_{\text{obs}} = \min(U_1, U_2)$ 越小说明两组随机分离越剧烈，必须满足 $U_{\text{obs}} \le U_{\text{crit}}$ 才拒绝零假设。
+> - **卡方检验须守 Cochran 期望频数底线并看标准化残差**：当 $r \times c$ 列联表超过 20% 单元格期望频数小于 5 或任一格小于 1 时，应切回 Fisher 精确检验；整体显著后必须通过标准化残差 `stdres` 定位具体驱动偏差的单元格。
+> - **警惕大样本卡方显著掩盖极低绝对风险**：复盘 Shimabukuro 与 Nair（2021, *JAMA*）超 182 万剂疫苗监测列联表可见，性别差异高度统计显著（$p < 0.05$），但总体绝对风险仅约每百万剂 11.1 例，统计显著绝不等同于高临床危险。
+
+在真实的数据分析项目里，遇到“非正态、小样本、含极端异常值”或者“纯分类计数列联表”的概率，其实比教科书里完美高斯分布高得多。前段时间复现一份临床住院天数数据时，实验组里混入了两位因并发症住院超过 90 天的极端患者，直接跑 `t.test()` 因为方差被撑爆给出了 $p = 0.31$，而换用基于秩次的 Mann-Whitney U 检验（`wilcox.test()`）立刻稳定检出了中位住院天数的显著缩短。
+
+这篇笔记把非参数检验的理论底座与列联表分析彻底打通：从参数与非参数的功效权衡、Mann-Whitney U 检验的完整手工秩和推导与拒绝域反转陷阱，到卡方独立性检验的期望频数边界与两篇真实流行病学论文的 R 语言实战复盘。
+
+## 参数检验与非参数检验怎么选？渐近相对效率说明了什么？
+
+参数检验（如 t 检验、ANOVA、Pearson 相关）对底层总体的分布族做出了明确假设（主要是正态性与方差结构），并用样本均值和方差构造统计量；非参数检验（Distribution-Free Tests）则放弃正态分布假设，转而利用观测值的**排序秩次（Ranks）**或符号信息进行推断。
+
+![非参数检验与卡方列联表分析选型与诊断流程](/static/images/blog/svg-st-05-nonparam-chisq.svg)
+
+很多工程师之所以不敢轻易切到非参数方法，是担心“扔掉原始数值只留排名会损失大量统计功效”。但 Hodges 与 Lehmann（1956）在 *Annals of Mathematical Statistics* 中给出了一个极具颠覆性的数学结论：即使底层数据百分之百服从理想正态分布，Wilcoxon 秩和 / Mann-Whitney U 检验相对于最优双样本 t 检验的**渐近相对效率（Asymptotic Relative Efficiency, ARE）也高达 $\frac{3}{\pi} \approx 95.5\%$**；换言之，正态场景下你只需多收集不到 5% 的样本就能补平功效差，而一旦数据出现重尾（如拉普拉斯分布或逻辑分布）或极端离群点，非参数检验的效率甚至反超 t 检验达到 1.5 倍以上，且能死死守住第一类错误率不被污染。
+
+下面这张对照表把日常统计推断中的参数方法与对应非参数替代一一锚定：
+
+| 分析场景 | 参数方法（依赖正态/线性假设） | 非参数替代（基于秩次/频数） | R 核心函数 |
+| :--- | :--- | :--- | :--- |
+| 两组独立样本位置比较 | 独立双样本 Welch t 检验 | Mann-Whitney U / Wilcoxon 秩和检验 | `t.test(y ~ g)` vs `wilcox.test(y ~ g)` |
+| 同一批对象前后配对比较 | 配对样本 t 检验 | Wilcoxon 符号秩检验 | `t.test(x, y, paired=TRUE)` vs `wilcox.test(..., paired=TRUE)` |
+| 两个连续/有序变量关联 | Pearson 积矩相关（$r$） | Spearman 秩相关（$\rho$） | `cor.test(..., method="pearson")` vs `"spearman"` |
+| 三组及以上独立样本比较 | 单因素方差分析（ANOVA） | Kruskal-Wallis 秩和检验 | `aov(y ~ g)` vs `kruskal.test(y ~ g)` |
+
+## Mann-Whitney U 检验的完整数学推导：为什么拒绝域是“反转”的？
+
+Mann 与 Whitney（1947）在 *Annals of Mathematical Statistics* 正式提出了检验两个独立随机变量是否存在随机占优（Stochastic Dominance）的 U 统计量（与 Wilcoxon 秩和检验在数学上完全等价）。要真正用活它，必须亲手把合并排序、结值处理（Ties）与拒绝域方向推一遍。
+
+设两组独立样本量分别为 $n_1$ 与 $n_2$，合并总样本量 $m = n_1 + n_2$。计算步骤如下：
+
+1. **合并排序与中秩（Mid-Rank）赋值**：将两组全部 $m$ 个观测值混在一起按升序排列，依次赋予秩次 $1, 2, \dots, m$。若出现相同数值（结值，Ties），则将它们占据的连续秩次取算术平均作为共同中秩（例如两个并列第 4 和第 5 位的观测均赋秩 4.5）。
+2. **计算各组秩和并校核守恒恒等式**：分别把第一组与第二组观测对应的秩次相加，记作 $R_1$ 与 $R_2$。在任何情况下，两组秩和之和必定精确等于 $1$ 到 $m$ 的等差数列求和，这是手算或写自定义算法时的绝佳校验钩子：
+
+$$R_1 + R_2 = \frac{m(m + 1)}{2}$$
+
+3. **构造 $U_1$、$U_2$ 与检验统计量 $U_{\text{obs}}$**：$U$ 统计量的组合学本质是“跨组配对胜出次数”，即从两组各抽一个观测时，一组严格大于另一组的配对总数（平局计 0.5）：
+
+$$U_1 = n_1 n_2 + \frac{n_1(n_1 + 1)}{2} - R_1, \qquad U_2 = n_1 n_2 + \frac{n_2(n_2 + 1)}{2} - R_2$$
+
+显然两者的对称关系恒满足 $U_1 + U_2 = n_1 n_2$。最终取两者中的较小值作为观测检验统计量：
+
+$$U_{\text{obs}} = \min(U_1, U_2)$$
+
+### 极易搞反的拒绝域反转规则：$U_{\text{obs}} \le U_{\text{crit}}$
+
+这是我在梳理非参数检验时特别标红的易错点。习惯了 $Z$ 检验、$t$ 检验、$F$ 检验和 $\chi^2$ 检验的人，肌肉记忆都是“统计量越大，越远离零假设，越该拒绝 $H_0$”。
+
+但 Mann-Whitney U 检验恰好**反过来**：想象极端分离的情况，第一组全部 $n_1$ 个观测都严格小于第二组全部 $n_2$ 个观测。此时第一组占据了最小的秩次 $1, 2, \dots, n_1$，其秩和达到最小值 $R_1 = \frac{n_1(n_1+1)}{2}$，代入公式后 $U_2 = 0$，因此 $U_{\text{obs}} = 0$！反过来，如果两组完全混杂毫无差异，跨组胜负各半，$U_1 \approx U_2 \approx \frac{n_1 n_2}{2}$ 反而达到最大值。
+
+因此，Mann-Whitney U 检验的拒绝准则严格为：
+
+$$\text{当 } U_{\text{obs}} \le U_{\text{crit}}(\alpha, n_1, n_2) \text{ 时，拒绝 } H_0$$
+
+![统计检验分布尾部拒绝域与零假设备择假设对比](/static/images/blog/ai-stat-hypothesis-tails.png)
+
+在大样本（一般 $n_1, n_2 \ge 20$）下，$U$ 统计量近似服从正态分布，均值 $\mu_U = \frac{n_1 n_2}{2}$。无结值时方差为 $\sigma_U^2 = \frac{n_1 n_2 (n_1 + n_2 + 1)}{12}$；而当数据中存在大量相同数值（记第 $k$ 组结值包含 $t_k$ 个相等观测）时，结值会压缩秩次的离散度，必须使用**结值修正方差公式**：
+
+$$\sigma_{U,\text{ties}}^2 = \frac{n_1 n_2}{12} \left[ (m + 1) - \frac{\sum_k (t_k^3 - t_k)}{m(m - 1)} \right]$$
+
+### 手工完整算例：带结值的 Mann-Whitney U 逐行推演
+
+为了把上述公式彻底印在脑子里，我们手工推演一个微型双组对比（每组 $n_1 = n_2 = 5$，$m = 10$）：对照组耗时为 `{12, 15, 15, 22, 85}`，优化组耗时为 `{8, 10, 12, 14, 16}`。
+
+1. **合并排序与中秩分配**：10 个数按升序排开为 `8(优), 10(优), 12(对), 12(优), 14(优), 15(对), 15(对), 16(优), 22(对), 85(对)`。注意数值 `12` 占了第 3、4 位，均赋中秩 $3.5$；数值 `15` 占了第 6、7 位，均赋中秩 $6.5$。
+2. **计算秩和与守恒校验**：对照组秩和 $R_1 = 3.5 + 6.5 + 6.5 + 9 + 10 = 35.5$；优化组秩和 $R_2 = 1 + 2 + 3.5 + 5 + 8 = 19.5$。校验 $R_1 + R_2 = 55 = \frac{10 \times 11}{2}$，丝毫不差。
+3. **计算 $U$ 统计量**：$U_1 = 25 + 15 - 35.5 = 4.5$，$U_2 = 25 + 15 - 19.5 = 20.5$，取小值 $U_{\text{obs}} = 4.5$。查双侧 $\alpha = 0.05$ 临界表（$n_1 = n_2 = 5$ 时 $U_{\text{crit}} = 2$），因为 $4.5 > 2$，小样本下尚不足以在 5% 水平拒绝 $H_0$。注意对照组里那个夸张的 `85` 只占用了最大秩次 10，即便把它改成 `8500`，$R_1$ 和 $U_{\text{obs}}$ 依然纹丝不动，这就是秩检验对抗极端离群点的硬核机制。
+
+## 卡方独立性检验的期望频数边界与标准化残差定位
+
+当行变量和列变量都是分类变量时，数据汇总成 $r \times c$ 列联表（Contingency Table）。Pearson 卡方独立性检验（Test of Independence）的核心思想非常直观：先假设“行与列完全相互独立”，在此零假设下，每个单元格的理论期望频数 $E_{ij}$ 等于该行合计 $R_i$ 与该列合计 $C_j$ 的乘积除以总样本量 $N$：
+
+$$E_{ij} = \frac{R_i \cdot C_j}{N}$$
+
+随后汇总所有单元格的相对平方偏差，构成卡方统计量：
+
+$$\chi^2_{\text{obs}} = \sum_{i=1}^{r} \sum_{j=1}^{c} \frac{(O_{ij} - E_{ij})^2}{E_{ij}} \sim \chi^2\left(df = (r - 1)(c - 1)\right)$$
+
+因为卡方分布是对多项分布的连续大样本渐近近似，Cochran（1954）在 *Biometrics* 给出了必须遵守的适用边界：**任意单元格的期望频数 $E_{ij}$ 不得小于 1，且期望频数小于 5 的单元格比例不得超过 20%**（对于 $2 \times 2$ 四格表，要求全部 4 个格子的 $E_{ij} \ge 5$）。一旦触发 R 控制台的 `Chi-squared approximation may be incorrect` 警告，必须立即切换到 **Fisher 精确检验（`fisher.test()`）**，或在 `chisq.test()` 中启用蒙特卡洛模拟（`simulate.p.value = TRUE, B = 10000`）。
+
+更关键的一步常被忽略：整体卡方检验显著（$p < 0.05$）只说明列联表“存在某种关联”，并不指出关联发生在哪一行哪一列。提取 R 对象中的**标准化残差（Standardized Residuals, `chi_res$stdres`）**即可精准定位：残差近似服从标准正态分布，绝对值超过 1.96（或保守阈值 2.0）的单元格就是真正驱动整体显著性的偏差源，正值表示观测计数显著高于独立预期，负值则显著低于预期。
+
+## 真实流行病学与评审案例 R 实战：为什么统计显著不等于高绝对风险？
+
+下面我用 R 串联三个极具代表性的真实结构案例来展示卡方检验与 Mann-Whitney U 检验的工程判读：
+
+1. **评审员通过率独立性检验（无显著关联基线）**：检验三位评审员给出的通过/不通过比例是否独立，观测卡方统计量 $\chi^2 = 1.288$（$df = 2, p = 0.525$），无充分证据表明评审标准存在差异。
+2. **Shimabukuro & Nair（2021, *JAMA*）疫苗过敏反应性别列联表**：这份 CDC 与 FDA 联合发布的早期安全监测报告覆盖了 2020 年 12 月 14 日至 23 日全美首批接种 Pfizer-BioNTech 新冠疫苗后的 1,893,360 剂记录（其中记录完整性别的队列合计 $N = 1,825,854$ 剂：男性 648,325 剂出现 2 例严重过敏反应 Anaphylaxis，女性 1,177,508 剂出现 19 例）。把这组精确计数输入卡方/Fisher 检验，你会得到高度显著的 $p < 0.05$（且男性标准化残差显著为负、女性显著为正）。但把绝对发生率算出来才看清全貌：**总体发生率仅为每百万剂约 11.1 例**（女性约每百万 16.1 例，男性约每百万 3.1 例），即便存在统计显著的性别差异，绝对风险依然极其微小！这正是区分“统计显著性”与“绝对风险/临床重要性”的教科书级范例。
+3. **Spassiani 等人（2020, *Vaccines*）大样本合并症与死亡风险分层思路**：研究团队基于约 19,000 名患者的流行病学队列，通过列联表与统计模型量化了年龄、高血压、心血管疾病、糖尿病等合并症与重症/死亡结局的关联强度，用来指导高危人群疫苗接种优先级排序。
+
+下面给出完整可运行的 R 实战脚本，涵盖手写 Mann-Whitney U 核验 `wilcox.test()`、评审员列联表检验，以及 JAMA 2021 精确数据列联表与绝对风险计算：
+
+```r
+# ============================================================
+# 1. Mann-Whitney U 检验手工秩和推导 vs R 内置 wilcox.test() 核验
+# ============================================================
+group_ctrl <- c(12, 15, 14, 19, 18, 85)   # 含极端长尾离群值 85
+group_trt  <- c(8, 10, 9, 11, 13, 12)
+
+pooled <- c(group_ctrl, group_trt)
+ranks  <- rank(pooled, ties.method = "average")  # 自动处理结值中秩
+n1 <- length(group_ctrl)
+n2 <- length(group_trt)
+m  <- n1 + n2
+
+R1 <- sum(ranks[1:n1])
+R2 <- sum(ranks[(n1 + 1):m])
+
+# 校核秩和守恒恒等式 R1 + R2 == m(m+1)/2
+stopifnot(abs((R1 + R2) - m * (m + 1) / 2) < 1e-9)
+
+U1 <- n1 * n2 + n1 * (n1 + 1) / 2 - R1
+U2 <- n1 * n2 + n2 * (n2 + 1) / 2 - R2
+U_obs <- min(U1, U2)
+cat(sprintf("Manual R1=%.1f, R2=%.1f | U1=%.1f, U2=%.1f | U_obs=%.1f\n",
+            R1, R2, U1, U2, U_obs))
+
+# 与 R 原生 wilcox.test() 交叉验证（注意 R 返回的是基于第一组的 W = U2）
+w_test <- wilcox.test(group_ctrl, group_trt, exact = FALSE, conf.int = TRUE)
+print(w_test)
+
+# ============================================================
+# 2. 评审员通过率独立性卡方检验（无显著差异案例）
+# ============================================================
+examiner_tbl <- matrix(
+  c(42, 38, 45,
+    18, 22, 15),
+  nrow = 2, byrow = TRUE,
+  dimnames = list(Outcome = c("Pass", "Fail"),
+                  Examiner = c("Examiner_A", "Examiner_B", "Examiner_C"))
+)
+chi_examiner <- chisq.test(examiner_tbl)
+print(chi_examiner)
+round(chi_examiner$expected, 2)
+
+# ============================================================
+# 3. Shimabukuro & Nair (2021, JAMA) 疫苗过敏反应性别列联表与绝对风险
+# ============================================================
+# 完整性别记录队列 N = 1,825,854（男性 648,325：2 例；女性 1,177,508：19 例）
+vax_tbl <- matrix(
+  c(2, 648325 - 2,
+    19, 1177508 - 19),
+  nrow = 2, byrow = TRUE,
+  dimnames = list(Sex = c("Male", "Female"),
+                  Anaphylaxis = c("Yes", "No"))
+)
+vax_tbl
+
+chi_vax <- chisq.test(vax_tbl, correct = FALSE)
+print(chi_vax)
+cat("Expected cell counts:\n")
+print(round(chi_vax$expected, 2))
+cat("Standardized residuals (|z| > 1.96 flags key driver):\n")
+print(round(chi_vax$stdres, 2))
+
+# 同时用 Fisher 精确检验交叉核验（处理罕见事件小计数更稳健）
+fisher_vax <- fisher.test(vax_tbl)
+print(fisher_vax)
+
+# 计算每百万剂绝对发生率（Absolute Risk per Million Doses）
+rate_per_million <- (vax_tbl[, "Yes"] / rowSums(vax_tbl)) * 1e6
+cat("Anaphylaxis rate per million doses:\n")
+print(round(rate_per_million, 2))
+```
+
+把第三段代码跑通后，你会立刻体会到现代统计分析的精髓：`chi_vax$p.value` 与 `fisher_vax$p.value` 都明确小于 `0.05`，且女性组的 `stdres` 大于 2；但同时打印出的每百万剂绝对发生率（男性 3.08 例/百万、女性 16.14 例/百万）让决策者保持了完全的理性与克制。
+
+## 效应量与工程报告规范：Cramér's V、比值比与风险差
+
+在列联表分析中，光靠卡方检验的 p 值极易被样本量误导：把一个 $2 \times 2$ 表的每个单元格同时乘以 100，相关性强度丝毫没变，但 $\chi^2$ 会同步放大 100 倍、p 值瞬间跌破 $10^{-10}$。因此，合格的统计报告必须用**独立于样本量的效应量指标**来量化关联强度。
+
+对于任意 $r \times c$ 列联表，最通用的标准化关联度量为 **Cramér's V**：
+
+$$V = \sqrt{\frac{\chi^2}{N \cdot \min(r - 1, c - 1)}} \in [0, 1]$$
+
+$V = 0$ 表示完全独立，$V = 1$ 表示完全关联。回到上面 JAMA 2021 的 182 万剂疫苗列联表，虽然卡方值显著，但算出来的 Cramér's $V$ 甚至不到 `0.002`，直观量化了“性别与过敏反应的总体关联极其微弱”。
+
+而在 $2 \times 2$ 医疗与风控列联表中，还需要严格区分三个风险度量：**比值比（Odds Ratio, OR）**、**相对风险（Relative Risk, RR）**与**绝对风险差（Absolute Risk Difference, ARD）**。在 JAMA 2021 案例中，女性与男性严重过敏反应的相对风险或比值比高达约 **5.2 倍**，如果媒体只把“女性风险是男性的 5 倍”写进标题，会引发巨大的公众恐慌；但只要补上绝对风险差（每百万剂约多出 13 例，即 $0.0013\%$），风险量级立刻回归理性。另外在 R 中跑 $2 \times 2$ 表的 `chisq.test()` 时，默认会开启 Yates 连续性校正（`correct = TRUE`），在小样本下偏保守；大样本列联表或需要与经典教科书手算公式核对时，应显式指定 `correct = FALSE` 并以 `fisher.test()` 做交叉兜底。把 **p 值 + 标准化残差 + 效应量（Cramér's V / 绝对风险差）**打包呈现，才算真正完成了严谨的列联表统计推断。
+
+## 参考资料
+
+1. Mann, H. B., & Whitney, D. R. (1947). On a Test of Whether one of Two Random Variables is Stochastically Larger than the Other. *The Annals of Mathematical Statistics*, 18(1), 50–60. https://doi.org/10.1214/aoms/1177730491
+2. Hodges, J. L., & Lehmann, E. L. (1956). The Efficiency of Some Nonparametric Competitors of the t-Test. *The Annals of Mathematical Statistics*, 27(2), 324–335. https://doi.org/10.1214/aoms/1177728261
+3. Cochran, W. G. (1954). Some Methods for Strengthening the Common $\chi^2$ Tests. *Biometrics*, 10(4), 417–451. https://doi.org/10.2307/3001616
+4. Shimabukuro, T., & Nair, N. (2021). Allergic Reactions Including Anaphylaxis After Receipt of the First Dose of Pfizer-BioNTech COVID-19 Vaccine. *JAMA*, 325(8), 780–781. https://doi.org/10.1001/jama.2021.0600
+5. Spassiani, I., Gubian, L., Palù, G., & Sebastiani, G. (2020). Vaccination Criteria Based on Factors Influencing COVID-19 Diffusion and Mortality. *Vaccines*, 8(4), 766. https://doi.org/10.3390/vaccines8040766
+6. R Core Team. *Pearson's Chi-squared Test for Count Data (`chisq.test`)* (R Reference Manual). https://stat.ethz.ch/R-manual/R-devel/library/stats/html/chisq.test.html

@@ -1,0 +1,225 @@
+---
+title: 描述统计的数学根基：测量尺度、贝塞尔校正与 R 语言分层箱线图诊断
+date: '2026-07-08'
+tags:
+  - Statistics
+  - R
+  - EDA
+categories:
+  - 统计学
+images:
+  - /static/images/blog/ai-stat-distributions.png
+draft: false
+summary: >-
+  从 Stevens (1946) 测量尺度四层级与离散变量间隙辨析出发，严格推导样本方差贝塞尔校正（n-1 自由度无偏性），拆解五数概括、线性插值分位数、零膨胀众数陷阱与 Tukey 箱线图规则，并结合 R 语言 airquality 实战演练分层诊断。
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **测量尺度决定合法运算**：Stevens（1946）将变量划分为名义、有序、定距、定比四层；对名义编码求均值毫无意义，且离散数值变量的本质是“取值之间存在间隙”，并不局限于整数（例如分数尺码 $3, 3\frac{1}{4}, 3\frac{1}{2}$）。
+> - **贝塞尔校正 $n-1$ 不是拍脑袋**：样本均值 $\bar{x}$ 天然向样本自身靠拢，导致 $\sum (x_i - \bar{x})^2$ 系统性低估总体方差，其期望恰好为 $\frac{n-1}{n}\sigma^2$，除以 $n-1$ 才能恢复无偏估计量 $s^2$。
+> - **稳健位置与离散度对抗长尾**：极差（Range）与均值极易被单个离群点绑架，众数在零膨胀数据里会失效；结合五数概括、四分位距（IQR）与偏度形态才能还原真实分布。
+> - **可视化从分层开始**：Karl Pearson（1895）提出直方图以来，组距选择直接影响偏态判断；用 R 语言对 `airquality` 做因子化分层箱线图（`boxplot(Temp ~ Month)` 及 `ggplot2`），能一眼暴露全局汇总掩盖的季节性漂移。
+
+前些天帮朋友审一份用户行为分析脚本，里面有一行代码直接对数据库的 `payment_channel_id`（1 代表微信、2 代表支付宝、3 代表银行卡）算了 `mean()` 和 `sd()`，还一本正经地得出“平均支付渠道为 1.84”的结论。看起来荒唐，但在真实数据工程里，把有序等级直接当等距数值算方差、拿算术均值去监控右偏延迟、或者对样本方差为什么除以 $n-1$ 只停留在“公式规定”的层面，其实非常普遍。
+
+描述统计绝不是把 `summary()` 的输出抄一遍那么简单。它决定了后续所有概率建模和统计推断的地基是否牢固。这篇笔记把我重新梳理测量尺度、集中趋势与分位数插值、贝塞尔校正无偏性证明、以及 R 语言分层箱线图诊断的完整推导和代码实验沉淀下来。
+
+## 为什么测量尺度决定了你能不能算“平均值”？
+
+数据在进入统计函数之前，必须先明确其测量尺度（Scale of Measurement），因为尺度直接约束了哪些数学运算在语义上是合法的。心理物理学家 Stanley Smith Stevens（1946）在 *Science* 发表的经典论文中，将测量尺度严格划分为名义（Nominal）、有序（Ordinal）、定距（Interval）与定比（Ratio）四个层级，每一层都继承上一层的全部合法操作并新增新的数学不变性。
+
+![描述统计测量尺度层级与 Tukey 箱线图诊断架构](/static/images/blog/svg-st-01-scales-boxplot.svg)
+
+如上图所示，这四个层级在日常建模里最容易踩的坑集中在两处边界：
+
+| 测量尺度 | 数学特征与不变性 | 合法集中趋势 | 合法离散度量 | 典型变量与常见误用 |
+| :--- | :--- | :--- | :--- | :--- |
+| 名义（Nominal） | 仅区分等价类，编码可任意置换 | 众数（Mode） | 频数分布、信息熵 | 血型、渠道编码；严禁对数字代号求均值或比大小 |
+| 有序（Ordinal） | 存在单调排序，但相邻等级间距不等 | 中位数、众数 | 四分位距（IQR）、分位数 | 满意度 1 到 5 星、疾病分期；将 1 到 5 视作等距算均值隐含强假设 |
+| 定距（Interval） | 间距相等，但零点为人为约定（无绝对零点） | 均值、中位数 | 标准差、方差、IQR | 摄氏温度、年份；20 度不能说成是 10 度的“两倍热” |
+| 定比（Ratio） | 等距且拥有绝对物理零点，比值有意义 | 算术/几何均值、中位数 | 标准差、变异系数（CV） | 身高、响应耗时、收入、开尔文温度 |
+
+### 离散变量一定只能是整数吗？
+
+这是我在重读经典教材时纠正过的一个根深蒂固的误区。定量变量（定距/定比）进一步分为**离散（Discrete）**与**连续（Continuous）**两类，很多人下意识把离散等同于“计数整数”。
+
+实际上，离散变量的严格定义是**取值集合可数且相邻可能取值之间存在不可逾越的间隙（Gaps）**，而连续变量可以在某区间内取到任意实数值（仅受测量仪器精度截断）。一个绝佳的反例是英式帽码或美式鞋码，例如 $3, 3\frac{1}{4}, 3\frac{1}{2}, 3\frac{3}{4}$：虽然它们带有分数小数，但市场上根本不存在 $3.137$ 号的尺码，取值之间存在明确间隙，因此在统计属性上属于典型的**离散数值变量**。反之，人体体温虽然电子体温计只显示到小数点后一位（如 36.7 度），但其底层物理过程是连续的，仍归类为连续变量。
+
+## 集中趋势、分位数线性插值与零膨胀众数陷阱
+
+集中趋势（Central Tendency）试图用一个代表值锚定分布的“中心”，但不同统计量对分布对称性和极端值的耐受度天差地别。Çetinkaya-Rundel 与 Hardin（2024）在 OpenIntro *Introduction to Modern Statistics*（2e）中反复强调，在汇报任何数值变量的中心位置前，必须先区分总体参数与样本统计量，并核查偏态与多峰形态。
+
+### 总体均值 $\mu$ 与样本均值 $\bar{x}$ 的角色分工
+
+对于大小为 $N$ 的有限总体，总体均值 $\mu = \frac{1}{N}\sum_{i=1}^{N} x_i$ 是一个未知的固定常数（Parameter）；而在实际分析中，我们只能抽取大小为 $n$ 的样本，计算样本均值 $\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i$ 作为 $\mu$ 的点估计量（Statistic）。由于每次抽样都会引入随机波动，$\bar{x}$ 本身是一个随机变量，而算术均值的物理本质是数据分布的“质心”，满足离差和恒为零：
+
+$$\sum_{i=1}^{n} (x_i - \bar{x}) = 0$$
+
+正因为离差以一次方线性累加，只要样本里混入一个比主体大 100 倍的异常值，质心就会被狠狠拽向长尾一侧。
+
+### 众数的“零膨胀陷阱”与中位数、四分位数的精确插值
+
+众数（Mode）是出现频次最高的取值，分布可能是单峰（Unimodal）、双峰（Bimodal，常暗示底层混入了两个不同子群）甚至在连续无重复数据中根本不存在众数。但在金融理赔、电商消费或故障次数这类**零膨胀（Zero-Inflated）**数据里，众数常常毫无信息量：比如 85% 的用户当月理赔次数为 0，众数永远死死钉在 0，完全掩盖了那 15% 发生理赔用户的真实损失结构。
+
+相比之下，基于排序位置的中位数（Median）和四分位数（Quartiles）具备极强的抗异常值能力（崩溃点高达 50% 与 25%）。把 $n$ 个观测按升序排列为顺序统计量 $x_{(1)} \le x_{(2)} \le \dots \le x_{(n)}$：
+
+- 中位数位置在 $\frac{n+1}{2}$：若 $n$ 为奇数直接取正中项，若 $n$ 为偶数取中间两项均值。
+- 第一四分位数 $Q_1$ 对应 25% 分位点，第三四分位数 $Q_3$ 对应 75% 分位点。手算教科书常使用索引位置 $p_1 = \frac{n+1}{4}$ 与 $p_3 = \frac{3(n+1)}{4}$ 配合线性插值（对应 R 中 `quantile(x, type = 6)`），而 R 语言的默认实现 `quantile(x, type = 7)`（Hyndman & Fan, 1996 推荐的默认分位数定义）采用索引 $h = (n - 1)p + 1$ 进行线性插值：
+
+$$Q(p) = x_{(\lfloor h \rfloor)} + (h - \lfloor h \rfloor)\left(x_{(\lfloor h \rfloor + 1)} - x_{(\lfloor h \rfloor)}\right)$$
+
+把最小值、$Q_1$、中位数、$Q_3$ 与最大值合在一起，就构成了 Tukey（1977）经典的**五数概括（Five-Number Summary）**：$\{\text{Min}, Q_1, \text{Median}, Q_3, \text{Max}\}$。它既不依赖正态假设，又能完整刻画分布的位置、宽度和左右不对称程度。
+
+## 为什么样本方差必须除以 $n-1$？贝塞尔校正完整数学推导
+
+仅知道中心位置远远不够，两组均值都是 50 的数据，一组集中在 48 到 52 之间，另一组分散在 0 到 100 之间，业务风险完全不在一个量级。度量离散程度最粗糙的是极差（$\text{Range} = \text{Max} - \text{Min}$），但它只用了头尾两个最不稳定的极端值；抗噪能力最强的是四分位距（$\text{IQR} = Q_3 - Q_1$），刻画中间 50% 数据的跨度；而在概率推断与建模中最核心的，则是方差（Variance）与标准差（Standard Deviation）。
+
+总体方差定义为所有观测偏离真实总体均值 $\mu$ 的平方平均：
+
+$$\sigma^2 = \frac{1}{N}\sum_{i=1}^{N} (x_i - \mu)^2$$
+
+但我们在样本中并不知道真实 $\mu$，只能用样本均值 $\bar{x}$ 替代它。如果天真地直接除以 $n$，记作 $\hat{\sigma}_{\text{MLE}}^2 = \frac{1}{n}\sum_{i=1}^{n}(x_i - \bar{x})^2$，这个估计量会**系统性地低估总体方差 $\sigma^2$**。下面我们直接给出严格的无偏性代数推导，看看为什么必须乘以贝塞尔校正因子（Bessel's Correction）$\frac{n}{n-1}$，也就是把分母从 $n$ 改成 $n-1$。
+
+设 $X_1, X_2, \dots, X_n$ 是独立同分布（i.i.d.）抽取自均值为 $\mu$、方差为 $\sigma^2$ 总体的随机样本。我们把样本离差平方和展开并强行引入真实均值 $\mu$：
+
+$$\sum_{i=1}^{n} (X_i - \bar{X})^2 = \sum_{i=1}^{n} \left[(X_i - \mu) - (\bar{X} - \mu)\right]^2$$
+
+展开平方项并逐项求和：
+
+$$\sum_{i=1}^{n} (X_i - \bar{X})^2 = \sum_{i=1}^{n} (X_i - \mu)^2 - 2(\bar{X} - \mu)\sum_{i=1}^{n} (X_i - \mu) + \sum_{i=1}^{n} (\bar{X} - \mu)^2$$
+
+注意到中间项里 $\sum_{i=1}^{n}(X_i - \mu) = n(\bar{X} - \mu)$，代入后中间项与最后一项合并：
+
+$$\sum_{i=1}^{n} (X_i - \bar{X})^2 = \sum_{i=1}^{n} (X_i - \mu)^2 - n(\bar{X} - \mu)^2$$
+
+这一步恒等式极其漂亮！它从代数上直接解释了“低估”的来源：因为 $n(\bar{X} - \mu)^2 \ge 0$ 恒成立，所以样本围绕**自身均值 $\bar{X}$** 的平方和，永远小于等于围绕**真实总体均值 $\mu$** 的平方和。现在对等式两边同时取数学期望：
+
+$$E\left[\sum_{i=1}^{n} (X_i - \bar{X})^2\right] = \sum_{i=1}^{n} E\left[(X_i - \mu)^2\right] - n E\left[(\bar{X} - \mu)^2\right]$$
+
+根据方差定义，$E[(X_i - \mu)^2] = \sigma^2$；而样本均值的方差为 $\text{Var}(\bar{X}) = E[(\bar{X} - \mu)^2] = \frac{\sigma^2}{n}$。将两者代入：
+
+$$E\left[\sum_{i=1}^{n} (X_i - \bar{X})^2\right] = n\sigma^2 - n \cdot \frac{\sigma^2}{n} = (n - 1)\sigma^2$$
+
+因此，只有当分母取自由度 $n - 1$ 时，样本方差 $s^2$ 才是总体方差 $\sigma^2$ 的严格无偏估计量：
+
+$$s^2 = \frac{1}{n-1}\sum_{i=1}^{n}(X_i - \bar{X})^2 \implies E[s^2] = \sigma^2$$
+
+从自由度（Degrees of Freedom）的几何视角也能印证这一点：一旦样本均值 $\bar{x}$ 被固定下来，因为必须满足约束 $\sum_{i=1}^{n}(x_i - \bar{x}) = 0$，前 $n-1$ 个离差确定后，最后一个离差就被完全锁死，整个系统真正独立自由变动的维度只有 $n - 1$ 个。顺带一提一个常被忽略的冷知识：尽管 $s^2$ 是 $\sigma^2$ 的无偏估计，但由于平方根函数 $\sqrt{\cdot}$ 是严格凹函数，由 Jensen 不等式可知 $E[s] = E[\sqrt{s^2}] < \sqrt{E[s^2]} = \sigma$，样本标准差 $s$ 在小样本下其实略微向下偏置，只是随 $n$ 增大偏差迅速趋近于 0。
+
+![正态分布、偏态分布与离散度形态概念插图](/static/images/blog/ai-stat-distributions.png)
+
+上图直观展示了均值、标准差与偏态形态之间的关系：当分布对称时，均值、中位数与众数重合；而当右尾拉长时，均值向右漂移且标准差被极端尾部显著撑大。NIST/SEMATECH（2012）在统计学电子手册中也明确建议，评估非对称分布的离散度时，应将标准差与 IQR 并列汇报，以防单一指标失真。
+
+## 直方图、茎叶图与 Tukey 分层箱线图怎么配合诊断？
+
+数字汇总总会丢失形状信息，把分布画出来才能看到多峰、截断、偏态和孤立点。描述统计的三大经典图形工具各有不可替代的生态位：
+
+1. **直方图（Histogram）**：由 Karl Pearson（1895）在 *Philosophical Transactions of the Royal Society* 中正式命名，通过把连续区间划分为相邻等宽（或不等宽）的箱子（Bins）来估计密度形态。但直方图对**组距（Bin Width）**极度敏感：箱子太宽会抹平双峰结构，箱子太窄又会充满锯齿噪声。工程上我通常至少切两套不同的 `breaks`（或 Freedman-Diaconis 规则）交叉比对。
+2. **茎叶图（Stem-and-Leaf Plot）**：John Tukey（1977）在 *Exploratory Data Analysis* 中大力推广的小样本利器。它既像横放的直方图一样展现分布轮廓，又**100% 保留了每个观测值的精确有效数字**，在做几十条数据的快速纸面或控制台审计时（R 中直接 `stem(x)`）依然极好用。
+3. **箱线图与分层箱线图（Boxplot & Stratified Boxplot）**：箱线图把五数概括和 Tukey 围栏（Fences）合二为一，上下须线延伸至 $[Q_1 - 1.5\times\text{IQR},\; Q_3 + 1.5\times\text{IQR}]$ 范围内的最远真实观测点，超出围栏的点单独标出。它最强大的威力在于**并排分层对比**：把几十个子群的直方图叠在一起会变成一团乱麻，但把它们并排画成 5 到 12 个箱线图，中位数漂移、方差扩张和局部离群点瞬间一目了然。
+
+## R 语言实战：贝塞尔校正蒙特卡洛验证与 `airquality` 分层诊断
+
+纸上推导完贝塞尔校正和分层箱线图，最踏实的做法是在 R 里直接跑一遍验证代码。下面这段完整脚本分为两部分：前半段用 5,000 次小样本（$n = 5$）蒙特卡洛抽样实证对比除以 $n$ 与除以 $n-1$ 的长期期望偏差；后半段基于 R 内置的纽约空气质量数据集 `airquality`，演示缺失值处理（`na.rm = TRUE`）、变量因子化（`factor(Month)`）、基础绘图四宫格（`par(mfrow = c(2, 2))`）到 `ggplot2` 分层箱线图的完整诊断流。
+
+```r
+# ============================================================
+# 第一部分：蒙特卡洛实证验证贝塞尔校正（n vs n-1）
+# ============================================================
+set.seed(2026)
+
+true_sigma2 <- 25  # 总体真实方差 sigma^2 = 5^2 = 25
+n <- 5             # 小样本放大偏差差异
+reps <- 5000
+
+sim_vars <- replicate(reps, {
+  x <- rnorm(n, mean = 100, sd = sqrt(true_sigma2))
+  var_n   <- sum((x - mean(x))^2) / n        # 除以 n（有偏 MLE）
+  var_nm1 <- sum((x - mean(x))^2) / (n - 1)  # 除以 n-1（无偏样本方差，等价于 var(x)）
+  c(biased_n = var_n, unbiased_nm1 = var_nm1)
+})
+
+# 理论预期：biased_n 均值应趋近 (4/5)*25 = 20；unbiased_nm1 应趋近 25
+round(rowMeans(sim_vars), 3)
+
+# ============================================================
+# 第二部分：airquality 数据集描述统计与分层箱线图实战
+# ============================================================
+data("airquality")
+df <- airquality
+
+# 1. 审计缺失值与测量尺度转换：Month 原本是整数 5..9，必须转为有序/分类因子
+colSums(is.na(df))
+df$Month_f <- factor(
+  df$Month,
+  levels = 5:9,
+  labels = c("May", "Jun", "Jul", "Aug", "Sep")
+)
+
+# 2. 对比 Ozone 的稳健指标与经典指标（必须显式 na.rm = TRUE，否则返回 NA）
+ozone_summary <- c(
+  mean   = mean(df$Ozone, na.rm = TRUE),
+  median = median(df$Ozone, na.rm = TRUE),
+  sd     = sd(df$Ozone, na.rm = TRUE),
+  iqr    = IQR(df$Ozone, na.rm = TRUE),
+  q1     = unname(quantile(df$Ozone, 0.25, na.rm = TRUE)),
+  q3     = unname(quantile(df$Ozone, 0.75, na.rm = TRUE))
+)
+round(ozone_summary, 2)
+
+# 小样本子集茎叶图：直观保留五月份温度的精确读数
+stem(df$Temp[df$Month == 5])
+
+# 3. 基础 R 四宫格探索（全局直方图 vs 分月箱线图）
+par(mfrow = c(2, 2), mar = c(4, 4, 2.5, 1))
+hist(df$Ozone, breaks = 15, col = "#4c78a8", border = "white",
+     main = "Ozone Right-Skewed Distribution", xlab = "Ozone (ppb)")
+hist(df$Temp, breaks = 12, col = "#72b7b2", border = "white",
+     main = "Temperature Global Distribution", xlab = "Temp (F)")
+boxplot(Temp ~ Month_f, data = df, col = "#f58518",
+        main = "Temperature Stratified by Month", xlab = "Month", ylab = "Temp (F)")
+boxplot(Ozone ~ Month_f, data = df, col = "#e45756",
+        main = "Ozone Stratified by Month", xlab = "Month", ylab = "Ozone (ppb)")
+par(mfrow = c(1, 1))
+
+# 4. 升级为 ggplot2 分层箱线图 + 抖动散点（暴露样本量与真实离群点）
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  library(ggplot2)
+  ggplot(df, aes(x = Month_f, y = Ozone, fill = Month_f)) +
+    geom_boxplot(alpha = 0.65, outlier.shape = NA, width = 0.55) +
+    geom_jitter(width = 0.16, alpha = 0.6, size = 1.8, color = "#1f2937") +
+    labs(
+      title = "Monthly Ozone Distribution with Raw Observations",
+      subtitle = "Boxplot (median & IQR) overlaid with jittered daily readings",
+      x = "Month",
+      y = "Ozone (ppb)"
+    ) +
+    theme_minimal(base_size = 12) +
+    theme(legend.position = "none")
+}
+```
+
+运行完这套脚本，有几个细节非常值得细品：
+
+- 第一部分里，当 $n = 5$、真实总体方差为 25 时，除以 $n$ 的模拟均值会稳稳落在 20.0 左右（精确等于 $\frac{n-1}{n}\sigma^2 = 20$），足足低估了 20%；而经过贝塞尔校正除以 $n-1$ 后，5,000 次模拟均值紧贴 25.0。
+- 第二部分里，`airquality$Ozone` 存在 37 个缺失值，若漏写 `na.rm = TRUE`，R 的防御性设计会直接返回 `NA` 提醒你处理缺失；同时 `Ozone` 均值（42.13 ppb）显著高于中位数（31.50 ppb），标准差（32.99）远大于一半的 IQR，是典型的强右偏分布。
+- 当你在 `ggplot2` 里把原始散点（`geom_jitter`）叠在箱线图上后，还能立刻发现一个只看裸箱线图容易漏掉的事实：**六月份（Jun）的 `Ozone` 有效观测点极其稀疏**（当月大量缺失），单看箱体很容易高估六月估计量的稳定性。
+
+## 工程避坑：描述统计阶段最容易犯的三个错误
+
+复盘完数学原理和 R 实战，我把最容易在描述统计阶段埋雷的三个习惯列出来，每次拿到新数据集前都会对照自查：
+
+1. **把 Tukey 围栏外的点自动当成“脏数据”删除**：对于像 `Ozone` 这种右偏分布，右侧超过 $Q_3 + 1.5\times\text{IQR}$ 的点往往对应真实的高温臭氧污染日，而不是传感器坏了。箱线图只负责标出“远离中位 50% 的观测”，删不删必须由领域知识和原始日志决定。
+2. **用单峰全局均值掩盖多峰混合总体**：如果 `Temp` 不按 `Month` 分层，只报一个全年均值 77.9 华氏度，既不代表五月凉爽天气（中位数 66），也不代表七八月酷暑（中位数 84）。只要业务上存在天然分组键（时间、地区、版本、渠道），分层箱线图就应该是必选项。
+3. **忽略有序变量与名义变量的编码语义**：很多数据仓库为了节省存储，把分类状态或李克特量表存成整型 `INT`。导入 R 后第一时间把分类变量显式转为 `factor()`，就能在代码层面彻底杜绝误算均值和方差的低级失误。
+
+## 参考资料
+
+1. Stevens, S. S. (1946). On the Theory of Scales of Measurement. *Science*, 103(2684), 677–680. https://doi.org/10.1126/science.103.2684.677
+2. Pearson, K. (1895). Contributions to the Mathematical Theory of Evolution, II: Skew Variation in Homogeneous Material. *Philosophical Transactions of the Royal Society of London. Series A*, 186, 343–414. https://doi.org/10.1098/rsta.1895.0010
+3. Çetinkaya-Rundel, M., & Hardin, J. (2024). *Introduction to Modern Statistics* (2nd ed.). OpenIntro. https://openintro-ims.netlify.app/
+4. NIST/SEMATECH (2012). *e-Handbook of Statistical Methods*, Section 1.3.5.11: Measures of Skewness and Kurtosis. https://www.itl.nist.gov/div898/handbook/eda/section3/eda511.htm
+5. Wasserman, L. (2004). *All of Statistics: A Concise Course in Statistical Inference*. Springer. https://doi.org/10.1007/978-0-387-21736-9
+6. R Core Team. *Descriptive Statistics and Quantiles (`stats` package)* (R Reference Manual). https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Distributions.html

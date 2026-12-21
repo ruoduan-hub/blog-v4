@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480" viewBox="0 0 960 480">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="960" height="480" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="960" height="68" rx="12" fill="#FFFFFF"/>
+  <line x1="0" y1="68" x2="960" y2="68" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#0F172A">测量尺度分类体系与 Tukey 五数概括 / 异常值围栏机制</text>
+  <text x="26" y="52" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">选错统计量往往始于混淆变量尺度：偏态分布下均值与极差极易被单个极端值绑架</text>
+  <rect x="782" y="19" width="154" height="30" rx="15" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+  <text x="859" y="38.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#0D9488">Statistics</text>
+  <rect x="26.0" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="26.0" y="90" width="289.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="26.0" y="110" width="289.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="26.0" y1="120" x2="315.3333333333333" y2="120" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="38.0" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">名义与有序尺度 (Categorical)</text>
+  <text x="305.3333333333333" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">Discrete Labels</text>
+  <text x="38.0" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">名义 (Nominal): 纯类别标签无大小</text>
+  <text x="38.0" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">例: 性别/岩石类型, 编码求均值无意义</text>
+  <text x="38.0" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">有序 (Ordinal): 有等级顺序无等距间隔</text>
+  <text x="38.0" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">例: 1-5 星评分, 适用中位数与众数</text>
+  <text x="38.0" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">图形首选: 频数表与条形图 (Bar)</text>
+  <line x1="170.66666666666666" y1="288" x2="170.66666666666666" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="335.3333333333333" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="335.3333333333333" y="90" width="289.3333333333333" height="30" rx="10" fill="#F0FDFA"/>
+  <rect x="335.3333333333333" y="110" width="289.3333333333333" height="10" fill="#F0FDFA"/>
+  <line x1="335.3333333333333" y1="120" x2="624.6666666666666" y2="120" stroke="#0D9488" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="347.3333333333333" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#0D9488">数值尺度：离散 vs 连续</text>
+  <text x="614.6666666666666" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#0D9488">Quantitative</text>
+  <text x="347.3333333333333" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">离散 (Discrete): 取值间存在明确间隙</text>
+  <text x="347.3333333333333" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">易错点: 不必是整数 (如鞋码 3, 3.25, 3.5)</text>
+  <text x="347.3333333333333" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">连续 (Continuous): 区间内可取任意实数</text>
+  <text x="347.3333333333333" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">样本方差用 n-1 贝塞尔校正保无偏性</text>
+  <text x="347.3333333333333" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">图形首选: 直方图、茎叶图与箱线图</text>
+  <line x1="480.0" y1="288" x2="480.0" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="644.6666666666666" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="644.6666666666666" y="90" width="289.3333333333333" height="30" rx="10" fill="#FFFBEB"/>
+  <rect x="644.6666666666666" y="110" width="289.3333333333333" height="10" fill="#FFFBEB"/>
+  <line x1="644.6666666666666" y1="120" x2="934.0" y2="120" stroke="#D97706" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="656.6666666666666" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#D97706">Tukey 箱线图与稳健抗噪</text>
+  <text x="924.0" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#D97706">Robust EDA</text>
+  <text x="656.6666666666666" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">五数概括: Min, Q1, Median, Q3, Max</text>
+  <text x="656.6666666666666" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">四分位距 IQR = Q3 - Q1 (中间 50%)</text>
+  <text x="656.6666666666666" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">上围栏 = Q3 + 1.5 * IQR</text>
+  <text x="656.6666666666666" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">下围栏 = Q1 - 1.5 * IQR</text>
+  <text x="656.6666666666666" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">超越围栏标为离群点, 需分组箱线图复查</text>
+  <line x1="789.3333333333333" y1="288" x2="789.3333333333333" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="26" y="314" width="908" height="108" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="26" y="314" width="908" height="30" rx="10" fill="#EFF6FF"/>
+  <rect x="26" y="334" width="908" height="10" fill="#EFF6FF"/>
+  <line x1="26" y1="344" x2="934" y2="344" stroke="#2563EB" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="38" y="334" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#2563EB">集中趋势与离散度抗噪选型速查</text>
+  <text x="924" y="334" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#2563EB">Selection Rule</text>
+  <text x="38" y="364" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">对称无异常 -&gt; 均值 (Mean) + 标准差 (SD)；显著偏态或含极端值 -&gt; 中位数 (Median) + 四分位距 (IQR)；多峰分布 -&gt; 必须按子群分层绘制分组箱线图。</text>
+  <rect x="24" y="438" width="912" height="28" rx="6" fill="#F1F5F9"/>
+  <text x="480.0" y="456" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600" fill="#475569">R 核心函数链：factor() · summary() · quantile() · IQR() · boxplot(y ~ group) · ggplot2</text>
+</svg>

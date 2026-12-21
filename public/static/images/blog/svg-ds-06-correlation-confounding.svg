@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480" viewBox="0 0 960 480">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#D97706"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="960" height="480" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="960" height="68" rx="12" fill="#FFFFFF"/>
+  <line x1="0" y1="68" x2="960" y2="68" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#0F172A">变量关联分析七步法、三大失效陷阱与混杂归因五种解释</text>
+  <text x="26" y="52" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">永远先画散点图观察方向、形态、强度与异常点，再计算相关系数——切忌把相关直接读作因果</text>
+  <rect x="782" y="19" width="154" height="30" rx="15" fill="#FFFBEB" stroke="#D97706" stroke-width="1.2"/>
+  <text x="859" y="38.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#D97706">Data-Science</text>
+  <rect x="26.0" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="26.0" y="90" width="289.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="26.0" y="110" width="289.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="26.0" y1="120" x2="315.3333333333333" y2="120" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="38.0" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">Pearson vs Spearman 选型</text>
+  <text x="305.3333333333333" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">Measures</text>
+  <text x="38.0" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">Pearson r: 仅度量线性关联, 单位/尺度不变</text>
+  <text x="38.0" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">对单离群点极度敏感, 对称 cor(x,y)=cor(y,x)</text>
+  <text x="38.0" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">Spearman rho: 基于秩次度量单调关联</text>
+  <text x="38.0" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">适用有序变量、单调非线性与抗离群场景</text>
+  <text x="38.0" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">热力图 (geom_tile) 会隐藏曲率与异常点</text>
+  <line x1="170.66666666666666" y1="288" x2="170.66666666666666" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="335.3333333333333" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="335.3333333333333" y="90" width="289.3333333333333" height="30" rx="10" fill="#FFF1F2"/>
+  <rect x="335.3333333333333" y="110" width="289.3333333333333" height="10" fill="#FFF1F2"/>
+  <line x1="335.3333333333333" y1="120" x2="624.6666666666666" y2="120" stroke="#E11D48" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="347.3333333333333" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#E11D48">三大经典数值失效陷阱</text>
+  <text x="614.6666666666666" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#E11D48">3 Traps</text>
+  <text x="347.3333333333333" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">1. 非线性抵消: y = x^2 (x∈[-10,10]) -&gt; r ≈ 0</text>
+  <text x="347.3333333333333" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">2. 杠杆离群点: 单点 (20,1) 令 r=1 断崖暴跌</text>
+  <text x="347.3333333333333" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">应对: 做“含/不含离群点”敏感度分析报告</text>
+  <text x="347.3333333333333" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">3. 忽略分组结构: 聚合掩盖子群反向趋势</text>
+  <text x="347.3333333333333" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">应对: 按关键类别上色/分面 (如气缸数 cyl)</text>
+  <line x1="480.0" y1="288" x2="480.0" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="644.6666666666666" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="644.6666666666666" y="90" width="289.3333333333333" height="30" rx="10" fill="#F0FDFA"/>
+  <rect x="644.6666666666666" y="110" width="289.3333333333333" height="10" fill="#F0FDFA"/>
+  <line x1="644.6666666666666" y1="120" x2="934.0" y2="120" stroke="#0D9488" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="656.6666666666666" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#0D9488">观测相关的五种成因解释</text>
+  <text x="924.0" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#0D9488">Causal Graph</text>
+  <text x="656.6666666666666" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">1. 正向因果: X -&gt; Y</text>
+  <text x="656.6666666666666" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">2. 反向因果: Y -&gt; X</text>
+  <text x="656.6666666666666" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">3. 混杂因子 Z: Z -&gt; X 且 Z -&gt; Y (气温-&gt;冰激凌&amp;溺水)</text>
+  <text x="656.6666666666666" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">4. 抽样/测量偏差 (如碰撞因子选择偏差)</text>
+  <text x="656.6666666666666" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">5. 纯随机巧合 (多重扫描下的伪相关)</text>
+  <line x1="789.3333333333333" y1="288" x2="789.3333333333333" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="26" y="314" width="908" height="108" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="26" y="314" width="908" height="30" rx="10" fill="#EFF6FF"/>
+  <rect x="26" y="334" width="908" height="10" fill="#EFF6FF"/>
+  <line x1="26" y1="344" x2="934" y2="344" stroke="#2563EB" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="38" y="334" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#2563EB">标准七步关联工作流：Question -&gt; Data -&gt; Inspect -&gt; Visualise (4要素) -&gt; Measure (r/rho) -&gt; Interpret (敏感度+混杂) -&gt; Communicate</text>
+  <text x="924" y="334" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#2563EB">Workflow</text>
+  <text x="38" y="364" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">进阶桥梁：cor() 仅产出样本点估计；要评估相关性是否由随机抽样造成并获取置信区间，必须过渡到 cor.test() 与重采样推断。</text>
+  <rect x="24" y="438" width="912" height="28" rx="6" fill="#F1F5F9"/>
+  <text x="480.0" y="456" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600" fill="#475569">参考：Matejka &amp; Fitzmaurice (CHI, 2017) Datasaurus Dozen | Pearl (2009) Causality</text>
+</svg>

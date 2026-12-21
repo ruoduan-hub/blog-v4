@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="960" height="470" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="960" height="68" rx="12" fill="#FFFFFF"/>
+  <line x1="0" y1="68" x2="960" y2="68" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#0F172A">Tidytext 整洁文本挖掘、Bigram 否定审计与词典情感分析流水线</text>
+  <text x="26" y="52" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">将非结构化长文本转化为“一行一词元”的整洁表格，精准规避停用词误删否定词的极性反转陷阱</text>
+  <rect x="782" y="19" width="154" height="30" rx="15" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+  <text x="859" y="38.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#0D9488">Data-Science</text>
+  <rect x="28.0" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="28.0" y="94" width="285.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="28.0" y="114" width="285.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="28.0" y1="124" x2="313.3333333333333" y2="124" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="40.0" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">1. 整洁分词 (Tokenise)</text>
+  <text x="303.3333333333333" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">Step 1</text>
+  <text x="40.0" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">unnest_tokens(word, text) 一行一词</text>
+  <text x="40.0" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">自动转小写、去标点并保留文档元数据</text>
+  <text x="40.0" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">无缝衔接全部 dplyr/ggplot2 动词</text>
+  <line x1="315.3333333333333" y1="161" x2="335.3333333333333" y2="161" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="337.3333333333333" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="337.3333333333333" y="94" width="285.3333333333333" height="30" rx="10" fill="#FFF1F2"/>
+  <rect x="337.3333333333333" y="114" width="285.3333333333333" height="10" fill="#FFF1F2"/>
+  <line x1="337.3333333333333" y1="124" x2="622.6666666666666" y2="124" stroke="#E11D48" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="349.3333333333333" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#E11D48">2. 清洗与停用词陷阱</text>
+  <text x="612.6666666666666" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#E11D48">Step 2</text>
+  <text x="349.3333333333333" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">anti_join(stop_words) + 过滤纯数字</text>
+  <text x="349.3333333333333" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">重大警告: 默认停用词表会删掉 'not'!</text>
+  <text x="349.3333333333333" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">情感任务必须单独保留否定与程度词</text>
+  <line x1="624.6666666666666" y1="161" x2="644.6666666666666" y2="161" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="646.6666666666666" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="646.6666666666666" y="94" width="285.3333333333333" height="30" rx="10" fill="#F0FDFA"/>
+  <rect x="646.6666666666666" y="114" width="285.3333333333333" height="10" fill="#F0FDFA"/>
+  <line x1="646.6666666666666" y1="124" x2="932.0" y2="124" stroke="#0D9488" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="658.6666666666666" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#0D9488">3. 词频、TF-IDF 与 Bigram</text>
+  <text x="922.0" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#0D9488">Step 3</text>
+  <text x="658.6666666666666" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">条形图精确对比 &gt; 词云仅作概览</text>
+  <text x="658.6666666666666" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">bind_tf_idf() 提炼文档特色关键词</text>
+  <text x="658.6666666666666" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">ngram=2 -&gt; separate -&gt; 过滤 -&gt; unite</text>
+  <path d="M 789.3333333333334 228 L 789.3333333333334 248 L 170.66666666666666 248 L 170.66666666666666 266" fill="none" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="28.0" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="28.0" y="268" width="285.3333333333333" height="30" rx="10" fill="#EFF6FF"/>
+  <rect x="28.0" y="288" width="285.3333333333333" height="10" fill="#EFF6FF"/>
+  <line x1="28.0" y1="298" x2="313.3333333333333" y2="298" stroke="#2563EB" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="40.0" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#2563EB">4. 三大情感词典对比</text>
+  <text x="303.3333333333333" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#2563EB">Lexicons</text>
+  <text x="40.0" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">Bing: 二元极性 (+1 / -1)</text>
+  <text x="40.0" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">AFINN: 连续强度打分 (-5 至 +5)</text>
+  <text x="40.0" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">NRC: 8 种细腻情绪 + 2 种极性</text>
+  <line x1="315.3333333333333" y1="335" x2="335.3333333333333" y2="335" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="337.3333333333333" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="337.3333333333333" y="268" width="285.3333333333333" height="30" rx="10" fill="#FFFBEB"/>
+  <rect x="337.3333333333333" y="288" width="285.3333333333333" height="10" fill="#FFFBEB"/>
+  <line x1="337.3333333333333" y1="298" x2="622.6666666666666" y2="298" stroke="#D97706" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="349.3333333333333" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#D97706">5. 聚合与可视化</text>
+  <text x="612.6666666666666" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#D97706">Scoring</text>
+  <text x="349.3333333333333" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">inner_join(bing) 按篇章/章节汇总</text>
+  <text x="349.3333333333333" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">geom_col() + coord_flip() 展现走势</text>
+  <text x="349.3333333333333" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">回查驱动极性的高频贡献词表</text>
+  <line x1="624.6666666666666" y1="335" x2="644.6666666666666" y2="335" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="646.6666666666666" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="646.6666666666666" y="268" width="285.3333333333333" height="30" rx="10" fill="#FFF1F2"/>
+  <rect x="646.6666666666666" y="288" width="285.3333333333333" height="10" fill="#FFF1F2"/>
+  <line x1="646.6666666666666" y1="298" x2="932.0" y2="298" stroke="#E11D48" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="658.6666666666666" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#E11D48">6. 词典法四大边界</text>
+  <text x="922.0" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#E11D48">Limits</text>
+  <text x="658.6666666666666" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">否定反转 ('not good') · 反讽 ('great delay')</text>
+  <text x="658.6666666666666" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">领域多义 ('sick model') · 新词覆盖率低</text>
+  <text x="658.6666666666666" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">词典净分 ≠ 校准概率, 复杂场景升级 ML/LLM</text>
+  <rect x="24" y="428" width="912" height="28" rx="6" fill="#F1F5F9"/>
+  <text x="480.0" y="446" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600" fill="#475569">参考：Silge &amp; Robinson (2017) Text Mining with R (tidytextmining.com) | JOSS (2016)</text>
+</svg>

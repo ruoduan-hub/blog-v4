@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="960" height="470" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="960" height="68" rx="12" fill="#FFFFFF"/>
+  <line x1="0" y1="68" x2="960" y2="68" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#0F172A">零数据泄露表格预处理架构：train_test_split + ColumnTransformer + Pipeline</text>
+  <text x="26" y="52" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">任何在切分前执行全量 fit_transform 的缩放/填充/编码都会把测试集分布秘密泄露给模型</text>
+  <rect x="782" y="19" width="154" height="30" rx="15" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.2"/>
+  <text x="859" y="38.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#2563EB">AI-Engineering</text>
+  <rect x="28.0" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="28.0" y="94" width="285.3333333333333" height="30" rx="10" fill="#FFF1F2"/>
+  <rect x="28.0" y="114" width="285.3333333333333" height="10" fill="#FFF1F2"/>
+  <line x1="28.0" y1="124" x2="313.3333333333333" y2="124" stroke="#E11D48" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="40.0" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#E11D48">1. 原始表格先切分</text>
+  <text x="303.3333333333333" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#E11D48">Split First!</text>
+  <text x="40.0" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">第一步即 train_test_split / GroupSplit</text>
+  <text x="40.0" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">测试集彻底封存进隔离库</text>
+  <text x="40.0" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">分类任务务必 stratify=y 保比例</text>
+  <line x1="315.3333333333333" y1="161" x2="335.3333333333333" y2="161" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="337.3333333333333" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="337.3333333333333" y="94" width="285.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="337.3333333333333" y="114" width="285.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="337.3333333333333" y1="124" x2="622.6666666666666" y2="124" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="349.3333333333333" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">2. 数值列分支</text>
+  <text x="612.6666666666666" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">Numeric</text>
+  <text x="349.3333333333333" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">SimpleImputer(median) 防极端值偏移</text>
+  <text x="349.3333333333333" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">StandardScaler (线性/SVM/NN/PCA)</text>
+  <text x="349.3333333333333" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">或 MinMaxScaler / RobustScaler</text>
+  <line x1="624.6666666666666" y1="161" x2="644.6666666666666" y2="161" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="646.6666666666666" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="646.6666666666666" y="94" width="285.3333333333333" height="30" rx="10" fill="#F0FDFA"/>
+  <rect x="646.6666666666666" y="114" width="285.3333333333333" height="10" fill="#F0FDFA"/>
+  <line x1="646.6666666666666" y1="124" x2="932.0" y2="124" stroke="#0D9488" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="658.6666666666666" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#0D9488">3. 类别列分支</text>
+  <text x="922.0" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#0D9488">Categorical</text>
+  <text x="658.6666666666666" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">有序类别 -&gt; OrdinalEncoder</text>
+  <text x="658.6666666666666" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">名义类别 -&gt; OneHotEncoder(drop='first')</text>
+  <text x="658.6666666666666" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">消除虚拟变量陷阱 (C -&gt; C-1 列)</text>
+  <path d="M 789.3333333333334 228 L 789.3333333333334 248 L 170.66666666666666 248 L 170.66666666666666 266" fill="none" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="28.0" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="28.0" y="268" width="285.3333333333333" height="30" rx="10" fill="#EFF6FF"/>
+  <rect x="28.0" y="288" width="285.3333333333333" height="10" fill="#EFF6FF"/>
+  <line x1="28.0" y1="298" x2="313.3333333333333" y2="298" stroke="#2563EB" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="40.0" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#2563EB">4. ColumnTransformer</text>
+  <text x="303.3333333333333" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#2563EB">Compose</text>
+  <text x="40.0" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">按列切片并行分发异构变换器</text>
+  <text x="40.0" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">remainder='drop' 或 'passthrough'</text>
+  <text x="40.0" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">杜绝手工拼接列错位 Bug</text>
+  <line x1="315.3333333333333" y1="335" x2="335.3333333333333" y2="335" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="337.3333333333333" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="337.3333333333333" y="268" width="285.3333333333333" height="30" rx="10" fill="#F0FDFA"/>
+  <rect x="337.3333333333333" y="288" width="285.3333333333333" height="10" fill="#F0FDFA"/>
+  <line x1="337.3333333333333" y1="298" x2="622.6666666666666" y2="298" stroke="#0D9488" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="349.3333333333333" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#0D9488">5. Pipeline 闭环拟合</text>
+  <text x="612.6666666666666" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#0D9488">Zero Leakage</text>
+  <text x="349.3333333333333" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">仅在训练集/CV 折内调用 fit()</text>
+  <text x="349.3333333333333" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">验证与测试折严格只调用 transform()</text>
+  <text x="349.3333333333333" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">交叉验证每折独立重算均值方差</text>
+  <line x1="624.6666666666666" y1="335" x2="644.6666666666666" y2="335" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="646.6666666666666" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="646.6666666666666" y="268" width="285.3333333333333" height="30" rx="10" fill="#FFFBEB"/>
+  <rect x="646.6666666666666" y="288" width="285.3333333333333" height="10" fill="#FFFBEB"/>
+  <line x1="646.6666666666666" y1="298" x2="932.0" y2="298" stroke="#D97706" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="658.6666666666666" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#D97706">6. 常见隐蔽陷阱警示</text>
+  <text x="922.0" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#D97706">Pitfalls</text>
+  <text x="658.6666666666666" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">normalize(axis=1) 默认按行非按列!</text>
+  <text x="658.6666666666666" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">LabelEncoder 仅限目标 y 禁用于 X</text>
+  <text x="658.6666666666666" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">日期/异常行需显式记录丢弃比例</text>
+  <rect x="24" y="428" width="912" height="28" rx="6" fill="#F1F5F9"/>
+  <text x="480.0" y="446" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600" fill="#475569">Scikit-learn 黄金铁律：所有数据驱动的预处理变换器必须封装在 Pipeline 内随交叉验证折同步拟合</text>
+</svg>

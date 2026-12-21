@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480" viewBox="0 0 960 480">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="960" height="480" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="960" height="68" rx="12" fill="#FFFFFF"/>
+  <line x1="0" y1="68" x2="960" y2="68" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#0F172A">图形语法 (ggplot2) 六层架构与 Cleveland-McGill 视觉感知精度层级</text>
+  <text x="26" y="52" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">好图表不是堆装饰，而是把最重要的定量比较映射到人类视觉解码最精准的“位置”与“长度”通道</text>
+  <rect x="782" y="19" width="154" height="30" rx="15" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.2"/>
+  <text x="859" y="38.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#2563EB">Data-Science</text>
+  <rect x="26.0" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="26.0" y="90" width="289.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="26.0" y="110" width="289.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="26.0" y1="120" x2="315.3333333333333" y2="120" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="38.0" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">ggplot2 六层叠加语法</text>
+  <text x="305.3333333333333" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">6 Layers</text>
+  <text x="38.0" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">1. Data: 整洁数据框 (Tidy tibble)</text>
+  <text x="38.0" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">2. Aesthetics (aes): 变量到坐标/色彩映射</text>
+  <text x="38.0" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">3. Geometry (geom_*): 点/线/柱/箱/小提琴</text>
+  <text x="38.0" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">4. Scales: 对数轴 scale_x_log10 / 配色盘</text>
+  <text x="38.0" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">5. Facets: facet_wrap 小倍数消除遮挡</text>
+  <text x="38.0" y="235" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">6. Theme: 极简排版与清晰 annotate 叙事</text>
+  <line x1="170.66666666666666" y1="288" x2="170.66666666666666" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="335.3333333333333" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="335.3333333333333" y="90" width="289.3333333333333" height="30" rx="10" fill="#F0FDFA"/>
+  <rect x="335.3333333333333" y="110" width="289.3333333333333" height="10" fill="#F0FDFA"/>
+  <line x1="335.3333333333333" y1="120" x2="624.6666666666666" y2="120" stroke="#0D9488" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="347.3333333333333" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#0D9488">视觉编码精度层级 (1984)</text>
+  <text x="614.6666666666666" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#0D9488">Perception</text>
+  <text x="347.3333333333333" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">最高精度: 公共基线上的位置 (散点/柱高)</text>
+  <text x="347.3333333333333" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">次高精度: 长度与方向 (柱状图/折线斜率)</text>
+  <text x="347.3333333333333" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">中等精度: 角度与面积 (饼图/气泡图难对比)</text>
+  <text x="347.3333333333333" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">较低精度: 色彩饱和度与形状</text>
+  <text x="347.3333333333333" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">结论: 类别多或接近时, 条形图完胜饼图</text>
+  <line x1="480.0" y1="288" x2="480.0" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="644.6666666666666" y="90" width="289.3333333333333" height="198" rx="10" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="644.6666666666666" y="90" width="289.3333333333333" height="30" rx="10" fill="#FFF1F2"/>
+  <rect x="644.6666666666666" y="110" width="289.3333333333333" height="10" fill="#FFF1F2"/>
+  <line x1="644.6666666666666" y1="120" x2="934.0" y2="120" stroke="#E11D48" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="656.6666666666666" y="110" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#E11D48">视觉传播红线与反模式</text>
+  <text x="924.0" y="110" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#E11D48">Integrity</text>
+  <text x="656.6666666666666" y="140" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">geom_bar(自动计数) vs geom_col(已有汇总值)</text>
+  <text x="656.6666666666666" y="159" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">柱状图必须从 0 基线起画, 禁截断纵轴夸大</text>
+  <text x="656.6666666666666" y="178" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">折线图仅连接有序轴 (时间), 禁连无序类别</text>
+  <text x="656.6666666666666" y="197" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">色盲友好配色: Okabe-Ito / Viridis</text>
+  <text x="656.6666666666666" y="216" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">重绘遮挡 (Overplotting): alpha + 分面</text>
+  <line x1="789.3333333333333" y1="288" x2="789.3333333333333" y2="312" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="26" y="314" width="908" height="108" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="26" y="314" width="908" height="30" rx="10" fill="#FFFBEB"/>
+  <rect x="26" y="334" width="908" height="10" fill="#FFFBEB"/>
+  <line x1="26" y1="344" x2="934" y2="344" stroke="#D97706" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="38" y="334" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#D97706">Tufte 数据墨水比原则：删去 3D 特效、冗余网格与无意义图例，让每一滴像素墨水都服务于数据发现与关键结论注释</text>
+  <text x="924" y="334" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#D97706">Visual Ethics</text>
+  <text x="38" y="364" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">对数坐标轴 (scale_x_log10) 处理跨越数量级的变量（如人均 GDP）极其有效，但必须在坐标轴标题与图注中醒目标明“对数刻度”。</text>
+  <rect x="24" y="438" width="912" height="28" rx="6" fill="#F1F5F9"/>
+  <text x="480.0" y="456" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600" fill="#475569">参考：Cleveland &amp; McGill (JASA, 1984) | Wickham ggplot2 (3e) | Claus Wilke Fundamentals of Data Visualization</text>
+</svg>

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#E11D48"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="960" height="470" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="960" height="68" rx="12" fill="#FFFFFF"/>
+  <line x1="0" y1="68" x2="960" y2="68" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#0F172A">AI 科研全生命周期伦理治理与 NIST AI RMF 四环架构</text>
+  <text x="26" y="52" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">伦理不是事后审批表：当模型输出“96% 置信度且无人工复核”时，误差代价极度不对称</text>
+  <rect x="782" y="19" width="154" height="30" rx="15" fill="#FFF1F2" stroke="#E11D48" stroke-width="1.2"/>
+  <text x="859" y="38.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#E11D48">Research-Methods</text>
+  <rect x="28.0" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="28.0" y="94" width="285.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="28.0" y="114" width="285.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="28.0" y1="124" x2="313.3333333333333" y2="124" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="40.0" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">GOVERN 治理</text>
+  <text x="303.3333333333333" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">Ring 1</text>
+  <text x="40.0" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">明确问责主体与停机规则</text>
+  <text x="40.0" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">界定“决策支持”而非自动诊断</text>
+  <text x="40.0" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">建立知情同意与合规底座</text>
+  <line x1="315.3333333333333" y1="161" x2="335.3333333333333" y2="161" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="337.3333333333333" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="337.3333333333333" y="94" width="285.3333333333333" height="30" rx="10" fill="#FFFBEB"/>
+  <rect x="337.3333333333333" y="114" width="285.3333333333333" height="10" fill="#FFFBEB"/>
+  <line x1="337.3333333333333" y1="124" x2="622.6666666666666" y2="124" stroke="#D97706" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="349.3333333333333" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#D97706">MAP 映射风险</text>
+  <text x="612.6666666666666" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#D97706">Ring 2</text>
+  <text x="349.3333333333333" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">识别 FN 延误 vs FP 误操作代价</text>
+  <text x="349.3333333333333" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">排查代理标签偏差 (Obermeyer 2019)</text>
+  <text x="349.3333333333333" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">审计 GPS/元数据重识别风险</text>
+  <line x1="624.6666666666666" y1="161" x2="644.6666666666666" y2="161" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="646.6666666666666" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="646.6666666666666" y="94" width="285.3333333333333" height="30" rx="10" fill="#F0FDFA"/>
+  <rect x="646.6666666666666" y="114" width="285.3333333333333" height="10" fill="#F0FDFA"/>
+  <line x1="646.6666666666666" y1="124" x2="932.0" y2="124" stroke="#0D9488" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="658.6666666666666" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#0D9488">MEASURE 度量</text>
+  <text x="922.0" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#0D9488">Ring 3</text>
+  <text x="658.6666666666666" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">拒绝仅看整体均值准确率</text>
+  <text x="658.6666666666666" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">分亚群报告误差 (Gender Shades)</text>
+  <text x="658.6666666666666" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">校准不确定性与拒识阈值</text>
+  <path d="M 789.3333333333334 228 L 789.3333333333334 248 L 170.66666666666666 248 L 170.66666666666666 266" fill="none" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="28.0" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="28.0" y="268" width="285.3333333333333" height="30" rx="10" fill="#FFF1F2"/>
+  <rect x="28.0" y="288" width="285.3333333333333" height="10" fill="#FFF1F2"/>
+  <line x1="28.0" y1="298" x2="313.3333333333333" y2="298" stroke="#E11D48" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="40.0" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#E11D48">MANAGE 管控</text>
+  <text x="303.3333333333333" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#E11D48">Ring 4</text>
+  <text x="40.0" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">人工专家复核闭环 (HITL)</text>
+  <text x="40.0" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">低置信度输出“不确定/求助”</text>
+  <text x="40.0" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">独立现场外部验证后灰度试点</text>
+  <line x1="315.3333333333333" y1="335" x2="335.3333333333333" y2="335" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="337.3333333333333" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="337.3333333333333" y="268" width="285.3333333333333" height="30" rx="10" fill="#EFF6FF"/>
+  <rect x="337.3333333333333" y="288" width="285.3333333333333" height="10" fill="#EFF6FF"/>
+  <line x1="337.3333333333333" y1="298" x2="622.6666666666666" y2="298" stroke="#2563EB" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="349.3333333333333" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#2563EB">隐私保护辨析</text>
+  <text x="612.6666666666666" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#2563EB">Privacy</text>
+  <text x="349.3333333333333" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">机密 (Confidential): 可追溯但限权</text>
+  <text x="349.3333333333333" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">匿名 (Anonymous): 无法合理重识别</text>
+  <text x="349.3333333333333" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">去姓名 + 留 GPS 仍可精准定位个体</text>
+  <line x1="624.6666666666666" y1="335" x2="644.6666666666666" y2="335" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="646.6666666666666" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="646.6666666666666" y="268" width="285.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="646.6666666666666" y="288" width="285.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="646.6666666666666" y1="298" x2="932.0" y2="298" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="658.6666666666666" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">负责任 AI 前沿</text>
+  <text x="922.0" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">Trends</text>
+  <text x="658.6666666666666" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">边缘离线轻量化 (Edge/Tiny AI)</text>
+  <text x="658.6666666666666" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">联邦与差分隐私学习</text>
+  <text x="658.6666666666666" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">绿色低能耗与抗投毒鲁棒性</text>
+  <rect x="24" y="428" width="912" height="28" rx="6" fill="#F1F5F9"/>
+  <text x="480.0" y="446" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600" fill="#475569">四大伦理核心追问：谁受益 (Benefit) · 谁担险 (Risk) · 证据够吗 (Evidence) · 谁负责 (Accountability)</text>
+</svg>

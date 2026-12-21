@@ -1,0 +1,164 @@
+---
+title: 系统文献综述（SLR）工程实战：布尔检索日志、PRISMA 筛选与主题综合缺口提炼
+date: '2026-09-21'
+tags:
+  - Research-Methods
+  - SLR
+  - Academic-Writing
+categories:
+  - 科研方法
+draft: false
+images:
+  - /static/images/blog/ai-rm-research-cycle.png
+summary: >-
+  详解从流水账摘要跃迁到批判性主题综合的系统文献综述（SLR）工程实践：覆盖 6 步工作流、六大数据库、布尔检索日志 YAML、PRISMA 2020 漏斗与 Wohlin (2014) 滚雪球法，并以 Mohanty、Barbedo、Picon 与 Snyder 四篇论文示范暂定研究缺口表述。
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **文献综述不是逐篇读书笔记拼盘**：把二十篇论文按年份排成“张三做了 A、李四做了 B”的流水账属于注释书目（Annotated Bibliography），真正的综述必须按主题与方法维度做批判性综合。
+> - **系统检索必须可审计、可复现**：通过 `DOMAIN + METHOD + ROBUSTNESS` 概念分面构建布尔检索式，并完整记录数据库、日期、精确检索串与命中数，才能堵住选择偏误。
+> - **PRISMA 2020 漏斗与滚雪球缺一不可**：用 PRISMA 2020（Page et al. 2021）透明记录每一步剔除归因，再用 Wohlin（2014）的前向与后向滚雪球补齐跨社区术语盲区。
+> - **研究缺口应当表述为“暂定缺口（Provisional Gap）”**：严禁空口宣称“至今无人尝试过”，而应基于多篇实证张力指出“已有证据在哪些边界条件下分歧或失效”。
+
+很长一段时间里，我写技术调研报告的“相关工作”一节都是固定套路：开十几个浏览器标签页，每读完一篇就摘一段摘要，最后按时间顺序拼成五六段文字，结尾顺理成章地写一句“总体而言，现有研究还存在不足，因此本文提出了……”。直到后来对照系统文献综述（Systematic Literature Review, SLR）的标准复盘，才发现这种写法在严谨科研面前几乎一戳就破：审稿人只要反问一句“你怎么证明你没有漏掉最近两年最强的同类方法？你凭什么断定别人没解决过这个问题？”，我根本拿不出检索日志和筛选证据。
+
+Hannah Snyder（2019）在 *Journal of Business Research* 中指出，文献综述本身就是一种严谨的研究方法论，而不是开题前的热身阅读。这篇笔记梳理我把“查论文”改造成可复现、可审计工程流水线的完整实践，并结合四篇跨年代计算机视觉实证论文，演示如何把分散的证据编织成一个站得住脚的“暂定研究缺口”。
+
+## 为什么逐篇写摘要不算文献综述？6 步 SLR 工程工作流
+
+**逐篇罗列作者与结论只能叫注释书目（Annotated Bibliography），真正的系统文献综述必须沿着“界定范围 -> 可复现检索 -> 透明筛选 -> 批判精读 -> 主题综合 -> 提炼暂定缺口”六步走完证据闭环。** Barbara Kitchenham 与 Stuart Charters（2007）在软件工程 SLR 指南（EBSE-2007-01）中强调，系统综述与传统叙事综述的根本分歧在于是否提前锁定协议（Protocol），从而最大限度压缩研究者的确认偏误（Confirmation Bias）。
+
+![系统文献综述六步工作流与 PRISMA 2020 筛选漏斗](/static/images/blog/svg-rm-05-slr-prisma.svg)
+
+对照上图，这六个动作环环相扣，缺一不可：
+
+1. **界定范围（Define Scope）**：根据核心研究问题（RQ）明确时间跨度、目标领域、方法类别与语言边界，提前写死纳入与排除标准（Inclusion / Exclusion Criteria）。
+2. **可复现数据库检索与日志（Reproducible Search & Log）**：在多学科互补数据库中运行结构化布尔检索式，把日期、精确查询串、过滤条件和原始命中数全部存档。
+3. **透明筛选（Screening）**：先基于 DOI 与标题去重，再做标题/摘要初筛与全文资格审查，记录每一批被剔除文献的具体原因。
+4. **批判性精读（Critical Reading）**：抛弃被动抄摘要的习惯，强制按 `主张（Claim）-> 证据（Evidence）-> 局限（Limitation）` 三元组拆解每一篇入选文献。
+5. **主题综合（Thematic Synthesis）**：跳出单篇论文视角，按核心议题横向归拢多篇研究的共识、方法分歧与冲突结果。
+6. **提炼可辩护的暂定缺口（Defensible Provisional Gap）**：把综合矩阵中暴露出的证据断层转化为具体、可验证的新实验问题。
+
+## 六大主流学术数据库组合与可复现布尔检索日志
+
+**任何单一数据库都无法完整覆盖计算机与交叉 AI 领域的全部高质量文献，系统检索必须组合 3 到 4 个互补主库，并用概念分面布尔检索式替代随意的自然语言搜索。**
+
+| 数据库 / 平台 | 核心定位与收录优势 | 检索工程特性 | 使用边界与避坑提醒 |
+| :--- | :--- | :--- | :--- |
+| **IEEE Xplore** | 计算机视觉、硬件系统、软件工程、信号处理核心期刊与会议 | 支持精准字段限定（标题/摘要/索引词）与严谨布尔嵌套 | 单条检索式布尔运算符存在数量上限，过长需分段 |
+| **ACM Digital Library** | 系统、数据库、人机交互（HCI）、编程语言与软工旗舰文献 | 元数据干净规范，支持按 ACM 计算分类体系过滤 | 侧重计算机本土会议，跨农业/医疗/环境应用期刊覆盖较弱 |
+| **Scopus** | 覆盖面极广的跨学科同行评审文摘与引文库 | 布尔语法与批量导出（BibTeX/CSV）最友好，适合主检索去重 | 最新半年的会议论文收录略有延迟 |
+| **Web of Science (WoS)** | 高门槛核心合集（SCI/SSCI），引文网络追踪极权威 | 检索式可复现性高，适合交叉学科高质量筛选 | 计算机会议论文覆盖率略低于 IEEE/ACM/Scopus |
+| **Google Scholar** | 覆盖灰色文献、学位论文与全网学术资源 | 前向引用追踪（Cited by）和探索性发现极其顺手 | 排序算法黑盒、结果随时间与历史波动、批量导出受限，不可作唯一主库 |
+| **arXiv** | ML/CV/NLP 前沿方向最快的一手预印本发布源 | 完全开放获取，能捕捉最新 6 个月技术演进 | 未经同行评审，引用时必须核查是否已有正式会议/期刊定稿 |
+
+构建布尔检索式时，最稳妥的工程习惯是按 **三概念分面（Concept Blocks）** 拆解：**`DOMAIN（应用场景） AND METHOD（技术方法） AND ROBUSTNESS（评估与泛化关注点）`**。每个分面内部用 `OR` 穷举同义词和通配符 `*`，分面之间用 `AND` 取交集。下面这份 YAML 检索日志模板可以直接纳入 Git 仓库，确保一年后回看依然能精确复现每一次检索：
+
+```yaml
+# slr_search_log.yaml
+review_topic: "非受控野外场景下基于深度学习的移动端视觉识别泛化衰减研究"
+protocol_version: "2.0"
+search_date: "2026-09-10"
+
+concept_blocks:
+  domain: '("plant disease" OR "crop disease" OR "leaf lesion" OR "field inspection")'
+  method: '("deep learning" OR "convolutional neural network*" OR "CNN" OR "vision transformer*")'
+  robustness: '("domain shift" OR "external validation" OR "in the wild" OR "uncontrolled" OR "mobile capture")'
+
+combined_query: >
+  ("plant disease" OR "crop disease" OR "leaf lesion" OR "field inspection")
+  AND ("deep learning" OR "convolutional neural network*" OR "CNN" OR "vision transformer*")
+  AND ("domain shift" OR "external validation" OR "in the wild" OR "uncontrolled" OR "mobile capture")
+
+database_runs:
+  - database: "Scopus"
+    field_filter: "TITLE-ABS-KEY"
+    year_filter: "2016-2026"
+    document_type: "Article OR Conference Paper"
+    raw_hits: 214
+  - database: "IEEE Xplore"
+    field_filter: "All Metadata"
+    year_filter: "2016-2026"
+    document_type: "Journals OR Conferences"
+    raw_hits: 138
+  - database: "ACM Digital Library"
+    field_filter: "Abstract"
+    year_filter: "2016-2026"
+    document_type: "Research Article"
+    raw_hits: 41
+  - database: "Web of Science"
+    field_filter: "TS (Topic)"
+    year_filter: "2016-2026"
+    document_type: "Article OR Proceeding Paper"
+    raw_hits: 162
+
+inclusion_criteria:
+  - "同行评审英文期刊或会议长文"
+  - "包含至少一组跨环境/外部未见集或真实移动拍摄条件下的实证评估"
+exclusion_criteria:
+  - "仅在单一受控实验室背景数据集上做内部随机切分验证"
+  - "无量化分类误差指标的纯架构设想或短篇海报摘要"
+```
+
+## PRISMA 2020 筛选漏斗与滚雪球检索怎样配合才能不漏网？
+
+**数据库关键词检索天然受限于作者的用词习惯，把 PRISMA 2020 透明筛选漏斗与 Wohlin（2014）的前向/后向滚雪球法结合起来，才能兼顾检索的“可审计性”与“高召回率”。**
+
+Matthew J. Page 等人（2021）在 *The BMJ* 发布的 *PRISMA 2020 Statement* 是目前跨学科系统综述报告的黄金标准，它要求研究者把文献从原始命中到最终纳入的每一步减员都量化透明地呈现出来。而在全文筛选出核心种子文献之后，Claes Wohlin（2014）在 EASE 国际会议提出的**滚雪球指南（Snowballing Guidelines）**能够精准捞回那些没用你预设关键词的高价值研究：
+
+- **后向滚雪球（Backward Snowballing）**：逐条排查种子论文的参考文献，追溯奠基性的早期问题定义与基准数据集来源。
+- **前向滚雪球（Forward Snowballing）**：利用 Scopus、Web of Science 或 Google Scholar 的“被引用（Cited by）”列表，追踪引用了种子论文的后续改进与反驳实证。
+
+| PRISMA 2020 筛选阶段 | 执行动作与规则 | 文献数量（示例） | 剔除归因明细 |
+| :--- | :--- | :---: | :--- |
+| **1. 识别（Identification）** | 4 大主库检索命中汇总（214 + 138 + 41 + 162） | 555 | 原始合并池 |
+| **1b. 去重（Deduplication）** | DOI 精确匹配 + 规范化标题模糊比对 | 364 | 剔除跨库重复记录 191 篇 |
+| **2. 初筛（Screening）** | 标题与摘要双人/双轮对照纳排标准过滤 | 89 | 排除 275 篇（非视觉任务、遥感卫星而非近景移动端等） |
+| **3. 资格评估（Eligibility）** | 全文精读核查外部验证协议与量化误差 | 27 | 排除 62 篇（仅内部受控切分 39、缺乏复现细节 14、非实证 9） |
+| **3b. 滚雪球补充（Snowballing）** | 以 27 篇为种子集执行两轮前向+后向滚雪球 | +6 | 经同等全文资格标准审核后纳入 |
+| **4. 最终纳入综合（Included）** | 进入批判精读与主题综合矩阵的核心文献 | **33** | 100% 关联唯一编号与一手 DOI |
+
+![研究问题驱动的文献筛选、批判精读与主题综合闭环](/static/images/blog/ai-rm-research-cycle.png)
+
+## 批判性精读五问：把单篇论文提炼为结构化证据卡片
+
+**精读论文时最耗时间却最没产出的方式，是从头到尾划满荧光笔；带着五个固定批判问题去读，15 分钟就能把一篇长文的核心骨架提炼成可直接用于主题综合的结构化卡片。**
+
+1. **为什么读这篇（Why read）**：它跟我当前研究问题的哪个具体子环节直接相关（方法机制、域偏移反例还是评估协议）？
+2. **作者的核心目标是什么（What goal）**：它在试图解决什么具体瓶颈，前提假设和约束条件是什么？
+3. **有哪些直接相关主张（Relevant claim）**：作者明确提出了哪几条可验证的结论？
+4. **支撑主张的证据有多强，为什么（How convincing & why）**：数据集多大？切分有没有防群聚泄露？基线公不公平？有没有做外部域验证和子群拆解？
+5. **我打算怎么在自己的研究里使用它（How will I use it）**：是作为支持前提、作为方法局限的反例、还是作为我的对比基线来源？
+
+养成强迫自己回答第 4 问和第 5 问的习惯后，你读论文的状态会从“被动接受作者结论”彻底切换为“同行评审式主动质询”。
+
+在团队协作或长达数月的系统综述中，筛选和精读阶段还会遇到一个实操难题：**如何控制筛选者主观波动，避免今天心情好把边缘论文放进来、明天赶进度又把同类论文踢出去？** 工程上最稳妥的做法是引入**双阶段试点校准（Pilot Screening Calibration）**：在正式筛完 364 篇去重摘要之前，先随机抽出 30 篇，由两位研究者（或同一研究者间隔 48 小时双轮盲筛）严格对照纳排标准独立打标并计算一致性系数。凡是出现分歧的条目，立刻回溯修订纳排标准的模糊边界（例如明确界定“跨季节采集”是否算作外部域验证、“少于 50 张图的外部抽检”是否达到最低实证门槛）。这一步看似多花两小时，却能防止整个 PRISMA 漏斗在半路标准漂移。
+
+同样容易被忽视的是**引用溯源与防拼接改写（Anti-Patchwriting）**纪律。当你把 33 篇入选文献填入横向对比矩阵后，写综合段落时切忌把原文拆成半句换几个同义词拼在一起，哪怕句末标了括号引用，这种保留原句骨架的拼接改写依然触犯学术抄袭红线。正确姿势是先看矩阵里的横向规律，合上单篇 PDF，用自己的分析主线把不同研究的共识、方法分歧与冲突条件重新组织成连贯论证；同时坚持**一手溯源原则**，凡是论文 A 转引论文 B 的具体数字，必须追查 B 的原文核实后再落笔。
+
+## 跨研究主题综合实战：如何把 4 篇经典论文编织成“暂定研究缺口”？
+
+**真正高水准的文献综述，能把几篇发表于不同年份、视角各异的论文放到同一张逻辑棋盘上对话，让研究缺口从证据的张力中自然浮现。** 下面我们以视觉识别泛化领域的四篇代表性文献为例，示范“流水账写法”与“批判性主题综合”的天壤之别：
+
+- **Mohanty、Hughes & Salathé（2016）**在 *Frontiers in Plant Science* 中证明，深度学习模型在 54,306 张受控背景图像上取得 99.35% 内部测试准确率，但在 121 张真实外部图像上骤降至 31.40%，首次以量化反差暴露了实验室到野外的剧烈域偏移。
+- **Jayme Garcia Arnal Barbedo（2018）**在 *Biosystems Engineering* 系统拆解了制约深度学习植物病害识别的深层因素，指出背景复杂度、捕获光照变化、症状呈现的多样性以及标注边界模糊是导致跨环境崩塌的核心诱因，而单纯堆叠更深网络无法根治数据代表性不足。
+- **Artzai Picon 等人（2019）**在 *Computers and Electronics in Agriculture* 往前推进了一步，直接在真实田间用移动设备跨多季节采集了非受控图像并引入元数据辅助，验证了贴近真实采集分布的训练与架构适配能显著改善野外鲁棒性。
+- **Hannah Snyder（2019）**在 *Journal of Business Research* 则从方法论层面提醒，整合异构实证文献时必须透明交代不同研究在评估协议与语境上的不可比性，避免把局部条件下的改进误读为普适定论。
+
+如果我们把这四篇论文放进**主题综合视角**，就能写出一段极其扎实且克制的**暂定研究缺口（Provisional Gap）**：
+
+> 现有实证已形成清晰共识：脱离受控实验室环境后，背景杂乱、光照漂移与设备差异会严重削弱视觉模型的泛化能力（Mohanty et al., 2016；Barbedo, 2018）。尽管针对真实移动采集分布的数据扩充与跨季节建模显著缓解了整体精度衰减（Picon et al., 2019），但现有评估仍多聚焦于全局聚合准确率，对**跨未见站点的群聚级不确定性**以及**弱网/恶劣拍摄条件子群下的召回率退化**缺乏系统量化。基于当前检索范围（截至 2026 年 9 月），在受控对比框架下检验模型升级是否会在恶劣环境子群发生性能反转，仍是一个值得实证澄清的**暂定研究缺口**。
+
+注意这段表述里最老练的细节：**它没有狂妄地宣称“至今没人研究过野外鲁棒性”**，而是先肯定前人已经证实了什么，再精准点出“全局聚合指标 vs 跨未见站点子群退化”这一证据断层，并用“基于当前检索范围”“暂定研究缺口”保持了严谨的科学边界。这种写法无论放在硕士论文开题还是顶会 Related Work 里，都能立刻立住专业度。
+
+## 参考资料
+
+1. Page, M. J., McKenzie, J. E., Bossuyt, P. M., Boutron, I., Hoffmann, T. C., Mulrow, C. D., ... & Moher, D. (2021). The PRISMA 2020 statement: an updated guideline for reporting systematic reviews. *BMJ*, 372, n71. https://doi.org/10.1136/bmj.n71
+2. Wohlin, C. (2014). Guidelines for snowballing in systematic literature studies and a replication in software engineering. In *Proceedings of the 18th International Conference on Evaluation and Assessment in Software Engineering (EASE '14)*, Article 38, 1–10. https://doi.org/10.1145/2601248.2601268
+3. Kitchenham, B., & Charters, S. (2007). *Guidelines for performing Systematic Literature Reviews in Software Engineering* (Version 2.3, EBSE Technical Report EBSE-2007-01). Keele University and University of Durham. https://www.cs.auckland.ac.nz/~norsaremah/2007%20Guidelines%20for%20performing%20SLR%20in%20SE%20v2.3.pdf
+4. Snyder, H. (2019). Literature review as a research methodology: An overview and guidelines. *Journal of Business Research*, 104, 333–339. https://doi.org/10.1016/j.jbusres.2019.07.039
+5. Mohanty, S. P., Hughes, D. P., & Salathé, M. (2016). Using Deep Learning for Image-Based Plant Disease Detection. *Frontiers in Plant Science*, 7, 1419. https://doi.org/10.3389/fpls.2016.01419
+6. Barbedo, J. G. A. (2018). Factors influencing the use of deep learning for plant disease recognition. *Biosystems Engineering*, 172, 84–91. https://doi.org/10.1016/j.biosystemseng.2018.05.013
+7. Picon, A., Alvarez-Gila, A., Seitz, M., Ortiz-Barredo, A., Echazarra, J., & Johannes, A. (2019). Deep convolutional neural networks for mobile capture device-based crop disease classification in the wild. *Computers and Electronics in Agriculture*, 161, 280–290. https://doi.org/10.1016/j.compag.2018.04.002

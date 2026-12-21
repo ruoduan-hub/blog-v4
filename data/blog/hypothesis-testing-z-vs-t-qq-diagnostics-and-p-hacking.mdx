@@ -1,0 +1,199 @@
+---
+title: 假设检验深度指南：Z 检验与 Welch t 检验边界、Q-Q 图诊断与 p-Hacking 蒙特卡洛复现
+date: '2026-09-27'
+tags:
+  - Statistics
+  - Hypothesis-Testing
+  - R
+categories:
+  - 统计学
+images:
+  - /static/images/blog/ai-stat-hypothesis-tails.png
+draft: false
+summary: >-
+  系统拆解假设检验数学框架与两类错误权衡，严格推导单双样本 Z 检验与 Welch-Satterthwaite t 检验边界（解释为何 R 不内置 z.test），结合 ASA 2016 声明与 MASS::birthwt 分面 Q-Q 诊断，并用 R 蒙特卡洛模拟复现 p-Hacking 假阳性崩塌。
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **R 语言刻意不内置 `z.test()` 的深意**：现实场景中总体标准差 $\sigma$ 几乎永远未知；即便 $n \ge 30$，用样本标准差 $s$ 替代 $\sigma$ 引入的额外不确定性仍应由 $t$ 分布刻画，而独立双样本更应默认采用 Welch t 检验（Delacre et al., 2017）。
+> - **p 值是条件概率，不是零假设为真的概率**：依据 ASA（2016）六项原则，p 值是在 $H_0$ 成立前提下观察到当前或更极端数据的概率，必须与效应量、95% 置信区间及统计功效联合解读。
+> - **Q-Q 图优于黑盒正态性检验**：基于 `MASS::birthwt`（婴儿出生体重与母亲吸烟分组），用 `ggplot2` 分面绘制 `stat_qq() + stat_qq_line()`，能直接看清每个子群的偏态与尾部厚度。
+> - **重复窥探数据必然制造假阳性（p-Hacking）**：在零假设完全为真的模拟世界中，不加校正地反复跑 100 次试验，在 $\alpha = 0.05$ 下期望产出 5 次“显著”结果，随机种子下甚至第 6 次试验就能撞出 $p < 0.05$。
+
+前阵子在帮一个团队排查 A/B 测试平台异常时，发现他们把连续 14 天每天刷出来的 p 值画成了折线图，只要其中任意一天跌破 `0.05` 就立刻宣布实验胜出并全量上线。结果上线后复盘，核心指标不仅没涨，反倒掉回原点。更有意思的是，另一位同事在做两组独立样本对比时，因为样本量有 80 个人，专门去搜了一个第三方包的 `z.test()`，理由是“书上说 $n > 30$ 用 Z 检验”。
+
+这两个坑在工程实践里极具代表性：前者掉进了经典的数据窥探（p-Hacking）陷阱，后者则机械背诵了过时的手算查表经验法则。这篇笔记从假设检验的数学骨架出发，彻底讲透 Z 检验与 Welch t 检验的边界、ASA 2016 p 值原则、分面 Q-Q 诊断，并用 R 亲手复现 p-Hacking 假阳性爆发实验。
+
+## 假设检验的严谨逻辑：两类错误、统计功效与标准误怎么联动？
+
+经典频率学派假设检验（Neyman-Pearson 与 Fisher 融合框架）本质上是一场带有严格错误率预算的“反证法”。在动任何数据之前，必须先明确写出相互互斥的**零假设（Null Hypothesis, $H_0$，通常代表无差异或现状基准）**与**备择假设（Alternative Hypothesis, $H_1$）**，并依据业务方向预先锁定单尾（One-tailed，仅关心单一方向变化）或双尾（Two-tailed，关心任意方向偏离）以及显著性水平 $\alpha$（常见取值 $0.01, 0.02, 0.05, 0.10$）。
+
+![假设检验决策路径、Z 检验与 Welch t 检验选型流程](/static/images/blog/svg-st-04-hypothesis-decision.svg)
+
+统计决策永远面临两种互斥错误：第一类错误（Type I Error，概率 $\alpha$）是在 $H_0$ 为真时错误拒绝它（假阳性）；第二类错误（Type II Error，概率 $\beta$）是在 $H_1$ 为真时未能拒绝 $H_0$（假阴性）。**统计功效（Statistical Power）**定义为 $1 - \beta$，代表真实效应存在时实验成功捕捉它的能力（Cohen, 1988）。Lakens（2022）在 *Collabra: Psychology* 指出，在实验启动前必须结合最小感兴趣效应量（SESOI）做事前功效分析，否则低功效实验不仅容易白花钱，一旦偶然显著还会严重高估真实效应。
+
+![假设检验双尾拒绝域、第一类错误与统计功效分布图](/static/images/blog/ai-stat-hypothesis-tails.png)
+
+如上图所示，给定样本量 $n$ 时，压低 $\alpha$（将拒绝域临界线向外推）必然会挤占 $H_1$ 分布的检出面积，导致 $\beta$ 上升、功效下降。唯一能**同时**降低 $\alpha$ 与 $\beta$ 的杠杆，就是扩大样本量 $n$ 以收窄抽样分布的标准误 $\text{SE} = \sigma / \sqrt{n}$，让 $H_0$ 与 $H_1$ 两条抽样分布曲线彼此拉开距离。
+
+## Z 检验与 Welch t 检验的数学边界：为什么 R 语言干脆不内置 `z.test()`？
+
+很多人在学完中心极限定理（CLT）后，脑子里会留下一个半吊子规则：“总体方差已知或 $n > 30$ 用 Z 检验，小样本用 t 检验。”放到现代统计计算环境里，这条规则已经彻底过时了。
+
+### 单样本与双样本 Z 检验公式（仅限 $\sigma$ 严格已知）
+
+假设我们对某指标总体标准差 $\sigma$ 了如指掌（例如标准工业校准仪器或历史全量普查已知参数），欲检验样本均值 $\bar{x}$ 是否偏离基准 $\mu_0$，或对比城市 A 与城市 B 两组独立抽样均值是否一致，构造标准正态统计量：
+
+$$z_{\text{obs}} = \frac{\bar{x} - \mu_0}{\sigma / \sqrt{n}} \quad (\text{单样本}), \qquad z_{\text{obs}} = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{\frac{\sigma_1^2}{n_1} + \frac{\sigma_2^2}{n_2}}} \quad (\text{双样本})$$
+
+在 $\alpha = 0.05$ 水平下，标准正态分布的双尾临界值为 $\pm 1.96$，单尾临界值为 $\pm 1.645$。只要 $|z_{\text{obs}}|$ 跨过临界线，即可拒绝 $H_0$。
+
+### 为什么现实中几乎永远该用 Welch t 检验？
+
+真实科研与工程中，总体真实标准差 $\sigma$ 几乎不可能提前知道，我们只能用样本标准差 $s$ 去估计它。由于 $s$ 本身带有抽样随机性，比值统计量不再服从标准正态分布，而是服从尾部更厚的 **Student's t 分布**：
+
+$$t_{\text{obs}} = \frac{\bar{x} - \mu_0}{s / \sqrt{n}} \sim t(df = n - 1)$$
+
+当进入独立双样本对比时，如果强行假设两组总体方差相等（Student 合并方差 t 检验），一旦两组真实方差不等且样本量失衡，第一类错误率会剧烈失控。**Welch's t-test** 彻底抛弃了等方差假设，直接采用各自的样本方差估计标准误，并用 **Welch-Satterthwaite 公式**近似有效自由度：
+
+$$t_{\text{Welch}} = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}}}, \qquad df \approx \frac{\left(\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}\right)^2}{\frac{(s_1^2/n_1)^2}{n_1 - 1} + \frac{(s_2^2/n_2)^2}{n_2 - 1}}$$
+
+Delacre、Lakens 与 Leys（2017）在 *International Review of Social Psychology* 通过系统模拟证明：**不要先跑方差齐性检验再决定用 Student 还是 Welch，应当无条件默认使用 Welch t 检验**。它在等方差时几乎不损失统计功效，在异方差时则牢牢守住假阳性底线。
+
+这也完美解释了为什么 R 语言基础 `stats` 包（R Core Team）压根不提供内置的 `z.test()`，而是让 `t.test()` 默认开启 `var.equal = FALSE`：即便 $n = 500$，只要 $\sigma$ 未知，用 $t$ 分布计算精确 p 值在计算上零成本，且随自由度增大自动平滑收敛到正态分布，完全没必要为了省去翻纸质 t 表的麻烦而退回粗糙的 Z 近似。
+
+### 完整手工算例：双样本对比中 Z 检验与 Welch t 检验的计算细节
+
+为了把公式落到具体数字上，假设我们从城市 A 抽取 $n_1 = 36$ 名成年男性测得平均身高 $\bar{x}_1 = 176.8\text{ cm}$（样本标准差 $s_1 = 6.2\text{ cm}$），从城市 B 抽取 $n_2 = 28$ 名成年男性测得平均身高 $\bar{x}_2 = 173.4\text{ cm}$（样本标准差 $s_2 = 8.5\text{ cm}$），欲在双侧 $\alpha = 0.05$ 下检验两地均值是否存在差异（$H_0: \mu_1 = \mu_2$ vs $H_1: \mu_1 \neq \mu_2$）。
+
+首先计算均值差的标准误：
+
+$$\text{SE} = \sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}} = \sqrt{\frac{6.2^2}{36} + \frac{8.5^2}{28}} = \sqrt{1.0678 + 2.5804} \approx 1.910\text{ cm}$$
+
+由此算出检验统计量：
+
+$$t_{\text{Welch}} = \frac{176.8 - 173.4}{1.910} \approx 1.780$$
+
+此时如果误用 Z 检验临界值 $1.96$，虽然 $1.780 < 1.96$ 恰好没拒绝，但自由度的差异在边界附近就会决定生死。按 Welch-Satterthwaite 公式计算有效自由度：
+
+$$df \approx \frac{(1.0678 + 2.5804)^2}{\frac{1.0678^2}{35} + \frac{2.5804^2}{27}} = \frac{13.309}{0.0326 + 0.2466} \approx 47.7$$
+
+注意有效自由度 $47.7$ 明显小于合并方差 Student t 检验的 $n_1 + n_2 - 2 = 62$，双侧临界值 $t_{0.975, 47.7} \approx 2.011$ 也比 Z 临界值 $1.96$ 更保守，同时 95% 置信区间为 $3.4 \pm 2.011 \times 1.910 = [-0.44,\; 7.24]\text{ cm}$。
+
+### 置信区间与双侧检验的对偶性，以及“事后改单尾”的伦理红线
+
+上述算例顺手展示了频率学派推断最美妙的数学对称性：**在显著性水平 $\alpha$ 下，双侧假设检验不拒绝 $H_0: \mu_1 - \mu_2 = 0$，当且仅当均值差的 $(1 - \alpha)$ 置信区间包含 0**。这里的 $[-0.44, 7.24]$ 跨过了 0，直接等价于双侧 $p > 0.05$。
+
+但实操中经常有人动歪脑筋：看到双侧 $p = 0.081$ 没过线，立刻回头把假设改成单尾 $H_1: \mu_1 > \mu_2$，让 p 值瞬间腰斩到 $0.0405$ 报喜。这种“看数据方向再挑单尾”的做法，实际上把左右两侧的 $5\%$ 尾部都纳入了事后拒绝域，悄悄把真实的第一类错误率从 $5\%$ 翻倍成了 **$10\%$**。除非实验启动前就有不可动摇的物理或业务逻辑（例如只关心新药毒性是否升高，且反方向毫无行动意义），否则一律应默认使用双侧检验。
+
+| 检验类型 | 适用前提 | 自由度 $df$ | R 原生实现与注意事项 |
+| :--- | :--- | :--- | :--- |
+| 单/双样本 Z 检验 | 总体 $\sigma$ 严格已知（极罕见） | 无（标准正态） | 基础包无内置，可手写 `2 * pnorm(-abs(z))` |
+| 单样本 t 检验 | $\sigma$ 未知，近似正态或大样本 | $n - 1$ | `t.test(x, mu = mu0)` |
+| 独立双样本 Welch t 检验 | $\sigma_1, \sigma_2$ 未知且允许不等 | Welch-Satterthwaite | `t.test(y ~ g)`（默认 `var.equal = FALSE`，首选） |
+| 配对样本 t 检验 | 同批对象前后差值 $d_i$ 近似正态 | $n_{\text{pairs}} - 1$ | `t.test(x, y, paired = TRUE)` |
+
+## 如何正确解读 p 值？ASA 2016 声明的核心红线
+
+p 值的严格数学定义是：**在零假设 $H_0$ 为真的条件下，获得当前样本统计量或更极端结果的概率**，等价于“能导致拒绝 $H_0$ 的最小显著性水平 $\alpha$”。
+
+Wasserstein 与 Lazar（2016）代表美国统计学会（ASA）在 *The American Statistician* 发布的官方声明直指六条铁律，我把其中最常被违背的三条红线贴在工位旁：
+
+1. **p 值不是 $H_0$ 为真的概率**：$p = 0.03$ 绝不代表“零假设只有 3% 概率成立”或“结论有 97% 概率为真”，混淆 $P(\text{Data} \mid H_0)$ 与 $P(H_0 \mid \text{Data})$ 是统计报告里的头号逻辑硬伤。
+2. **p 值不衡量效应大小或科学重要性**：只要把样本量拉到百万级，哪怕 0.05% 的点击率微弱波动也能跑出 $p < 0.0001$。是否值得上线，必须看**点估计与 95% 置信区间**是否跨过业务最小有效阈值。
+3. **透明报告全部检验过程**：藏起跑了 20 次不显著的实验，只把唯一一次 $p = 0.042$ 写进结论，会让 p 值彻底丧失概率校准意义。
+
+## Q-Q 图分面诊断与 p-Hacking 蒙特卡洛复现（R 实战）
+
+在跑双样本 t 检验之前，怎么快速确认各分组的分布是否足够接近正态？以 R 内置的 `MASS::birthwt` 临床数据集（比较母亲孕期是否吸烟 `smoke` 与新生儿出生体重 `bwt`）为例，利用 `ggplot2` 分面绘制 `stat_qq() + stat_qq_line()`，比单跑一个 Shapiro-Wilk p 值直观得多。
+
+更震撼的实验是亲手复现 **p-Hacking（数据窥探）**。Simmons、Nelson 与 Simonsohn（2011）在 *Psychological Science* 中尖锐指出，研究者在数据收集与分析中未披露的自由度（如不断重复抽样、随时偷看 p 值、多指标挑选）能让完全不存在的纯噪声效应“稳定”产出统计显著。
+
+![真零假设下重复抽样触发 p-Hacking 假阳性的动态模拟](/static/images/blog/p-hacking-simulation.gif)
+
+如上图动态模拟所示，当我们在零假设完全为真（总体真实均值确实等于检验基准 $\mu_0 = 1.2$，标准差 $\sigma = 5$，每次抽取 $n = 20$ 个独立样本）的条件下，重复执行 100 次单样本 t 检验时，p 值在 $[0, 1]$ 上服从均匀分布，因此**必然有大约 5% 的试验（约 5 次）纯粹因为随机波动跌破 $\alpha = 0.05$ 红线**！如果分析者边抽样边偷看结果，或者只挑出跌破红线的那一次（例如下面代码固定种子后的第 6 次试验）拿去发报告，结论就是彻头彻尾的伪发现。
+
+下面给出完整可运行的 R 代码，涵盖 `MASS::birthwt` 分面 Q-Q 诊断 + Welch t 检验、功效样本量规划，以及 `replicate(100, ...)` p-Hacking 蒙特卡洛复现：
+
+```r
+# ============================================================
+# 1. MASS::birthwt 分面 Q-Q 图正态性诊断 + Welch t 检验
+# ============================================================
+library(MASS)
+data("birthwt")
+
+bw_df <- birthwt
+bw_df$smoke_f <- factor(bw_df$smoke, levels = c(0, 1),
+                        labels = c("Non-Smoker", "Smoker"))
+
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  library(ggplot2)
+  ggplot(bw_df, aes(sample = bwt)) +
+    stat_qq(color = "#2563eb", alpha = 0.75) +
+    stat_qq_line(color = "#dc2626", linewidth = 0.9) +
+    facet_grid(. ~ smoke_f) +
+    labs(
+      title = "Normal Q-Q Diagnostic Plots of Birth Weight by Maternal Smoking",
+      x = "Theoretical Normal Quantiles",
+      y = "Observed Birth Weight (g)"
+    ) +
+    theme_minimal(base_size = 12)
+}
+
+# 确认两组均近似正态无极端厚尾后，执行默认 Welch 双样本 t 检验
+welch_res <- t.test(bwt ~ smoke_f, data = bw_df, var.equal = FALSE)
+welch_res
+
+# ============================================================
+# 2. 事前统计功效与样本量规划（power.t.test）
+# ============================================================
+# 假设期望检出至少 250g 出生体重差异，标准差约 700g，alpha=0.05，power=0.80
+power.t.test(delta = 250, sd = 700, sig.level = 0.05,
+             power = 0.80, type = "two.sample", alternative = "two.sided")
+
+# ============================================================
+# 3. 蒙特卡洛复现 p-Hacking：真 H0 下的假阳性必然涌现
+# ============================================================
+set.seed(123)
+mu_true <- 1.2
+sigma_true <- 5
+n_sample <- 20
+n_trials <- 100
+
+# 每次从真实均值恰好为 mu_true 的正态总体抽样，检验 H0: mu == 1.2
+p_values <- replicate(n_trials, {
+  x <- rnorm(n_sample, mean = mu_true, sd = sigma_true)
+  t.test(x, mu = mu_true)$p.value
+})
+
+false_positives <- which(p_values < 0.05)
+cat("Total false positives out of 100 true-H0 trials:", length(false_positives), "\n")
+cat("Trial indices with p < 0.05:", false_positives, "\n")
+cat("First false-positive trial p-value:", round(p_values[false_positives[1]], 4), "\n")
+```
+
+跑完第三段代码你会看到，在 `set.seed(123)` 下，零假设百分之百为真，却在第 6 次试验就立刻撞出了 $p < 0.05$，100 次试验里一共涌现出多次假阳性。
+
+### 从根源治愈 p-Hacking：多重检验校正怎么算？
+
+如果业务上确实需要同时检验 $m$ 个独立指标或子群，不能放任假阳性随 $m$ 线性膨胀（$m = 20$ 时至少出现一次假阳性的概率高达 $1 - 0.95^{20} \approx 64.2\%$）。工程上主要有两类严格校正工具，在 R 中一行 `p.adjust(p_values, method = ...)` 即可落地：
+
+1. **控制族错误率（FWER）**：最经典的是 **Bonferroni 校正**（将显著性门槛收紧至 $\alpha / m$，或把每个 p 值乘以 $m$ 与 1 取小）以及功效更高的逐步法 **Holm-Bonferroni**（`method = "holm"`），适合临床验证等“绝不允许出现任何一次假阳性”的严格场景。
+2. **控制错误发现率（FDR）**：由 Benjamini 与 Hochberg 提出的 **BH 校正**（`method = "BH"`），将所有 $m$ 个 p 值升序排列为 $p_{(1)} \le \dots \le p_{(m)}$，寻找最大下标 $k$ 使得 $p_{(k)} \le \frac{k}{m} q$，从而把“所有被宣称显著的结果中假阳性的期望比例”控制在 $q$（如 5%）以内，在大规模特征筛选与多维度 A/B 实验中平衡了假阳性控制与检出功效。
+
+这就是为什么在科研和线上实验里，**事前锁定样本量、预注册分析方案、多重比较校正**绝不是繁文缛节，而是防止自我欺骗的唯一护栏。
+
+## 工程复盘：写出一份无懈可击的假设检验结论
+
+每次在项目里跑完 `t.test()`，我都会按四个固定要素核对最终交付的结论：第一，是否用分面 Q-Q 图核查过子群分布而非盲跑检验；第二，独立双样本是否老老实实用了默认 Welch t 检验；第三，是否把点估计、95% 置信区间、自由度、精确 p 值与效应量打包呈现；第四，若做了多组或多指标扫描，是否做了多重检验校正。把这四道门守严，假设检验才真正从“凑星号工具”变成可靠的科学决策引擎。
+
+## 参考资料
+
+1. Wasserstein, R. L., & Lazar, N. A. (2016). The ASA Statement on p-Values: Context, Process, and Purpose. *The American Statistician*, 70(2), 129–133. https://doi.org/10.1080/00031305.2016.1154108
+2. Delacre, M., Lakens, D., & Leys, C. (2017). Why Psychologists Should by Default Use Welch's t-test Instead of Student's t-test. *International Review of Social Psychology*, 30(1), 92–101. https://doi.org/10.5334/irsp.82
+3. Simmons, J. P., Nelson, L. D., & Simonsohn, U. (2011). False-Positive Psychology: Undisclosed Flexibility in Data Collection and Analysis Allows Presenting Anything as Significant. *Psychological Science*, 22(11), 1359–1366. https://doi.org/10.1177/0956797611417632
+4. Lakens, D. (2022). Sample Size Justification. *Collabra: Psychology*, 8(1), 33267. https://doi.org/10.1525/collabra.33267
+5. Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2nd ed.). Lawrence Erlbaum Associates. https://doi.org/10.4324/9780203771587
+6. R Core Team. *Student's t-Test (`t.test`)* (R Reference Manual). https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html

@@ -1,0 +1,212 @@
+---
+title: AI 实验设计与不确定性审计：精确 McNemar 检验、群聚有效样本量与子群反转陷阱
+date: '2026-12-13'
+tags:
+  - Research-Methods
+  - Experimental-Design
+categories:
+  - 科研方法
+draft: false
+images:
+  - /static/images/blog/cluster-bootstrap-uncertainty.gif
+summary: >-
+  以 6 个未见站点 240 张图上 Model A (80.0%) vs B (82.5%) 是否上线为主线，推导并复现精确 McNemar 检验（p≈0.441）、群聚有效样本量（N=6）与 Cluster Bootstrap 区间（-4.2 至 +9.2 pp），并剖析恶劣站点暴跌至 72.5% 的子群反转陷阱。
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **聚合准确率提升 `+2.5 pp` 远不足以支撑上线决策**：在 6 个未见留出站点的 240 张图像上，Model B（`82.5%`）看似领先 Model A（`80.0%`），但深挖配对显著性、群聚不确定性与子群切片后，结论会彻底反转。
+> - **精确 McNemar 检验直指配对分歧样本**：Model A 与 B 仅在 42 个样本上意见不一（A 独对 18、B 独对 24），双侧精确二项检验得 $p \approx 0.441$；不仅未达显著，更要注意 $p > 0.05$ 不等于两模型等价。
+> - **群聚数据下的有效样本量不是 240 而是 6**：图像嵌套在 6 个独立站点内，样本级检验违背独立性假设；按站点执行 Cluster Bootstrap 后，这 `+2.5 pp` 差值的敏感性区间宽达 **$-4.2$ 至 $+9.2\text{ pp}$**，稳稳跨越零点。
+> - **聚合平均分掩盖了灾难性的子群反转**：拆开环境切片后，Model B 在干净强网站点飙升至 `92.5%`（Recall `90%`），在弱网/恶劣站点却暴跌至 **`72.5%`（Recall `70%`）**，比旧基线 A 严重倒退。
+
+假设你今天正坐在技术评审会上，算法团队在大屏幕上打出一组干净利落的外部验证数字：在严格按站点整组留出的 **6 个未见测试站点、共 240 张真实图像**上，旧基线 **Model A 的准确率是 `80.0%`**，新升级的 **Model B 准确率达到 `82.5%`**（提升 `+2.5 个百分点`），目标高危类的召回率也从 `75.0%` 提高到了 `80.0%`（漏报数从 30 个降到了 24 个，精确率 `84.2%`）。
+
+问题来了：**面对这组看似全线飘红的 `+2.5 pp` 领先数据，你会签字批准用 Model B 全量替换 Model A 吗？**
+
+如果你直接点头同意，很可能刚刚批准了一起线上事故。这篇作为科研方法论系列的收官笔记，我就沿着这个极具代表性的硬核案例，一步步拆解 AI 对照实验的四个核心决策、精确 McNemar 配对检验、群聚有效样本量与 Cluster Bootstrap 不确定性审计，以及最隐蔽的“子群反转（Subgroup Reversal）”陷阱。
+
+## AI 严谨对照实验必须把守哪四项核心决策？
+
+**把两个模型丢进同一个测试集跑出准确率，只是实验的皮毛；严谨的 AI 对照实验必须依次通过“设计、度量、质询、报告”四道闸门，其中第三步“主动寻找反证”往往决定结论生死。**
+
+1. **01 设计（Design）**：确保公平对比与群聚留出完整性。在本案例中，全部 12 个采集站点被严格划分为 **6 个开发站点（训练与调参）** 和 **6 个未见留出测试站点（每站 40 张图，共 240 张）**，彻底杜绝同一站点的共享光照、背景或设备特征跨切分泄露。同时，在运行任何显著性检验之前，必须先跑**预检验数据审计（Pre-Testing Data Audit）**，排查跨切分重复 ID 与缺失标签。
+2. **02 度量（Measure）**：绝不单看全局准确率，必须拆解每类错误数、目标类召回率（Recall）、精确率（Precision）与假阴性/假阳性分布。在本例中，全局准确率是 `80.0% vs 82.5%`，目标类召回率是 `75.0% vs 80.0%`（240 张图中假设正负类各 120 张，漏报从 30 张降至 24 张）。
+3. **03 质询（Challenge）**：主动挑战自己的好消息，依次执行配对统计检验、群聚级不确定性重采样与关键环境子群切片审计。
+4. **04 报告（Report）**：无论结果是否符合预期，均按结构化克制模板交代收益、反证、不确定性区间与适用边界。
+
+## 精确 McNemar 配对检验怎么算？为什么 $p > 0.05$ 不等于模型等价？
+
+**在完全相同的 240 张测试图上比较 Model A 与 B，两个模型的预测结果是严格配对的，评估它们的差异不应使用独立样本比例检验，而应聚焦在“两者意见不一致的分歧样本”上执行精确 McNemar 检验。** Thomas G. Dietterich（1998）在 *Neural Computation* 的奠基论文中系统论证了 McNemar 检验在固定测试集配对模型对比中的稳健性。
+
+我们把 240 张留出测试图按两个模型的对错填入 $2 \times 2$ 配对列联表：
+
+- 两者都答对或两者都答错的样本（共 198 张）对区分谁更好没有直接信息量；
+- 真正决定胜负的是 **42 个分歧样本（Discordant Pairs）**：其中 **Model A 答对但 B 答错（$n_{10}$）= 18 张**，**Model A 答错但 B 答对（$n_{01}$）= 24 张**。
+
+在零假设 $H_0$（两个模型错误率相同）下，每个分歧样本落入 $n_{10}$ 或 $n_{01}$ 的概率应各为 `0.5`，即 $n_{10} \sim \text{Binomial}(n = 42, p = 0.5)$。直接计算双侧精确二项检验（Exact Binomial Test）：
+
+$$p = 2 \cdot \sum_{k=0}^{18} \binom{42}{k} (0.5)^{42} \approx 0.441$$
+
+同样地，如果只针对正类（目标类）的配对分歧做精确 McNemar 检验（A 独对 `9` 张 vs B 独对 `15` 张，共 24 个分歧对），双侧精确 p 值约为 **`0.307`**。
+
+面对 $p \approx 0.441$ 和 $p \approx 0.307$，有两个极其关键的统计学直觉不能搞混：
+
+1. **$p > 0.05$ 绝不等于“证明了两个模型等价”**：它只说明在当前样本量和分歧规模下，观察到的 `+2.5 pp` 领先完全可能由抽样随机波动产生，我们缺乏足够证据拒绝零假设。
+2. **样本级 McNemar 检验在群聚数据下本身就违背了独立性假设**：240 张图像并不是从总体中独立抽取的 240 个观测，而是紧密嵌套在 6 个测试站点里。同一站点的 40 张图共享光照、天气和采集设备，存在正的组内相关性（Intraclass Correlation），因此样本级检验往往还会**低估真实方差**。
+
+## 为什么有效样本量是 6 而不是 240？Cluster Bootstrap 动态解析
+
+**当数据按站点整组留出时，决定跨站点泛化不确定性的真正有效样本量（Effective Sample Size）是独立站点个数 $N = 6$，而不是总图像张数 240。** Christopher A. Field 与 A. H. Welsh（2007）在 *Journal of the Royal Statistical Society: Series B* 中系统阐述了群聚数据重采样（Cluster Bootstrap）的理论与实践：为了忠实反映群聚间的真实波动，每次自助抽样绝不能按单张图像有放回抽样，而必须**以完整站点（Cluster）为单位有放回地抽取 6 个站点**，再汇总计算 Model B 与 A 的准确率差值 $\Delta = \text{Acc}_B - \text{Acc}_A$。
+
+![群聚自助法（Cluster Bootstrap）重采样分布与跨零不确定性区间动态演示](/static/images/blog/cluster-bootstrap-uncertainty.gif)
+
+观察上面这幅动态模拟图就能立刻体会到群聚级不确定性的威力：当我们把 6 个留出站点作为整块单元执行数千次 Cluster Bootstrap 重采样后，表面上看去很稳健的 `+2.5 pp` 点估计，其敏感性不确定性区间居然拉宽到了 **$-4.2\text{ pp}$ 至 $+9.2\text{ pp}$**，稳稳地跨越了 `0`！这意味着只要换一批未见的新站点，Model B 不仅可能多赢 9 个百分点，同样完全有可能比旧基线倒退 4 个多百分点。
+
+从数理统计的角度看，为什么“240 张嵌套在 6 个站点里的图”其信息量远远小于“240 张完全独立的图”？这背后的核心机制是**设计效应（Design Effect, DEFF）**与**组内相关系数（Intraclass Correlation Coefficient, ICC, $\rho$）**。假设每个群聚站点包含 $m = 40$ 张图像，组内样本因为共享环境光照、拍摄角度和设备传感器特性而存在正相关 $\rho$，那么群聚抽样下的设计效应与有效样本量 $N_{\text{eff}}$ 近似满足：
+
+$$\text{DEFF} = 1 + (m - 1)\rho, \qquad N_{\text{eff}} = \frac{N_{\text{total}}}{\text{DEFF}} = \frac{240}{1 + 39\rho}$$
+
+代两个直观数字进去就会立刻倒吸一口凉气：哪怕同一站点内图像之间的组内相关性只有看似不起眼的 $\rho = 0.20$，设计效应就会高达 $\text{DEFF} = 1 + 39 \times 0.20 = 8.8$，名义上的 240 张测试图，其真实等效独立样本量会瞬间缩水到仅约 27 张；而当站点间差异极大（就像本案例中干净站点与恶劣站点呈现剧烈异质性，$\rho$ 进一步升高）时，任何把 240 张图当成独立伯努利试验来算的标准误都会被严重低估，从而制造出极具欺骗性的窄置信区间和虚假显著性。
+
+这也直接引出了一条极其重要的实验规划推论：**如果预算固定只能多采 240 张新测试图，与其在现有的 6 个站点里每站多拍 40 张，不如去开拓 12 个全新的未见站点、每站只拍 20 张。** 增加独立群聚数量 $G$ 对压缩跨站点泛化方差的边际收益，远远高于在老站点里堆砌重复样本。
+
+与此同时，还要把 **Dietterich（1998）** 关于“固定测试集单次评估 vs 重复训练评估”的边界讲透：本例中我们使用的是固定留出测试集上的精确 McNemar 检验与群聚级 Cluster Bootstrap，它只刻画了“测试站点抽样”带来的不确定性，还没有把“训练随机种子、数据顺序、超参初始化”带来的训练端方差算进去。如果算力允许，对深度模型至少固定 3 到 5 个不同随机种子重新训练，并在测试端叠加上群聚级不确定性，才能真正看清模型提升到底是算法红利还是随机运气。
+
+## 什么是“子群反转（Subgroup Reversal）”？聚合平均分掩盖的致命退化
+
+**如果说跨越零点的 Cluster Bootstrap 区间已经亮起了黄灯，那么把 6 个测试站点按真实运行环境拆开后的“子群反转”现象，则直接拉响了禁止全量上线的红灯。**
+
+![聚合指标掩盖恶劣子群性能反转与四步实验决策架构](/static/images/blog/svg-rm-09-exp-subgroup-reversal.svg)
+
+如上图所示，这 6 个未见测试站点实际上包含两种截然不同的现实运行切片：**3 个高网速/干净拍摄条件站点（120 张图）** 与 **3 个弱网/恶劣拍摄条件站点（120 张图）**。一旦按环境切片拆解性能，令人震惊的反转瞬间浮现：
+
+| 评估切片 | 样本规模 | Model A（旧基线）准确率 / 召回率 | Model B（新模型）准确率 / 召回率 | 净变化（B − A） | 工程上线风险判读 |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **全局聚合（全部 6 站点）** | 240 张 | `80.0%` / `75.0%` | `82.5%` / `80.0%` | `+2.5 pp` / `+5.0 pp` | 表面全线提升，极易误导拍板 |
+| **强网 / 干净拍摄站点（3 站）** | 120 张 | `80.0%` / `75.0%` | **`92.5%` / `90.0%`** | `+12.5 pp` / `+15.0 pp` | 在理想条件下大幅跃升 |
+| **弱网 / 恶劣拍摄站点（3 站）** | 120 张 | `80.0%` / `75.0%` | **`72.5%` / `70.0%`** | **`-7.5 pp` / `-5.0 pp`** | **严重退化！关键脆弱场景雪崩** |
+
+看清这张表，整个谜团瞬间解开：Model B 之所以在总分上赢了 `+2.5 pp`，是因为它在原本就很好处理的干净站点上猛刷了 `+12.5 pp` 的高分，**硬生生把它在弱网、压缩失真或恶劣光照站点上暴跌 `-7.5 pp` 的严重退化给平均掉了**。正如 D. Sculley 等人（2018）在 ICLR 2018 论文中对实证严谨性的警示，如果不做系统性的子群误差审计，聚合平均值会成为最危险的遮羞布。如果在此时贸然全量替换 Model A，最需要辅助决策的恶劣现场一线用户将首当其冲承受漏报激增的后果。
+
+## 完整 Python 审计代码：一站式复现预审计、McNemar、Cluster Bootstrap 与子群切片
+
+下面这段完整、无外部黑盒依赖的 Python 脚本，完整复现了上述 6 站点 240 张图的配对评测审计全流程：从预检验数据完整性断言、精确 McNemar 检验（全量与正类）、10,000 次群聚级 Cluster Bootstrap 区间计算，到子群反转拆解表，你可以直接拿去套在自己的任意二分类模型对比实验上：
+
+```python
+import numpy as np
+import pandas as pd
+from scipy.stats import binomtest
+
+
+def build_paired_eval_table() -> pd.DataFrame:
+    """
+    精确构造 6 个未见留出站点（共 240 张图）的配对评估表，复现：
+    - 全局 Acc: A=80.0%, B=82.5% (+2.5 pp); Recall: A=75.0%, B=80.0%
+    - 分歧对: A独对=18, B独对=24 (正类分歧: A独对=9, B独对=15)
+    - 子群反转: 干净站 B=92.5%(Recall 90%), 恶劣站 B=72.5%(Recall 70%)
+    """
+    records = []
+    site_configs = [
+        # (site_id, env, n_pos_a1_b1, n_pos_a1_b0, n_pos_a0_b1, n_pos_a0_b0,
+        #                n_neg_a1_b1, n_neg_a1_b0, n_neg_a0_b1, n_neg_a0_b0)
+        ("SITE_C1", "clean", 15, 0, 3, 2, 17, 0, 2, 1),
+        ("SITE_C2", "clean", 15, 0, 3, 2, 17, 0, 2, 1),
+        ("SITE_C3", "clean", 15, 0, 3, 2, 17, 0, 2, 1),
+        ("SITE_H1", "harsh", 12, 3, 2, 3, 14, 3, 1, 2),
+        ("SITE_H2", "harsh", 12, 3, 2, 3, 14, 3, 1, 2),
+        ("SITE_H3", "harsh", 12, 3, 2, 3, 14, 3, 1, 2),
+    ]
+    idx = 0
+    for sid, env, p11, p10, p01, p00, n11, n10, n01, n00 in site_configs:
+        for y, counts in [(1, [(1, 1, p11), (1, 0, p10), (0, 1, p01), (0, 0, p00)]),
+                          (0, [(1, 1, n11), (1, 0, n10), (0, 1, n01), (0, 0, n00)])]:
+            for a_ok, b_ok, cnt in counts:
+                for _ in range(cnt):
+                    idx += 1
+                    records.append({
+                        "image_id": f"IMG_{idx:04d}",
+                        "site_id": sid,
+                        "env_subgroup": env,
+                        "y_true": y,
+                        "pred_a": y if a_ok else 1 - y,
+                        "pred_b": y if b_ok else 1 - y,
+                    })
+    return pd.DataFrame(records)
+
+
+def run_experimental_audit(df: pd.DataFrame, n_boot: int = 10000, seed: int = 42) -> None:
+    # 1. 预检验数据完整性审计
+    assert df["image_id"].is_unique, "存在重复 image_id，必须先去重！"
+    assert not df[["y_true", "pred_a", "pred_b"]].isna().any().any(), "存在缺失标签或预测值！"
+
+    a_ok = (df["pred_a"] == df["y_true"]).to_numpy()
+    b_ok = (df["pred_b"] == df["y_true"]).to_numpy()
+    y_true = df["y_true"].to_numpy()
+
+    # 2. 精确 McNemar 配对检验（全量与正类）
+    n10 = int(np.sum(a_ok & (~b_ok)))
+    n01 = int(np.sum((~a_ok) & b_ok))
+    p_all = binomtest(min(n10, n01), n=n10 + n01, p=0.5, alternative="two-sided").pvalue
+
+    pos_mask = y_true == 1
+    p_n10 = int(np.sum(a_ok[pos_mask] & (~b_ok[pos_mask])))
+    p_n01 = int(np.sum((~a_ok[pos_mask]) & b_ok[pos_mask]))
+    p_pos = binomtest(min(p_n10, p_n01), n=p_n10 + p_n01, p=0.5, alternative="two-sided").pvalue
+
+    print(f"[全局指标] Acc A={a_ok.mean()*100:.1f}%, Acc B={b_ok.mean()*100:.1f}% "
+          f"(Δ={(b_ok.mean()-a_ok.mean())*100:+.1f} pp)")
+    print(f"[精确 McNemar 全量] A独对={n10}, B独对={n01}, exact p={p_all:.3f}")
+    print(f"[精确 McNemar 正类] A独对={p_n10}, B独对={p_n01}, exact p={p_pos:.3f}")
+
+    # 3. 群聚级 Cluster Bootstrap（以 6 个独立站点为重采样单元）
+    site_deltas = df.groupby("site_id").apply(
+        lambda g: (g["pred_b"] == g["y_true"]).mean() - (g["pred_a"] == g["y_true"]).mean(),
+        include_groups=False,
+    ).to_numpy()
+    rng = np.random.default_rng(seed)
+    boot_means = rng.choice(site_deltas, size=(n_boot, len(site_deltas)), replace=True).mean(axis=1)
+    ci_lo, ci_hi = np.percentile(boot_means * 100, [2.5, 97.5])
+    print(f"[Cluster Bootstrap (N_sites={len(site_deltas)})] 95% 区间: [{ci_lo:+.1f}, {ci_hi:+.1f}] pp")
+
+    # 4. 子群反转审计
+    print("\n[子群切片审计]")
+    for env, g in df.groupby("env_subgroup"):
+        acc_a = (g["pred_a"] == g["y_true"]).mean() * 100
+        acc_b = (g["pred_b"] == g["y_true"]).mean() * 100
+        pos_g = g[g["y_true"] == 1]
+        rec_a = (pos_g["pred_a"] == 1).mean() * 100
+        rec_b = (pos_g["pred_b"] == 1).mean() * 100
+        print(f"  - {env:5s} (n={len(g)}): A Acc={acc_a:.1f}% (Rec={rec_a:.1f}%) | "
+              f"B Acc={acc_b:.1f}% (Rec={rec_b:.1f}%) | ΔAcc={acc_b-acc_a:+.1f} pp")
+
+
+if __name__ == "__main__":
+    eval_df = build_paired_eval_table()
+    run_experimental_audit(eval_df)
+```
+
+## 结构化克制实验报告模板：五段式呈现收益、反证与边界
+
+**拿到上述全套审计证据后，最体面也最专业的收尾不是隐藏糟糕切片、也不是全盘否定新模型，而是按照 `结论锚点 -> 量化数字 -> 反证切片 -> 不确定性区间 -> 有边界的下一步动作` 五段式结构写清楚。**
+
+套用本案例，一份可直接发给技术评审会或写入论文 Discussion 的克制报告应当这样表述：
+
+> **决策结论**：当前证据**不支持**用 Model B 全量替换基线 Model A。
+> **核心指标**：在 6 个未见留出站点（240 张图像）上，Model B 全局准确率为 `82.5%`（vs A `80.0%`，`+2.5 pp`），目标类召回率 `80.0%`（vs A `75.0%`）。
+> **关键反证**：按环境切片拆解后出现明显子群反转，Model B 在干净强网站点升至 `92.5%`（Recall `90.0%`），但在弱网/恶劣站点暴跌至 `72.5%`（Recall `70.0%`），较基线 A 显著退化 `-7.5 pp`。
+> **不确定性量化**：配对精确 McNemar 检验未达显著（分歧对 `18 vs 24`，$p \approx 0.441$）；考虑到有效独立群聚样本量仅为 6 个站点，Cluster Bootstrap 95% 区间跨越零点（`-4.2` 至 `+9.2 pp`）。
+> **有边界的下一步**：暂缓全量替换，优先针对恶劣拍摄条件补充跨站点采集与鲁棒数据增强，并在扩充独立测试站点数后重新开展带不确定性拒识机制的受控评估。
+
+写完这篇收官笔记，回头看整个科研方法论系列（从第一篇的“能造出系统不等于能验证主张”，一路走到第九篇的“群聚有效样本量与子群反转”），贯穿始终的其实就一件事：**对数据保持怀疑，对指标保持克制，对现实世界的复杂性保持敬畏。**
+
+把这九篇笔记串成一张可执行的研究自检路线图，你在独立推进任何一项硕士级 AI 实验或工程评测时，都可以按以下五条终极防线做最后把关：第一，立项前用六要素计划书和 5 项 RQ 门禁锁死问题边界与基线；第二，文献阶段用可复现布尔检索日志、PRISMA 2020 漏斗与 Source-to-Claim 溯源矩阵夯实暂定缺口，绝不轻信 LLM 吐出的未核实引用；第三，采集与清洗阶段严格区分独立抽样单元，用群聚级留出和隔离区日志堵死同源泄露与隐私重识别；第四，分析与特征阶段尊重缺失语义、有序量表和非对称错误代价，绝不把定性主题混同为客观真值，也不拿 `0.50` 阈值盲目拍板；第五，模型对比阶段不仅要跑配对显著性检验，更必须按真实群聚单元量化不确定性并强拆脆弱子群切片。守住这五道防线，你的每一次实验复现与论文结论，才能真正经得起严苛同行和真实生产环境的双重考验。当你下次在评审会上再看到一个只列了总准确率的亮眼柱状图时，不妨先问一句：它的独立群聚样本量是多少，最脆弱的子群切片有没有反转？
+
+## 参考资料
+
+1. Dietterich, T. G. (1998). Approximate Statistical Tests for Comparing Supervised Classification Learning Algorithms. *Neural Computation*, 10(7), 1895–1923. https://doi.org/10.1162/089976698300017197
+2. Field, C. A., & Welsh, A. H. (2007). Bootstrapping clustered data. *Journal of the Royal Statistical Society: Series B (Statistical Methodology)*, 69(3), 369–390. https://doi.org/10.1111/j.1467-9868.2007.00593.x
+3. Kapoor, S., & Narayanan, A. (2023). Leakage and the reproducibility crisis in machine-learning-based science. *Patterns*, 4(9), 100804. https://doi.org/10.1016/j.patter.2023.100804
+4. Sculley, D., Snoek, J., Wiltschko, A., & Rahimi, A. (2018). Winner's Curse? On Pace, Progress, and Empirical Rigor. In *International Conference on Learning Representations (ICLR 2018)*. https://openreview.net/forum?id=r1x6X43ee
+5. Wasserstein, R. L., & Lazar, N. A. (2016). The ASA Statement on p-Values: Context, Process, and Purpose. *The American Statistician*, 70(2), 129–133. https://doi.org/10.1080/00031305.2016.1154108

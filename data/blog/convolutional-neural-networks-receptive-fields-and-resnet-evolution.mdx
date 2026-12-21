@@ -1,0 +1,208 @@
+---
+title: 卷积神经网络深度剖析：平移等变性、感受野算术、池化降采样与 ResNet/ConvNeXt 演进
+date: '2026-11-18'
+tags:
+  - AI-Engineering
+  - CV
+  - Deep-Learning
+categories:
+  - 人工智能
+draft: false
+images:
+  - /static/images/blog/ai-ml-cnn-receptive-field.png
+summary: >-
+  从全连接网络处理图像时的参数爆炸与空间平移失配切入，系统推导二维卷积输出尺寸公式、多卷积核特征图堆叠、最大池化与多层感受野递推算术，梳理从 LeNet-5 (1998)、VGG (2015)、ResNet (He et al., 2016) 残差连接到 ConvNeXt (Liu et al., 2022) 的视觉架构演进，并附上完整 PyTorch MiniResNet 训练与迁移学习实践。
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **MLP 处理图像的两大死穴**：展平高分辨率彩色图像会引发亿级参数爆炸，且全连接权重绑死在绝对像素坐标上，图案只要平移一个像素就会彻底失配。
+> - **卷积的归纳偏置**：通过局部连接与权重共享获得天然的**平移等变性**，单层输出尺寸精确遵循 $O = \lfloor \frac{W - K + 2P}{S} \rfloor + 1$；配合最大池化则进一步引入局部平移不变性与空间降采样。
+> - **感受野递推算术**：堆叠两层 $3 \times 3$ 卷积与单层 $5 \times 5$ 卷积拥有相同的 $5 \times 5$ 感受野，但参数量从 25 降至 18 且多了一层非线性变换，奠定了现代深层小卷积核设计原则。
+> - **视觉骨干演进主线**：LeNet-5 确立卷积池化范式，ResNet 用恒等跳跃连接 $y = F(x) + x$ 破解百层网络退化，ConvNeXt 证明纯卷积网络吸收现代宏观设计后精度与效率不输 Vision Transformer。
+
+在上一篇处理 Fashion-MNIST 时，我们把 `28 × 28` 的灰度图直接 `view(-1)` 拉平成 784 维向量塞进多层感知机（MLP），勉强跑出了接近 89% 的准确率。但只要把视角切换到真实计算机视觉任务，这种“先展平再全连接”的做法就会立刻崩溃。
+
+假设我们有一张标准 `224 × 224 × 3` 的彩色照片，展平后输入维度高达 `150,528`。仅仅第一层放 `1024` 个隐藏神经元，权重矩阵就会瞬间吃掉 **1.54 亿** 个参数！比参数爆炸更致命的是结构失配：设想两张 `9 × 9` 的黑白网格上各画着一个字母 `X`，第二张里的 `X` 仅仅比第一张向右下方偏移了 1 个像素。对人眼来说它们完全是同一个符号，但如果逐像素做全连接点积，原本对齐笔画的像素全错开了位置，MLP 必须把“左上角的 X”、“正中央的 X”和“右下角的 X”当作毫无关系的独立模式重新学一遍。
+
+卷积神经网络（CNN）正是为了把图像的二维空间结构先验直接写进网络拓扑而诞生的。这篇笔记从卷积算子数学、感受野递推公式讲起，一直梳理到 ResNet 与 ConvNeXt 的现代架构设计，并给出一份完整的 PyTorch 残差网络实现。
+
+## 二维卷积算子、特征图堆叠与最大池化是如何协同工作的？
+
+CNN 用两条简洁而强悍的归纳偏置彻底取代了全局全连接：**局部连接（Local Connectivity）**，即每个输出神经元只观察输入特征图上的一个局部感受窗口（例如 $3 \times 3$）；以及**权重共享（Weight Sharing）**，即同一个卷积核（Filter / Kernel）像探照灯一样滑过整张图像的每一个空间位置，无论那个 `X` 的对角线笔画出现在左上角还是右下角，同一组卷积核都能在对应位置点亮高响应值。这种“输入平移多少、特征图响应就跟着平移多少”的性质称为**平移等变性（Translation Equivariance）**。
+
+![二维卷积核在输入特征图上滑动计算点积的动态原理演示](/static/images/blog/cnn-convolution-sliding.gif)
+
+如上图动态演示所示，给定宽度为 $W$ 的输入特征图（通道数为 $C_{\text{in}}$）、卷积核尺寸 $K$、四周零填充（Padding）宽度 $P$ 与滑动步幅（Stride）$S$，卷积核在每个位置执行局部逐元素乘加（内积）并加上偏置，输出特征图的空间边长严格满足：
+
+$$
+O = \left\lfloor \frac{W - K + 2P}{S} \right\rfloor + 1
+$$
+
+以一个具体数字例子验证直觉：在 `9 × 9` 的 `X` 网格上，使用 `3 × 3` 卷积核、无填充（$P = 0$，即 Valid Convolution）与步幅 $S = 1$，输出特征图尺寸为 $\lfloor (9 - 3 + 0)/1 \rfloor + 1 = 7$，即得到一张 `7 × 7` 的空间响应图。如果想要一个卷积层提取 3 种不同方向的局部特征（例如左斜线、右斜线与交叉点），只需并行配置 $C_{\text{out}} = 3$ 组独立的 `3 × 3` 卷积核，每组独立扫描整张输入，最终把 3 张 `7 × 7` 的二维响应图沿通道维堆叠成 `3 × 7 × 7` 的三维特征张量。
+
+紧跟在卷积层之后的通常是两步标准操作：
+1. **ReLU 非线性激活**：对特征图逐元素执行 $\max(0, x)$，截断与该卷积核模式完全相反的负响应值，保留显著的正匹配信号，并防止多层连续卷积坍缩为单一线性卷积。
+2. **最大池化（Max Pooling）**：例如用 `2 × 2` 窗口、步幅 `2` 滑过特征图，只保留每个局部 `2 × 2` 区域内的最大激活值（例如 `7 × 7` 特征图经 `ceil_mode=True` 降采样为 `4 × 4`，默认向下取整模式降为 `3 × 3`）。最大池化带来两大收益：一是将空间分辨率减半（元素数量锐减 75%），极大压低后续层计算量；二是赋予网络**局部平移不变性（Local Translation Invariance）**，目标特征在局部窗口内微偏移一两个像素，池化输出的最大值依然纹丝不动。
+
+![卷积神经网络特征提取、池化降采样与全局分类端到端架构](/static/images/blog/svg-ai-07-cnn-architecture.svg)
+
+如上图所示，通过将 `[Conv → BatchNorm → ReLU → Pool]` 重复堆叠 $N$ 次，再经全局平均池化或 `Flatten` 接入全连接分类头与 Softmax，反向传播就能端到端同时学出最适合当前任务的底层空间滤波器与高层分类权重，彻底告别手工设计 Sobel 或 HOG 特征的时代。
+
+## 为什么两层 $3 \times 3$ 卷积优于单层 $5 \times 5$？感受野递推算术推导
+
+在设计深层 CNN 时，一个核心工程指标是**有效感受野（Receptive Field）**，即深层特征图上的单个像素究竟“看到”了原始输入图像上多大一块区域。如果浅层卷积核只有 $3 \times 3$，网络怎么可能识别出占据整张图片一半面积的汽车或动物？答案在于逐层堆叠与步幅降采样的复合扩张。
+
+![深层卷积网络逐层堆叠扩大空间感受野与层级语义抽象示意](/static/images/blog/ai-ml-cnn-receptive-field.png)
+
+设第 $l$ 层的卷积核大小为 $k_l$、步幅为 $s_l$，定义第 $l$ 层特征图相邻两个像素映射回原始输入图像的中心间距（累计总步幅）为 $j_l$，该层的理论感受野边长为 $r_l$（初始输入层 $r_0 = 1, j_0 = 1$）。不难通过数学归纳法写出精确递推公式：
+
+$$
+j_l = j_{l-1} \cdot s_l, \qquad r_l = r_{l-1} + (k_l - 1) \cdot j_{l-1}
+$$
+
+套用这两条公式，我们立刻就能看清 Simonyan & Zisserman (2015) 在 VGG 论文中提出的“用堆叠小卷积核取代大卷积核”为何成为十年行业铁律：
+- 单层 $5 \times 5$ 卷积（$s=1$）：感受野 $r_1 = 1 + (5 - 1) \times 1 = 5$，若输入输出通道均为 $C$，参数量为 $25 C^2$，仅包含 1 次 ReLU 非线性。
+- 连续两层 $3 \times 3$ 卷积（$s=1$）：第一层 $r_1 = 3$，第二层 $r_2 = 3 + (3 - 1) \times 1 = 5$，获得**完全相同的 $5 \times 5$ 感受野**！但总参数量降为 $2 \times 9 C^2 = 18 C^2$（减少 28%），而且中间多插入了一层 ReLU 非线性变换，决策函数表达能力更强。同理，三层 $3 \times 3$ 卷积等价于单层 $7 \times 7$ 感受野，参数量却从 $49 C^2$ 骤降至 $27 C^2$（近乎腰斩）。
+
+## 从 LeNet-5、ResNet 到 ConvNeXt：经典视觉架构解决了哪些瓶颈？
+
+计算机视觉骨干网络近三十年的演进，可以浓缩为一条极清晰的“解决工程瓶颈”主线：
+
+| 架构里程碑 | 代表论文 | 核心设计创新 | 突破的关键工程瓶颈 |
+| :--- | :--- | :--- | :--- |
+| **LeNet-5** | LeCun et al. (1998, *Proc. IEEE*) | 确立 `Conv → Pool → Conv → Pool → FC` 结构 | 首次在手写数字（MNIST）与支票识别上验证端到端反向传播卷积网络的有效性 |
+| **VGGNet** | Simonyan & Zisserman (2015, *ICLR*) | 全程统一使用 $3 \times 3$ 小卷积核 + $2 \times 2$ 池化堆叠至 16/19 层 | 证明深度与规整小卷积核设计显著提升视觉表征能力；但末尾全连接层参数过于臃肿 |
+| **ResNet** | He et al. (2016, *CVPR*) | 残差恒等跳跃连接 $\mathbf{y} = \mathcal{F}(\mathbf{x}) + \mathbf{x}$ + 全局平均池化 | 破解 56 层网络训练误差反高于 20 层的“深层退化问题”，开启百层以上深度时代 |
+| **ConvNeXt** | Liu et al. (2022, *CVPR*) | Patchify `4×4` Stem、$7 \times 7$ 深度可分离卷积、倒瓶颈、`LayerNorm` + `GELU` | 吸收 Swin Transformer 的宏观架构与现代训练配方，证明纯卷积架构在 2020 年代依然具备顶级精度与更高硬件吞吐 |
+
+这里最值得深究的是 **ResNet（He et al., 2016）的残差洞见**。在 ResNet 之前，人们发现把普通卷积网络从 20 层加到 56 层，甚至连**训练集误差**都会大幅变差（说明这不是过拟合，而是优化退化 Degradation）。按理说，56 层网络完全可以把多出来的 36 层学成恒等映射 $\mathcal{H}(\mathbf{x}) = \mathbf{x}$，表现至少不该比 20 层差，但让多层非线性激活函数去精确拟合恒等映射在优化上异常困难。
+
+ResNet 把目标改写为拟合残差 $\mathcal{F}(\mathbf{x}) = \mathcal{H}(\mathbf{x}) - \mathbf{x}$，输出变为 $\mathbf{y} = \mathcal{F}(\mathbf{x}) + \mathbf{x}$。如果某几层暂时不需要复杂变换，优化器只需把 $\mathcal{F}(\mathbf{x})$ 的权重推向 0 即可轻松逼近恒等映射；更妙的是，从反向传播链式法则看：
+
+$$
+\frac{\partial \mathcal{L}}{\partial \mathbf{x}} = \frac{\partial \mathcal{L}}{\partial \mathbf{y}} \left( \mathbf{I} + \frac{\partial \mathcal{F}(\mathbf{x})}{\partial \mathbf{x}} \right)
+$$
+
+括号里的单位矩阵 $\mathbf{I}$ 就像一条贯穿整座深层网络的“梯度高速公路”，保证输出层的误差信号能够无损直达最浅层，彻底根治深层网络梯度消失与退化难题。
+
+### 从标准卷积到深度可分离卷积：ConvNeXt 如何实现轻量化与大感受野兼得？
+
+为什么 VGG 和 ResNet 时代坚持用 $3 \times 3$ 小卷积核，而到了 2022 年 Liu 等人提出的 **ConvNeXt** 却敢重新用回 $7 \times 7$ 大卷积核？核心秘密在于把**标准卷积**拆解为**深度可分离卷积（Depthwise Separable Convolution）**。
+
+对于输入通道 $C_{\text{in}}$、输出通道 $C_{\text{out}}$、卷积核大小 $K \times K$ 的标准卷积，单层参数量是 $K^2 \cdot C_{\text{in}} \cdot C_{\text{out}}$，当 $K$ 从 3 涨到 7 时，计算量会瞬间暴涨 $49 / 9 \approx 5.4$ 倍。而深度可分离卷积把空间滤波与跨通道融合彻底解耦成两步：
+1. **深度卷积（Depthwise Conv）**：每个输入通道各自配备一个独立的 $K \times K$ 空间滤波器，彼此不跨通道混合，参数量骤降至 $K^2 \cdot C_{\text{in}}$。
+2. **逐点卷积（Pointwise $1 \times 1$ Conv）**：用 $1 \times 1$ 卷积在每个像素位置执行跨通道线性组合，参数量为 $C_{\text{in}} \cdot C_{\text{out}}$。
+
+总计算量压缩比约为 $\frac{1}{C_{\text{out}}} + \frac{1}{K^2}$。在 256 通道的深层特征图上，采用 $7 \times 7$ 深度卷积只增加了微乎其微的浮点运算，却让单层空间感受野一步跨大，同时配合倒瓶颈（Inverted Bottleneck）与 `LayerNorm` 替代 `BatchNorm`，使纯卷积骨干网络在 ImageNet 与目标检测下游任务上全面追平甚至反超同规模 Swin Transformer。
+
+## 完整 PyTorch 实战：ResidualBlock、MiniResNet 训练与迁移学习工程规范
+
+下面这份完整的 PyTorch 代码实现了标准残差块（包含通道或步幅变化时的 `1 × 1` 投影对齐分支）与轻量级 `MiniResNet`，采用 `AdaptiveAvgPool2d((1, 1))` 全局平均池化替代参数臃肿的展平全连接层，并附上配合数据增强（Data Augmentation）的标准训练框架：
+
+```python
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader
+from torchvision import datasets, transforms
+
+
+class ResidualBlock(nn.Module):
+    """标准两层 3x3 残差块，支持步幅降采样与 1x1 投影维度对齐。"""
+
+    def __init__(self, in_ch: int, out_ch: int, stride: int = 1):
+        super().__init__()
+        self.conv_path = nn.Sequential(
+            nn.Conv2d(in_ch, out_ch, kernel_size=3, stride=stride, padding=1, bias=False),
+            nn.BatchNorm2d(out_ch),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(out_ch, out_ch, kernel_size=3, stride=1, padding=1, bias=False),
+            nn.BatchNorm2d(out_ch),
+        )
+        if stride != 1 or in_ch != out_ch:
+            self.shortcut = nn.Sequential(
+                nn.Conv2d(in_ch, out_ch, kernel_size=1, stride=stride, bias=False),
+                nn.BatchNorm2d(out_ch),
+            )
+        else:
+            self.shortcut = nn.Identity()
+        self.act = nn.ReLU(inplace=True)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.act(self.conv_path(x) + self.shortcut(x))
+
+
+class MiniResNet(nn.Module):
+    """适用于 MNIST / Fashion-MNIST / CIFAR 基准的轻量级残差卷积网络。"""
+
+    def __init__(self, in_channels: int = 1, num_classes: int = 10):
+        super().__init__()
+        self.stem = nn.Sequential(
+            nn.Conv2d(in_channels, 32, kernel_size=3, stride=1, padding=1, bias=False),
+            nn.BatchNorm2d(32),
+            nn.ReLU(inplace=True),
+        )
+        self.stage1 = ResidualBlock(32, 32, stride=1)   # 28x28
+        self.stage2 = ResidualBlock(32, 64, stride=2)   # 14x14，感受野成倍扩张
+        self.stage3 = ResidualBlock(64, 128, stride=2)  # 7x7
+        # 全局平均池化：无论输入分辨率如何，输出恒为 [B, 128, 1, 1]
+        self.global_pool = nn.AdaptiveAvgPool2d((1, 1))
+        self.classifier = nn.Linear(128, num_classes)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = self.stem(x)
+        x = self.stage1(x)
+        x = self.stage2(x)
+        x = self.stage3(x)
+        x = self.global_pool(x).flatten(1)
+        return self.classifier(x)
+
+
+def train_one_epoch(model, loader, criterion, optimizer, device):
+    model.train()
+    total_loss, correct, total = 0.0, 0, 0
+    for imgs, labels in loader:
+        imgs, labels = imgs.to(device), labels.to(device)
+        optimizer.zero_grad()
+        logits = model(imgs)
+        loss = criterion(logits, labels)
+        loss.backward()
+        optimizer.step()
+        total_loss += loss.item() * imgs.size(0)
+        correct += (logits.argmax(dim=1) == labels).sum().item()
+        total += imgs.size(0)
+    return total_loss / total, correct / total
+
+
+if __name__ == "__main__":
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    # 训练集加入随机裁剪与水平翻转增强泛化；验证/测试集绝不做随机增强
+    train_tf = transforms.Compose([
+        transforms.RandomCrop(28, padding=2),
+        transforms.RandomHorizontalFlip(p=0.5),
+        transforms.ToTensor(),
+        transforms.Normalize((0.2860,), (0.3530,)),
+    ])
+    val_tf = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize((0.2860,), (0.3530,)),
+    ])
+
+    model = MiniResNet(in_channels=1, num_classes=10).to(device)
+    dummy = torch.randn(8, 1, 28, 28, device=device)
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    print(f"MiniResNet 参数量: {n_params:,} | 前向输出形状: {tuple(model(dummy).shape)}")
+```
+
+在真实业务视觉项目（例如工业缺陷质检、自然图像细粒度分类）中，还有一个必知的工程提效法则：**永远优先迁移学习（Transfer Learning），不要轻易从随机权重从头训练大模型**。由于浅层卷积核学到的边缘、角点和纹理特征在几乎所有自然图像间高度通用，直接从 `torchvision.models` 加载 ImageNet 预训练的 `resnet50` 或 `convnext_tiny` 权重，先冻结骨干网络只微调替换后的 `classifier` 分类头几个 epoch，再解冻高层以极小学习率（例如 `1e-4`）联合微调，通常只需几百到几千张标注样本就能拿到极高的泛化精度。同时切记：训练期的数据增强（如随机裁剪、水平翻转、颜色抖动）绝不可施加在验证集或测试集上，且某些方向敏感任务（如手写数字 `6` 与 `9` 分类或路标左右箭头识别）必须禁用翻转增强，防止人为制造错误标签。
+
+如果说 CNN 通过局部卷积核与层级池化征服了二维空间网格，那么面对变长、离散且高度依赖远距离语境的自然语言序列，局部窗口就显得捉襟见肘了。下一篇作为本系列的收官笔记，我们转向自然语言处理（NLP），从分词、TF-IDF 数学剖析一直走到 Transformer 自注意力与现代情感分析流水线。
+
+## 参考资料
+
+1. LeCun, Y., Bottou, L., Bengio, Y., & Haffner, P. (1998). Gradient-Based Learning Applied to Document Recognition. *Proceedings of the IEEE*, 86(11), 2278–2324. [https://doi.org/10.1109/5.726791](https://doi.org/10.1109/5.726791)
+2. Simonyan, K., & Zisserman, A. (2015). Very Deep Convolutional Networks for Large-Scale Image Recognition. *International Conference on Learning Representations (ICLR 2015)*. [https://arxiv.org/abs/1409.1556](https://arxiv.org/abs/1409.1556)
+3. He, K., Zhang, X., Ren, S., & Sun, J. (2016). Deep Residual Learning for Image Recognition. *Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR 2016)*, 770–778. [https://arxiv.org/abs/1512.03385](https://arxiv.org/abs/1512.03385)
+4. Liu, Z., Mao, H., Wu, C.-Y., Feichtenhofer, C., Darrell, T., & Xie, S. (2022). A ConvNet for the 2020s. *Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR 2022)*, 11976–11986. [https://arxiv.org/abs/2201.03545](https://arxiv.org/abs/2201.03545)
+5. PyTorch Contributors. `torch.nn` Convolution & Pooling Official Documentation. [https://pytorch.org/docs/stable/nn.html](https://pytorch.org/docs/stable/nn.html)

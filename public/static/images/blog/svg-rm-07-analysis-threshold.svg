@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#D97706"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="960" height="470" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="960" height="68" rx="12" fill="#FFFFFF"/>
+  <line x1="0" y1="68" x2="960" y2="68" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#0F172A">数据分析前置审计、防泄露建模与非对称决策阈值权衡</text>
+  <text x="26" y="52" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">分析链条：Question -&gt; Data Audit -&gt; Descriptive/Inferential -&gt; Leakage-Safe Model -&gt; Bounded Claim</text>
+  <rect x="782" y="19" width="154" height="30" rx="15" fill="#FFFBEB" stroke="#D97706" stroke-width="1.2"/>
+  <text x="859" y="38.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#D97706">Research-Methods</text>
+  <rect x="28.0" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="28.0" y="94" width="285.3333333333333" height="30" rx="10" fill="#FFF1F2"/>
+  <rect x="28.0" y="114" width="285.3333333333333" height="10" fill="#FFF1F2"/>
+  <line x1="28.0" y1="124" x2="313.3333333333333" y2="124" stroke="#E11D48" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="40.0" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#E11D48">1. 前置脏数据审计</text>
+  <text x="303.3333333333333" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#E11D48">Audit</text>
+  <text x="40.0" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">核查 shape / 缺失值 / 唯一群组</text>
+  <text x="40.0" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">拦截越界值 (如 lesion_pct=112%)</text>
+  <text x="40.0" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">排查重复 ID 与缺失标签并留痕</text>
+  <line x1="315.3333333333333" y1="161" x2="335.3333333333333" y2="161" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="337.3333333333333" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="337.3333333333333" y="94" width="285.3333333333333" height="30" rx="10" fill="#FFFBEB"/>
+  <rect x="337.3333333333333" y="114" width="285.3333333333333" height="10" fill="#FFFBEB"/>
+  <line x1="337.3333333333333" y1="124" x2="622.6666666666666" y2="124" stroke="#D97706" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="349.3333333333333" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#D97706">2. 描述与异常审查</text>
+  <text x="612.6666666666666" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#D97706">Explore</text>
+  <text x="349.3333333333333" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">偏态数据并列报告均值与中位数</text>
+  <text x="349.3333333333333" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">Isolation Forest 标记异常供人工复核</text>
+  <text x="349.3333333333333" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">区分传感器故障与真实罕见事件</text>
+  <line x1="624.6666666666666" y1="161" x2="644.6666666666666" y2="161" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="646.6666666666666" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="646.6666666666666" y="94" width="285.3333333333333" height="30" rx="10" fill="#F0FDFA"/>
+  <rect x="646.6666666666666" y="114" width="285.3333333333333" height="10" fill="#F0FDFA"/>
+  <line x1="646.6666666666666" y1="124" x2="932.0" y2="124" stroke="#0D9488" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="658.6666666666666" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#0D9488">3. 群组切分与基线</text>
+  <text x="922.0" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#0D9488">Baseline</text>
+  <text x="658.6666666666666" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">GroupShuffleSplit 按群组隔离</text>
+  <text x="658.6666666666666" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">必设 DummyClassifier 多数类基线</text>
+  <text x="658.6666666666666" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">Pipeline 内拟合缩放防分布泄露</text>
+  <path d="M 789.3333333333334 228 L 789.3333333333334 248 L 170.66666666666666 248 L 170.66666666666666 266" fill="none" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="28.0" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="28.0" y="268" width="285.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="28.0" y="288" width="285.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="28.0" y1="298" x2="313.3333333333333" y2="298" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="40.0" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">4. 决策阈值代价权衡</text>
+  <text x="303.3333333333333" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">Threshold</text>
+  <text x="40.0" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">阈值 0.50: FN=10, FP=26</text>
+  <text x="40.0" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">阈值 0.35: FN=8, FP=30</text>
+  <text x="40.0" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">漏报 vs 误报代价由业务场景决定</text>
+  <line x1="315.3333333333333" y1="335" x2="335.3333333333333" y2="335" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="337.3333333333333" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="337.3333333333333" y="268" width="285.3333333333333" height="30" rx="10" fill="#EFF6FF"/>
+  <rect x="337.3333333333333" y="288" width="285.3333333333333" height="10" fill="#EFF6FF"/>
+  <line x1="337.3333333333333" y1="298" x2="622.6666666666666" y2="298" stroke="#2563EB" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="349.3333333333333" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#2563EB">5. 定性编码区分</text>
+  <text x="612.6666666666666" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#2563EB">Qualitative</text>
+  <text x="349.3333333333333" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">主题分析 vs 内容分析 vs 叙事分析</text>
+  <text x="349.3333333333333" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">高频词 ≠ 有效主题 (需语境证据)</text>
+  <text x="349.3333333333333" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">保留典型原话支撑高层主题</text>
+  <line x1="624.6666666666666" y1="335" x2="644.6666666666666" y2="335" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="646.6666666666666" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="646.6666666666666" y="268" width="285.3333333333333" height="30" rx="10" fill="#FFF1F2"/>
+  <rect x="646.6666666666666" y="288" width="285.3333333333333" height="10" fill="#FFF1F2"/>
+  <line x1="646.6666666666666" y1="298" x2="932.0" y2="298" stroke="#E11D48" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="658.6666666666666" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#E11D48">6. 受限科学结论</text>
+  <text x="922.0" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#E11D48">Reporting</text>
+  <text x="658.6666666666666" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">Results -&gt; Discussion -&gt; Limitations</text>
+  <text x="658.6666666666666" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">明确偏差方向与外部效度边界</text>
+  <text x="658.6666666666666" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">禁用“证明/总是/可直接上线”</text>
+  <rect x="24" y="428" width="912" height="28" rx="6" fill="#F1F5F9"/>
+  <text x="480.0" y="446" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600" fill="#475569">核心洞察：分类阈值 0.50 只是数学默认，绝非风险敏感场景的最优业务决策点</text>
+</svg>

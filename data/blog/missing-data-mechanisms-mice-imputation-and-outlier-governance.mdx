@@ -1,0 +1,245 @@
+---
+title: 缺失数据机制、MICE 多重插补与异常值治理：从 Rubin 规则到时序插值实战
+date: '2026-09-09'
+tags:
+  - Data-Science
+  - R
+  - Statistics
+categories:
+  - 数据科学
+draft: false
+images:
+  - /static/images/blog/mice-imputation-uncertainty.gif
+summary: >-
+  系统拆解缺失数据的数量、模式与 Rubin (1976) 三大机制，结合 airquality 数据集完整对比 6 级插补阶梯（列表删除、均值中位数、分组中位数、zoo 时序插值、回归插补与 MICE 多重插补）并推导 Rubin 合并规则；最后给出四步异常值治理框架与稳健 MAD 检测 R 代码。
+authors:
+  - default
+---
+
+> **TL;DR**
+> - 面对缺失值，绝不能直接 `drop_na()` 或全局均值填充。完整诊断必须覆盖三个维度：**缺失数量（Amount）**、**共缺模式（Pattern）**与**生成机制（Mechanism）**，并严格区分 `NA`、`0` 与 `""` 的语义边界。
+> - Donald Rubin (1976) 将缺失机制严格定义为 MCAR、MAR 与 MNAR。工程表述上必须保持克制：观测数据只能提示缺失“与某些已观测协变量相关”，而无法从观测数据本身“数学证明”一定是 MAR 或排除 MNAR。
+> - 单重插补（均值、中位数、确定性回归）的共同致命伤是把猜测值当成真实值，人为压缩方差并低估标准误。Stef van Buuren (2011, 2018) 的 MICE 多重插补（`mice` + `with` + `pool`）通过 Rubin 规则将组内方差与组间插补方差合并，忠实还原统计不确定性。
+> - 异常值治理必须遵循 `Detect -> Inspect -> Understand -> Decide` 四步框架：用 $1.5 \times \text{IQR}$ 与稳健 MAD 发现候选点后，必须结合整行多变量上下文区分录入错误、物理不可能值、合法极值与强影响点。
+
+在整理统计建模笔记时，我发现大家最容易掉以轻心的预处理步骤，就是缺失值与异常值。很多人习惯在脚本开头顺手写两行“万能代码”：缺失的用中位数填满，超过三倍标准差的直接删掉，然后心安理得地开始跑回归和显著性检验。结果模型输出的置信区间窄得惊人、p 值小得离谱，实际却全是被人为压缩方差制造出来的假象。这篇笔记基于经典纽约空气质量数据集 `airquality`，从 Rubin (1976) 缺失理论出发，横向对比 6 个层级的插补策略，推导 MICE 多重插补的 Rubin 合并公式，并给出一套可落地的异常值四步治理流程。
+
+## 为什么处理缺失值前必须先做“三维诊断”？
+
+直接对缺失数据动手，就像医生没拍片就开刀。任何负责任的缺失值处理，都必须先回答三个诊断问题：
+
+1. **缺失数量（Amount）**：每个字段缺了多少条、占总样本的比例是多少？缺失 1% 与缺失 35% 的工程策略完全不同。
+2. **缺失模式（Pattern）**：缺失是孤立散落在单个变量里，还是多个变量同步成块缺失（例如某台多参数气象站断电，导致臭氧、太阳辐射与风速同一天全部掉线）？是否集中在特定月份或子群？
+3. **语义核查（`NA` vs `0` vs `""`）**：真正的缺失必须用 R 的 `NA` 表达。`0` 代表测量到了零值，`""` 代表空字符串，混用三者会让所有缺失统计函数失效。
+
+在 R 生态里，Nicholas Tierney 与 Di Cook 开发的 `naniar` 包把缺失模式诊断深度融入了 Tidyverse。下面基于 1973 年纽约空气质量数据 `airquality`（153 行，记录每日臭氧 `Ozone`、太阳辐射 `Solar.R`、风速 `Wind` 和气温 `Temp`），演示标准的缺失三维体检脚本：
+
+```r
+library(tidyverse)
+library(naniar)
+
+# 1. 各列缺失数量与缺失占比汇总
+airquality |>
+  summarise(across(everything(), ~ mean(is.na(.x)) * 100)) |>
+  pivot_longer(everything(), names_to = "variable", values_to = "pct_missing") |>
+  arrange(desc(pct_missing))
+
+# 2. 可视化缺失矩阵（一眼看出缺失是否成块聚集）
+vis_miss(airquality)
+
+# 3. 按月份检查 Ozone 缺失比例（检验缺失是否与已观测协变量相关）
+airquality |>
+  summarise(
+    n_days = n(),
+    n_missing_ozone = sum(is.na(Ozone)),
+    pct_missing = round(mean(is.na(Ozone)) * 100, 1),
+    mean_temp = mean(Temp, na.rm = TRUE),
+    .by = Month
+  )
+```
+
+跑完第三步你会立刻看到一个极有价值的模式：`Ozone` 总缺失率高达 `24.2%`（37/153），但这些缺失绝不是均匀分布的，其中 6 月（`Month == 6`）缺失率高达 `70.0%`（30 天里缺了 21 天），而 8 月仅缺 `16.1%`。这个发现直接把我们引向了缺失机制的理论判断。
+
+## Rubin (1976) 三大缺失机制的严格语义边界是什么？
+
+Donald Rubin (1976) 在 *Biometrika* 经典论文 *Inference and Missing Data* 中，令完整数据矩阵为 $Y = (Y_{\text{obs}}, Y_{\text{mis}})$，令二元缺失指示矩阵 $M$ 标记每个位置是否缺失（$M_{ij}=1$ 表示缺失），从而用条件概率 $P(M \mid Y_{\text{obs}}, Y_{\text{mis}}, \psi)$ 严格定义了三种缺失机制：
+
+- **MCAR（完全随机缺失，Missing Completely at Random）**：
+  $$P(M \mid Y_{\text{obs}}, Y_{\text{mis}}, \psi) = P(M \mid \psi)$$
+  缺失概率与任何已观测或未观测数据都完全独立，就像随机抽签丢掉了一批传感器读数。只有在 MCAR 成立时，列表删除（Complete-case Analysis）才不会引入点估计偏倚。
+- **MAR（随机缺失，Missing at Random）**：
+  $$P(M \mid Y_{\text{obs}}, Y_{\text{mis}}, \psi) = P(M \mid Y_{\text{obs}}, \psi)$$
+  缺失概率仅依赖于**已观测到的其他变量** $Y_{\text{obs}}$，在控制这些已观测协变量后，不再依赖于缺失值 $Y_{\text{mis}}$ 本身。例如刚才在 `airquality` 中观察到 6 月臭氧缺失率远高于其他月份，表明缺失模式与已观测变量 `Month` 显著相关。
+- **MNAR（非随机缺失，Missing Not at Random）**：
+  缺失概率直接取决于**未观测到的缺失值本身** $Y_{\text{mis}}$（例如臭氧浓度爆表超出传感器量程导致读数中断，或极高收入受访者拒绝填写收入）。
+
+![缺失数据机制、6 级插补阶梯与异常值四步治理全景图](/static/images/blog/svg-ds-04-missing-mice-outliers.svg)
+
+这里有一个硕士级科研写作中必须守住的严谨措辞红线：**永远不要宣称“数据证明了这是 MAR”**。因为 $Y_{\text{mis}}$ 在定义上就是不可见的，你无法用任何统计检验从观测数据中彻底排除 MNAR 的可能性！正确的科学表述应当是：“诊断显示 `Ozone` 的缺失率与已观测变量 `Month` 高度相关（不支持 MCAR），因此我们在 MAR 假设下采用多重插补，并在局限性中保留对潜在 MNAR 的敏感性讨论。”
+
+## 从列表删除到 MICE：6 级插补阶梯与 Rubin 合并规则推导
+
+既然 `airquality` 的臭氧缺失明显违背 MCAR，如果强行插补，不同方法在统计性质上究竟差在哪里？我们把工程与统计中常见的 6 种处理策略排成一条完整阶梯，从简到繁逐级解剖：
+
+| 阶梯层级 | 方法名称 | 核心机制与 R 实现 | 对均值/趋势的影响 | 对方差与标准误的影响 | 适用边界 |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| L1 | 列表删除 | `drop_na()` | 仅 MCAR 无偏；MAR/MNAR 产生选择偏倚 | 损失样本量，增大抽样标准误 | 缺失率极低（如 `< 5%`）且近似 MCAR |
+| L2 | 全局均值 / 中位数插补 | `replace_na(median(...))` | 勉强维持全局中心 | 在中心堆出人工尖峰，严重压缩方差并衰减相关性 | 仅作极简基线，绝不可用于统计推断 |
+| L3 | 分组中位数插补 | `.by = Month` 分组填充 | 保留月份间的均值差异 | 组内方差依然被人为压缩，仍属单重插补 | 轻量探索或快速工程原型 |
+| L4 | 有序时序插值 | `zoo::na.approx(x, x = date, na.rm = FALSE)` | 利用相邻时间点线性过渡，贴合连续物理过程 | 忽略局部高频波动；`na.rm = FALSE` 保护首尾不瞎外推 | 等间隔或带时间戳的连续传感器/气象序列 |
+| L5 | 确定性回归插补 | 用 `lm(Ozone ~ Temp + Wind)` 预测填补 | 完美保留条件均值趋势 | 预测点严丝合缝落在回归线上，过度平滑、低估残差方差 | 仅关注点预测均值，不关心标准误与 p 值 |
+| L6 | **MICE 多重插补** | `mice(..., method = "pmm") -> with() -> pool()` | MAR 下保持无偏点估计与协方差结构 | **通过 Rubin 规则还原插补不确定性，置信区间覆盖率正确** | 严谨统计推断、回归建模与科研报告首选 |
+
+为什么 **MICE（Multivariate Imputation by Chained Equations）** 能解决 L2 到 L5 所有单重插补的方差压缩绝症？van Buuren 与 Groothuis-Oudshoorn (2011) 在 *Journal of Statistical Software* 及专著 *Flexible Imputation of Missing Data* (2018) 中给出的核心思想极其优雅：**既然缺失值本身存在不确定性，就不要只填一个“唯一答案”，而是通过链式方程和预测均值匹配（PMM）生成 $m$ 套（如 $m=5$ 或 $20$）合理且彼此略有差异的完整数据集**。
+
+![MICE 多重插补在多套副本间保留分布与回归不确定性的动态演示](/static/images/blog/mice-imputation-uncertainty.gif)
+
+生成 $m$ 套完整数据集后，你在每一套数据集 $l \in \{1, \dots, m\}$ 上分别拟合目标统计模型（如线性回归），得到点估计 $\hat{Q}_l$ 及其组内估计方差 $U_l$。最后通过 **Rubin 合并规则（Rubin's Rules）** 将它们汇总为最终推断：
+
+1. **合并点估计**：取 $m$ 套估计的算术平均：
+   $$\bar{Q} = \frac{1}{m}\sum_{l=1}^{m} \hat{Q}_l$$
+2. **组内平均方差（Within-imputation Variance）**：反映常规抽样误差：
+   $$\bar{U} = \frac{1}{m}\sum_{l=1}^{m} U_l$$
+3. **组间插补方差（Between-imputation Variance）**：量化“因数据缺失而不知道真实值”所带来的额外不确定性：
+   $$B = \frac{1}{m - 1}\sum_{l=1}^{m} (\hat{Q}_l - \bar{Q})^2$$
+4. **总方差（Total Variance）**：将两部分不确定性（含有限次模拟校正项 $1/m$）相加：
+   $$T = \bar{U} + \left(1 + \frac{1}{m}\right) B$$
+
+请仔细品味上面最后这条公式：单重插补之所以让置信区间虚窄、假阳性泛滥，正是因为它强行令 $B = 0$，假装填进去的猜测值和真实测量值一样确定；而 MICE 借助 $(1 + 1/m)B$ 把缺失带来的不确定性老老实实加回了总方差 $T$ 中！
+
+下面这段完整可运行的 R 代码在 `airquality` 上同时演示了中位数插补的方差压缩效应、分组中位数、`zoo::na.approx()` 时序线性插值（含 `na.rm = FALSE` 首尾边界保护）以及完整的 `mice` + `with` + `pool` 多重插补流水线：
+
+```r
+library(tidyverse)
+library(zoo)
+library(mice)
+
+aq <- as_tibble(airquality) |>
+  mutate(date = as.Date(sprintf("1973-%02d-%02d", Month, Day)))
+
+# 1. 对比 L1 列表删除、L2 全局中位数、L3 分组中位数、L4 时序插值对 Ozone 标准差的影响
+aq_compare <- aq |>
+  mutate(
+    ozone_med_global = if_else(is.na(Ozone), median(Ozone, na.rm = TRUE), Ozone),
+    ozone_med_month  = if_else(is.na(Ozone), median(Ozone, na.rm = TRUE), Ozone),
+    .by = Month
+  ) |>
+  arrange(date) |>
+  mutate(
+    # na.rm = FALSE 极其关键：保留首尾无法内插的 NA，绝不盲目外推
+    ozone_ts_approx = zoo::na.approx(Ozone, x = date, na.rm = FALSE)
+  )
+
+tibble(
+  method = c("Complete-case (Raw)", "Global Median", "Month Median", "Time-Series Linear Approx"),
+  mean_ozone = c(
+    mean(aq_compare$Ozone, na.rm = TRUE),
+    mean(aq_compare$ozone_med_global),
+    mean(aq_compare$ozone_med_month),
+    mean(aq_compare$ozone_ts_approx, na.rm = TRUE)
+  ),
+  sd_ozone = c(
+    sd(aq_compare$Ozone, na.rm = TRUE),
+    sd(aq_compare$ozone_med_global),
+    sd(aq_compare$ozone_med_month),
+    sd(aq_compare$ozone_ts_approx, na.rm = TRUE)
+  )
+) |>
+  print()
+
+# 2. L6 MICE 多重插补（预测均值匹配 pmm，保证插补值全部落在真实观测域内、绝不出现负臭氧）
+mi_data <- aq |> select(Ozone, Solar.R, Wind, Temp, Month)
+imp <- mice(mi_data, m = 10, method = "pmm", maxit = 10, seed = 123, printFlag = FALSE)
+
+# 在 10 套插补数据集上分别拟合线性回归，并用 Rubin 规则 pool() 合并
+fit_mi <- with(imp, lm(Ozone ~ Solar.R + Wind + Temp))
+pooled_res <- pool(fit_mi)
+
+summary(pooled_res, conf.int = TRUE)
+```
+
+注意看 `mice(..., method = "pmm")` 里的预测均值匹配（Predictive Mean Matching）：它不会直接拿线性回归算出的预测值去填（那样可能填出物理上不可能的负臭氧浓度），而是从预测值最接近的若干真实观测里随机抽一个真实值填入，因此天然保留了原始变量的非负性、偏态和离散粒度。
+
+### MICE 收敛诊断、插补次数 $m$ 与辅助变量选择
+
+在硕士级实证分析中，跑完 `mice()` 绝不能直接 `pool()` 交卷，必须完成三项质量检查：
+1. **迭代收敛诊断（Trace Lines）**：MICE 底层是吉布斯抽样（Gibbs Sampling）式的马尔可夫链迭代。调用 `plot(imp)` 可以检查多条链在不同迭代轮次（`maxit`）上的均值与标准差轨迹。健康的收敛图形应当像“彼此充分缠绕的毛线团”，没有单调上升或下降趋势；若链条仍未平稳，应将 `maxit` 从默认 5 提高到 20 甚至 40。
+2. **分布一致性诊断（Density / Strip Plot）**：调用 `densityplot(imp)` 把真实观测值的核密度曲线（蓝线）与 $m$ 套插补值的核密度曲线（红线）叠加对比。在 MAR 机制下，两者的峰位允许存在合理偏移（例如 6 月高温天缺得多，插补出的臭氧均值自然略高于整体均值），但不应出现荒谬的双峰撕裂或超出物理量程的尖刺。
+3. **插补次数 $m$ 与辅助变量（Auxiliary Variables）**：早期教材常写 `m = 5`，但 van Buuren (2018) 建议，为使模拟蒙特卡洛误差足够小，经验上可将 $m$ 设为“不完整行所占百分比”的数量级（例如 25% 的行有缺失，则取 `m = 20` 到 `30`）。此外，即使某些变量（如湿度、风向）不打算放进最终的分析回归模型里，只要它们与缺失概率或目标变量高度相关，也应该作为**辅助变量**放进 `mice` 的插补预测矩阵中，这能大幅拉近 MAR 假设与现实的贴合度，显著降低偏倚。
+
+## 异常值治理四步框架：为什么不能看到极端点就删？
+
+和缺失值一样，异常值处理最忌讳“一刀切”。很多教程教人算完 $Z = (x - \bar{x})/s$ 后直接剔除 $|Z| > 3$ 的行，但在真实数据中，这种机械过滤存在双重缺陷：其一，均值和标准差本身会被超大极端值拉偏，产生掩盖效应（Masking Effect）；其二，异常值在业务语义上至少分为四类，处置方式截然不同：
+
+1. **录入或传输错误（Data Error）**：例如 `Temp = 999` 或小数点错位，核查原始日志后应修正或置为 `NA`。
+2. **物理不可能值（Impossible Value）**：例如风速 `Wind = -5`、湿度 `120%`，必须强制置为 `NA` 并追溯上游传感器故障。
+3. **合法极端值（Legitimate Extreme）**：例如极端热浪天的超高臭氧浓度、大促峰值成交额，它们恰恰承载着最核心的风险或业务信号，删掉它们等于自欺欺人。
+4. **强影响点（Influential Point）**：不一定在单变量上最极端，但在多变量回归空间里具有极高杠杆率（Leverage），删掉它会导致回归斜率剧烈摆动。
+
+因此，我把异常值治理严格固化为四步闭环：**Detect（稳健检测） -> Inspect（拉出整行多变量上下文） -> Understand（结合领域物理机制定性） -> Decide（修正、保留、变换或双版本敏感性报告）**。
+
+在检测算法上，除了经典的 Tukey $1.5 \times \text{IQR}$ 围栏（$[Q_1 - 1.5\text{IQR}, Q_3 + 1.5\text{IQR}]$），我强烈推荐搭配**稳健 MAD（Median Absolute Deviation）修正 Z-score**。MAD 定义为：
+
+$$\text{MAD} = \text{median}(|x_i - \text{median}(x)|), \qquad M_i = \frac{x_i - \text{median}(x)}{1.4826 \times \text{MAD}}$$
+
+由于中位数和 MAD 的崩溃点高达 50%，即使数据里混入 20% 的疯狂错值，修正 Z-score $M_i$ 依然稳如磐石（通常以 $|M_i| > 3.5$ 作为高危候选阈值）。
+
+```r
+# 异常值四步治理：稳健检测 + 整行上下文检视 + 双版本敏感性对照
+flag_outliers_robust <- function(df, col_name, mad_cutoff = 3.5) {
+  x <- df[[col_name]]
+  q1 <- quantile(x, 0.25, na.rm = TRUE)
+  q3 <- quantile(x, 0.75, na.rm = TRUE)
+  iqr_val <- q3 - q1
+  med_val <- median(x, na.rm = TRUE)
+  mad_val <- mad(x, constant = 1.4826, na.rm = TRUE)
+
+  df |>
+    mutate(
+      iqr_flag = .data[[col_name]] < (q1 - 1.5 * iqr_val) |
+                 .data[[col_name]] > (q3 + 1.5 * iqr_val),
+      robust_z = (.data[[col_name]] - med_val) / mad_val,
+      mad_flag = abs(robust_z) > mad_cutoff
+    )
+}
+
+# 1. Detect & Inspect：拉出 airquality 中 Ozone 的异常候选点及当天完整气象上下文
+ozone_candidates <- flag_outliers_robust(aq, "Ozone") |>
+  filter(iqr_flag | mad_flag) |>
+  select(date, Ozone, Solar.R, Wind, Temp, robust_z, iqr_flag, mad_flag)
+
+print(ozone_candidates)
+
+# 2. Decide：敏感性分析对比（保留合法极端高温高臭氧日 vs 剔除候选点）
+fit_all <- lm(Ozone ~ Temp + Wind, data = aq)
+fit_no_ext <- lm(
+  Ozone ~ Temp + Wind,
+  data = flag_outliers_robust(aq, "Ozone") |> filter(!iqr_flag | is.na(Ozone))
+)
+
+tibble(
+  model = c("With Legitimate Extremes", "Without IQR Outliers"),
+  temp_slope = c(coef(fit_all)["Temp"], coef(fit_no_ext)["Temp"]),
+  wind_slope = c(coef(fit_all)["Wind"], coef(fit_no_ext)["Wind"]),
+  adj_r2 = c(summary(fit_all)$adj.r.squared, summary(fit_no_ext)$adj.r.squared)
+) |>
+  print()
+```
+
+看一眼 `ozone_candidates` 打印出的整行上下文就能恍然大悟：那些臭氧突破 130 ppb 的极值日，当天对应的气温 `Temp` 高达 80 到 90 华氏度以上、风速 `Wind` 极低（大气静稳不利于扩散），完全符合光化学烟雾生成的物理规律！它们是教科书级的合法极端值，绝不能草率删除，而应保留并辅以敏感性对照透明披露。
+
+### 多元空间异常值与强影响点的补盲：马氏距离与 Cook's Distance
+
+单变量的 IQR 和稳健 MAD 只能抓住“单个维度上极端”的点，却会漏掉**多元组合异常（Multivariate Outliers）**。举个直观例子：身高 `185 cm` 正常，体重 `48 kg` 在人群里也正常，但两项同时出现在同一个人身上就构成极度偏离主分布的多元异常点。在多变量建模前，可以结合**稳健马氏距离（Robust Mahalanobis Distance，基于最小协方差行列式 MCD 估计）**排查多维离群点；在回归建模后，则必须检查 **Cook's Distance**（度量删掉第 $i$ 个点对全部拟合值的综合扰动，经验警戒线 $D_i > 4/n$）来区分“只是远离回归线的离群点”与“真正绑架回归斜率的强影响点”。
+
+## 工程边界提醒：统计推断与预测建模的插补隔离
+
+最后补一句极易混淆的工程边界：如果你的任务是**统计推断**（解释变量效应、计算无偏置信区间和 p 值），请坚定使用 `mice` 多重插补并 `pool()` 合并；但如果你的任务是**监督预测建模**（如部署线上风控或销量预测服务），切忌在 `train/test` 切分之前对全量数据运行 `mice()` 或任何插补器，否则测试集的协变量分布会通过插补方程泄露进训练集。预测任务中应借助 `tidymodels` 的 `recipes::step_impute_*()`，确保插补模型仅在训练集折内拟合，再原样应用于验证集与线上新样本。
+
+## 参考资料
+
+1. Rubin, D. B. (1976). *Inference and Missing Data*. Biometrika, 63(3), 581-592. https://doi.org/10.1093/biomet/63.3.581
+2. van Buuren, S., & Groothuis-Oudshoorn, K. (2011). *mice: Multivariate Imputation by Chained Equations in R*. Journal of Statistical Software, 45(3), 1-67. https://doi.org/10.18637/jss.v045.i03
+3. van Buuren, S. (2018). *Flexible Imputation of Missing Data (2nd ed.)*. CRC Press. https://stefvanbuuren.name/fimd/
+4. Tierney, N., & Cook, D. *naniar: Data Structures, Summaries, and Visualisations for Missing Data*. https://naniar.njtierney.com/
+5. Zeileis, A., & Grothendieck, G. (2005). *zoo: S3 Infrastructure for Regular and Irregular Time Series*. Journal of Statistical Software, 14(6), 1-27. https://doi.org/10.18637/jss.v014.i06

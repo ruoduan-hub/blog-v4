@@ -1,0 +1,227 @@
+---
+title: 线性回归、Ridge L2 正则化闭式解与回归误差指标的几何与工程剖析
+date: '2026-08-23'
+tags:
+  - AI-Engineering
+  - Machine-Learning
+  - Python
+categories:
+  - 人工智能
+draft: false
+images:
+  - /static/images/blog/ols-bias-variance-poly.gif
+summary: >-
+  从 8 步回归工程工作流与残差分析切入，完整推导普通最小二乘与 Hoerl & Kennard (1970) 提出的 Ridge L2 正则化闭式正规方程，结合奇异值分解阐明惩罚项如何化解共线性奇异矩阵，对比 Tibshirani (1996) Lasso 稀疏几何，并剖析 MAE、RMSE、MAPE 与 R² 的数学取舍与工程陷阱。
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **绝不凭单一标量验收回归模型**：规范的 8 步回归工作流必须包含残差（`Actual - Predicted`）散点诊断，高 $R^2$ 完全可能掩盖系统性非线性漏拟合或异方差失真。
+> - **Ridge 正则化的线性代数本质**：在正规方程中加入 $\lambda \mathbf{I}$ 后，解变为 $\mathbf{w} = (\mathbf{X}^T\mathbf{X} + \lambda \mathbf{I})^{-1}\mathbf{X}^T\mathbf{y}$，把所有奇异值平方抬高 $\lambda$，既保证矩阵严格可逆，又按方向压缩低信噪比方差。
+> - **Ridge (L2) vs Lasso (L1)**：L2 球形约束平滑收缩共线特征权重，L1 菱形约束的坐标轴顶点诱导精确零权重实现自动特征筛选；二者正则化前均须在 `Pipeline` 内标准化。
+> - **回归误差指标对齐业务损失**：极端大误差代价高用 RMSE，各样本误差权重平等用 MAE，跨量级汇报谨慎用 MAPE（真实值为 0 时分母直接爆炸）。
+
+在所有机器学习算法里，线性回归常常因为公式看起来太简单而被低估。但我每次带新项目做基线验证时，几乎都会从线性回归与正则化线性模型起步。原因很简单：如果把普通最小二乘（OLS）的矩阵求导、共线性下的奇异值崩溃、Ridge L2 惩罚项如何稳定求逆，以及不同回归误差指标隐含的代价函数彻底吃透，后面理解神经网络的权重衰减（Weight Decay）与损失函数设计几乎是水到渠成。
+
+这篇笔记围绕一套可复用的 8 步回归工程工作流，结合经典“车速与制动距离”与高维共线预测场景，一步步推导出 Ridge 闭式正规方程，对比 L1/L2 的几何直觉，并梳理 MAE、MSE、RMSE、$R^2$ 和 MAPE 在真实业务里的选型边界。
+
+## 为什么规范的 8 步回归工作流绝不能跳过残差分析？
+
+很多回归实验在跑出测试集 $R^2 = 0.85$ 后就草草收工，这在工程上非常危险。单个汇总标量（无论是 $R^2$ 还是 RMSE）会把所有样本的误差压缩成一个平均数，彻底隐藏模型在不同预测区间上的系统性偏差。
+
+一套严谨的回归建模流程应当包含 8 个连贯步骤：**数据加载（Load） → 探索性可视化（Visualize） → 严格切分（Split，如 80/20） → 训练集拟合（Fit） → 验证/测试推理（Predict） → 残差诊断（Residual Analysis） → 正则化与特征迭代 → 独立测试验收**。
+
+以经典的物理场景“车辆行驶速度（Speed）预测制动距离（Stopping Distance）”为例：从物理学动能公式 $d \propto v^2$ 可知，制动距离与车速本质上呈二次非线性关系。如果直接用一阶线性模型 $\hat{y} = w_1 v + b$ 拟合，虽然 $R^2$ 往往也能冲到 0.65 以上，但只要画出残差 $e_i = y_i - \hat{y}_i$ 随预测值 $\hat{y}_i$ 变化的散点图，就会立刻看到一条明显的“U 形微笑曲线”（低速和高速段残差为正、中速段残差为负）。
+
+这个 U 形信号就是残差分析的价值所在：它直接告诉你线性假设漏掉了二次项 $v^2$。反过来，如果残差图呈现出“喇叭口”状（随着预测值增大，残差上下波动幅度急剧扩大），说明存在严重异方差（Heteroscedasticity），这时对目标变量取对数 $\log(y)$ 或改用加权最小二乘往往比盲目调参有效得多。
+
+## 从 OLS 最小二乘到 Ridge L2 闭式解：正规方程如何化解共线性？
+
+将 $n$ 条样本、$d$ 维特征写成矩阵形式 $\mathbf{X} \in \mathbb{R}^{n \times d}$，目标向量为 $\mathbf{y} \in \mathbb{R}^n$（为简化记号，假设已对 $\mathbf{X}$ 和 $\mathbf{y}$ 做中心化，或将截距吸收进增广特征列）。线性模型的预测向量为 $\hat{\mathbf{y}} = \mathbf{X}\mathbf{w}$，普通最小二乘（OLS）最小化均方误差（MSE）等价于最小化残差平方和：
+
+$$
+J_{\text{OLS}}(\mathbf{w}) = \|\mathbf{y} - \mathbf{X}\mathbf{w}\|_2^2 = (\mathbf{y} - \mathbf{X}\mathbf{w})^T(\mathbf{y} - \mathbf{X}\mathbf{w})
+$$
+
+对参数向量 $\mathbf{w}$ 求矩阵梯度并令其为零：
+
+$$
+\nabla_{\mathbf{w}} J_{\text{OLS}}(\mathbf{w}) = -2\mathbf{X}^T\mathbf{y} + 2\mathbf{X}^T\mathbf{X}\mathbf{w} = \mathbf{0} \implies \hat{\mathbf{w}}_{\text{OLS}} = (\mathbf{X}^T\mathbf{X})^{-1}\mathbf{X}^T\mathbf{y}
+$$
+
+这个闭式解非常优雅，但在真实高维表格数据上却潜伏着致命隐患：当特征数量大于样本数量（$d > n$），或者特征之间存在高度多重共线性（例如表里同时放入“房屋平方米数”和“平方英尺数”，或者未处理的完全共线哑变量）时，格拉姆矩阵 $\mathbf{X}^T\mathbf{X}$ 会变为**奇异矩阵或近奇异矩阵**（最小特征值接近 0）。一旦求逆，极小的观测噪声 $\epsilon$ 就会被 $\frac{1}{\sigma_{\min}^2}$ 剧烈放大，导致估计出的回归系数出现动辄正负几千的荒谬数值，训练集拟合得严丝合缝，测试集却全线崩溃。
+
+![偏差方差权衡与多项式阶数过拟合动态演化](/static/images/blog/ols-bias-variance-poly.gif)
+
+如上图所示，随着模型自由度或多项式阶数不断增加，模型在训练集上的偏差持续下降，但方差（对训练样本扰动的敏感度）会呈指数级膨胀，测试误差先降后升，形成典型的 U 形泛化曲线。
+
+### Ridge (L2) 正则化的闭式推导与奇异值视角
+
+为了驯服病态的 $\mathbf{X}^T\mathbf{X}$ 并压低模型方差，Hoerl & Kennard (1970) 在 *Technometrics* 提出了岭回归（Ridge Regression），在残差平方和目标中追加系数向量的 L2 平方惩罚项（$\lambda \in [0, \infty)$ 为正则化强度超参数）：
+
+$$
+J_{\text{Ridge}}(\mathbf{w}) = \|\mathbf{y} - \mathbf{X}\mathbf{w}\|_2^2 + \lambda \|\mathbf{w}\|_2^2 = (\mathbf{y} - \mathbf{X}\mathbf{w})^T(\mathbf{y} - \mathbf{X}\mathbf{w}) + \lambda \mathbf{w}^T\mathbf{w}
+$$
+
+对 $\mathbf{w}$ 求导并令梯度等于零向量：
+
+$$
+\nabla_{\mathbf{w}} J_{\text{Ridge}}(\mathbf{w}) = -2\mathbf{X}^T\mathbf{y} + 2(\mathbf{X}^T\mathbf{X} + \lambda \mathbf{I})\mathbf{w} = \mathbf{0}
+$$
+
+由此直接得到 Ridge 回归的闭式正规方程解：
+
+$$
+\hat{\mathbf{w}}_{\text{Ridge}} = (\mathbf{X}^T\mathbf{X} + \lambda \mathbf{I})^{-1}\mathbf{X}^T\mathbf{y}
+$$
+
+注意一个关键的工程细节：惩罚矩阵 $\lambda \mathbf{I}$ **不应对截距项 $b$ 施加惩罚**（否则预测值会依赖于目标变量 $\mathbf{y}$ 的平移原点）；Scikit-learn 内部会先对 $\mathbf{X}$ 和 $\mathbf{y}$ 中心化求解权重 $\mathbf{w}$，再单独反推截距 $b = \bar{y} - \bar{\mathbf{x}}^T\mathbf{w}$。
+
+为什么仅仅在对角线上加一个 $\lambda \mathbf{I}$ 就能彻底拯救共线性？借助奇异值分解（SVD）$\mathbf{X} = \mathbf{U}\mathbf{\Sigma}\mathbf{V}^T$（其中 $\sigma_1 \ge \sigma_2 \ge \dots \ge \sigma_d \ge 0$ 为特征矩阵的奇异值），我们可以把 Ridge 的预测向量清晰地写成主成分方向上的加权投影：
+
+$$
+\hat{\mathbf{y}}_{\text{Ridge}} = \mathbf{X}\hat{\mathbf{w}}_{\text{Ridge}} = \sum_{j=1}^{d} \frac{\sigma_j^2}{\sigma_j^2 + \lambda} \mathbf{u}_j (\mathbf{u}_j^T \mathbf{y})
+$$
+
+这个公式揭示了 Ridge 回归最迷人的几何真相：
+1. **严格保证矩阵可逆**：只要 $\lambda > 0$，对称半正定矩阵 $\mathbf{X}^T\mathbf{X}$ 的每一个特征值 $\sigma_j^2$ 都会被抬升为 $\sigma_j^2 + \lambda > 0$，矩阵变为严格正定，条件数大幅降低，彻底消除奇异矩阵求逆爆炸。
+2. **自适应方向收缩**：收缩因子 $s_j = \frac{\sigma_j^2}{\sigma_j^2 + \lambda}$ 会自动区分信号与噪声。在数据方差很大的主方向上（$\sigma_j^2 \gg \lambda$），$s_j \approx 1$，几乎不施加偏差；而在共线性导致的极小方差方向上（$\sigma_j^2 \ll \lambda$），$s_j \approx 0$，权重被强烈压制，从而精准掐断噪声放大的通道。
+
+### 偏差方差分解：为什么引入少量偏差反而能大幅降低测试误差？
+
+从统计学习理论的角度，对于任意测试点 $\mathbf{x}_0$，假设真实数据生成过程为 $y = f(\mathbf{x}_0) + \epsilon$（其中 $\mathbb{E}[\epsilon] = 0, \text{Var}(\epsilon) = \sigma_\epsilon^2$ 为不可约随机噪声）。在所有可能抽取的训练集 $\mathcal{D}$ 上取期望，模型 $\hat{f}(\mathbf{x}_0)$ 的期望均方预测误差可以精确拆解为三项之和：
+
+$$
+\mathbb{E}_{\mathcal{D}, \epsilon}\left[\big(y - \hat{f}(\mathbf{x}_0)\big)^2\right] = \underbrace{\Big(\mathbb{E}[\hat{f}(\mathbf{x}_0)] - f(\mathbf{x}_0)\Big)^2}_{\text{Bias}^2 \text{（平方偏差）}} + \underbrace{\mathbb{E}\Big[\big(\hat{f}(\mathbf{x}_0) - \mathbb{E}[\hat{f}(\mathbf{x}_0)]\big)^2\Big]}_{\text{Variance} \text{（估计方差）}} + \underbrace{\sigma_\epsilon^2}_{\text{不可约噪声}}
+$$
+
+普通最小二乘（OLS）在满足高斯马尔可夫假设时是无偏估计量（$\text{Bias} = 0$），但这绝不意味着它的总预测误差最小。当特征存在多重共线性或特征维数接近样本量时，OLS 的估计方差项会急剧膨胀，远远超过它省下的那点偏差。Ridge 回归通过惩罚参数 $\lambda > 0$ 故意向零方向压缩回归系数，引入了可控的小量平方偏差，却以平方级速度削减了参数估计方差。只要存在某个合适的 $\lambda^*$ 使方差的降幅大于平方偏差的增幅，Ridge 在未知测试集上的期望均方误差就严格优于无偏的 OLS，这正是 Hoerl & Kennard (1970) 论文标题“有偏估计（Biased Estimation）”背后的核心数学证明。
+
+### 正则化超参数 $\lambda$ 与特征缩放的耦合陷阱
+
+在工程调优 $\lambda$（在 Scikit-learn 中参数名为 `alpha`）时，有两个实操细节极易导致结论失真。第一，切忌在等差网格（如 `[1, 2, 3, 4, 5]`）上搜索正则化强度，因为模型复杂度随 $\log(\lambda)$ 近似线性变化，正确做法是在对数空间（如 `np.logspace(-4, 4, 50)`）扫描，再用 `RidgeCV` 借助广义交叉验证（GCV，本质是利用帽子矩阵对角线在 $O(1)$ 额外拟合次数下算出留一交叉验证误差）秒级锁定最优 $\alpha$。
+
+第二，如果某张表里特征 A 是以米为单位的身高，特征 B 是以元为单位的年薪，不经标准化直接跑 Ridge，年薪对应的真实斜率数值本来就比身高小四个数量级。惩罚项 $\lambda(w_A^2 + w_B^2)$ 会对大斜率的特征 A 施以重罚，却几乎放过特征 B，导致正则化结果完全受物理单位支配。因此任何 L1/L2 正则化模型都必须与 `StandardScaler` 绑定进同一条 `Pipeline` 中，保证所有特征在同等量纲下接受公平的复杂度预算分配。
+
+### Ridge (L2) 与 Lasso (L1) 的几何对比
+
+与 Ridge 不同，Tibshirani (1996) 在 *JRSS-B* 提出的 Lasso 回归将惩罚项替换为 L1 范数 $\lambda \|\mathbf{w}\|_1$。从拉格朗日对偶角度看，Ridge 等价于在球形区域 $\|\mathbf{w}\|_2^2 \le t$ 内最小化 MSE，而 Lasso 等价于在菱形（高维交叉多胞体）区域 $\|\mathbf{w}\|_1 \le t$ 内最小化 MSE。由于 MSE 的椭圆等高线极易在菱形位于坐标轴上的尖角处发生首次相切，Lasso 能够把无关特征的系数压缩为精确的 `0.000`，同时完成收缩估计与变量选择。
+
+![Ridge L2 与 Lasso L1 几何约束及回归误差指标选型架构图](/static/images/blog/svg-ai-03-ridge-metrics.svg)
+
+对照上图，在工程选型时可以遵循一条清晰原则：如果预期大部分特征都有微弱贡献或存在紧密共线特征组，选 **Ridge** 稳住方差；如果特征表宽达数百维且怀疑多数是纯噪声、需要稀疏可解释模型，选 **Lasso**；如果既有多重共线组又有大量无关列，则用结合 L1 与 L2 惩罚的 **ElasticNet**。无论选哪一种，都必须先在 `Pipeline` 中用 `StandardScaler` 统一特征尺度，否则单位更大的特征列（例如以毫米计量的长度 vs 以米计量的长度）对应的系数数值更小，会不公平地逃避惩罚项的约束。
+
+## MAE、MSE、RMSE、$R^2$ 与 MAPE 该如何根据业务代价选型？
+
+回归模型训练完成后，选择什么评估指标决定着你在交叉验证中会把哪一个模型送上生产环境。Hyndman & Koehler (2006) 在 *International Journal of Forecasting* 经典综述中系统比较了各类预测误差度量，指出不存在放之四海而皆准的单一指标，每种指标都在数学上对应着特定的最优条件统计量与异常值敏感度。
+
+| 指标名称 | 数学定义 | 最优预测点（理论） | 异常值敏感度 | 工程适用场景与隐藏陷阱 |
+| :--- | :--- | :--- | :--- | :--- |
+| **MAE**（平均绝对误差） | $\frac{1}{n}\sum_{i=1}^n \|y_i - \hat{y}_i\|$ | 条件中位数 | 低（线性惩罚） | 各样本误差的边际业务成本恒定时（如常规配送耗时估计）；在零点不可微，梯度恒定 |
+| **MSE**（均方误差） | $\frac{1}{n}\sum_{i=1}^n (y_i - \hat{y}_i)^2$ | 条件均值 | 极高（平方放大） | 处处光滑可导，是最常用的训练优化损失函数；单位是原目标平方，业务汇报不直观 |
+| **RMSE**（均方根误差） | $\sqrt{\frac{1}{n}\sum_{i=1}^n (y_i - \hat{y}_i)^2}$ | 条件均值 | 高（大误差权重重） | 极端失误代价远高于小误差时（如电网峰值负荷、急诊床位预测）；与原目标同量纲 |
+| **$R^2$**（决定系数） | $1 - \frac{\sum(y_i - \hat{y}_i)^2}{\sum(y_i - \bar{y})^2}$ | 相对均值基线的方差解释率 | 中高 | 衡量比“全猜均值”好多少；在测试集上完全可能为负数；跨不同目标方差的数据集不可横向比 |
+| **MAPE**（平均绝对百分比误差） | $\frac{100\%}{n}\sum_{i=1}^n \left\|\frac{y_i - \hat{y}_i}{y_i}\right\|$ | 偏向低估 | 对接近 0 的 $y_i$ 极度敏感 | 跨量级汇报极易理解；**但当存在 $y_i = 0$（如凌晨 0 订单）时分母归零爆炸，且对高估的惩罚重于低估** |
+
+MAPE 的不对称偏置是很多人容易忽略的数学细节：假设真实值是 100，你预测成 150，百分比误差是 50%；如果真实值是 100，你预测成 50，百分比误差也是 50%；但换个角度看，低估的百分比误差永远有上限 100%（只要预测非负），而高估的百分比误差上不封顶。因此在最小化 MAPE 的训练目标下，模型会系统性地倾向于压低预测值。遇到含零值或极小正值的计数/需求预测任务，建议以 RMSE 和 MAE 组合监控为主，避免被 MAPE 误导。
+
+## 完整 Scikit-learn 实战：8 步回归流水线、Ridge 正则化路径与残差诊断
+
+下面这段完整可运行的 Python 代码串起整篇笔记的核心要点：先用非线性制动距离数据验证 8 步流程与残差 U 形诊断，再在高维共线数据集上对比 OLS、RidgeCV 与 LassoCV 的系数稳定性及五大回归指标。
+
+```python
+import numpy as np
+from sklearn.linear_model import LassoCV, LinearRegression, RidgeCV
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_absolute_percentage_error,
+    mean_squared_error,
+    r2_score,
+    root_mean_squared_error,
+)
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+
+
+def evaluate_regression(y_true: np.ndarray, y_pred: np.ndarray, name: str) -> None:
+    mae = mean_absolute_error(y_true, y_pred)
+    rmse = root_mean_squared_error(y_true, y_pred)
+    r2 = r2_score(y_true, y_pred)
+    # 仅在全部真实值远离 0 时才安全计算 MAPE
+    mape = mean_absolute_percentage_error(y_true, y_pred) * 100.0
+    print(f"[{name:16s}] MAE={mae:6.2f} | RMSE={rmse:6.2f} | R2={r2:6.4f} | MAPE={mape:5.1f}%")
+
+
+# === 实验一：车速与制动距离（展示残差诊断如何发现二次非线性漏拟合） ===
+rng = np.random.default_rng(42)
+speed = rng.uniform(10.0, 120.0, size=250).reshape(-1, 1)
+# 真实物理过程含反应距离 (线性) + 制动距离 (二次) + 观测噪声
+stopping_dist = 0.25 * speed.ravel() + 0.006 * (speed.ravel() ** 2) + rng.normal(0, 3.5, size=250)
+
+X_tr, X_te, y_tr, y_te = train_test_split(speed, stopping_dist, test_size=0.2, random_state=42)
+
+lin_model = LinearRegression().fit(X_tr, y_tr)
+poly_model = make_pipeline(PolynomialFeatures(degree=2, include_bias=False), LinearRegression()).fit(X_tr, y_tr)
+
+lin_pred = lin_model.predict(X_te)
+poly_pred = poly_model.predict(X_te)
+print("--- 实验一：制动距离建模对比 ---")
+evaluate_regression(y_te, lin_pred, "1阶线性模型")
+evaluate_regression(y_te, poly_pred, "2阶多项式模型")
+
+# 检查高低速两端 vs 中速段的平均残差，量化 U 形残差模式
+residuals_lin = y_te - lin_pred
+mid_mask = (X_te.ravel() >= 45) & (X_te.ravel() <= 85)
+print(f"1阶线性模型残差均值 -> 中速段: {residuals_lin[mid_mask].mean():+.2f}, 两端: {residuals_lin[~mid_mask].mean():+.2f}\n")
+
+
+# === 实验二：高维多重共线性下 OLS 系数崩溃 vs RidgeCV / LassoCV 正则化 ===
+n_samples = 200
+z1 = rng.normal(size=n_samples)
+z2 = rng.normal(size=n_samples)
+# 构造 8 维特征：前 3 列与 z1 高度共线，第 4-5 列与 z2 高度共线，后 3 列纯噪声
+X_collinear = np.column_stack([
+    z1,
+    z1 + rng.normal(0, 0.01, n_samples),
+    z1 + rng.normal(0, 0.01, n_samples),
+    z2,
+    z2 + rng.normal(0, 0.01, n_samples),
+    rng.normal(size=n_samples),
+    rng.normal(size=n_samples),
+    rng.normal(size=n_samples),
+])
+y_collinear = 4.0 * z1 - 3.0 * z2 + 20.0 + rng.normal(0, 1.0, n_samples)
+
+Xc_tr, Xc_te, yc_tr, yc_te = train_test_split(X_collinear, y_collinear, test_size=0.25, random_state=42)
+
+alphas = np.logspace(-3, 3, 50)
+ols_pipe = make_pipeline(StandardScaler(), LinearRegression()).fit(Xc_tr, yc_tr)
+ridge_pipe = make_pipeline(StandardScaler(), RidgeCV(alphas=alphas)).fit(Xc_tr, yc_tr)
+lasso_pipe = make_pipeline(StandardScaler(), LassoCV(alphas=alphas, cv=5, random_state=42)).fit(Xc_tr, yc_tr)
+
+print("--- 实验二：强共线性场景对比 ---")
+evaluate_regression(yc_te, ols_pipe.predict(Xc_te), "OLS 无正则化")
+evaluate_regression(yc_te, ridge_pipe.predict(Xc_te), "RidgeCV (L2)")
+evaluate_regression(yc_te, lasso_pipe.predict(Xc_te), "LassoCV (L1)")
+
+print("\n估计出的标准化系数对比:")
+print("OLS 系数  :", np.round(ols_pipe.named_steps["linearregression"].coef_, 2))
+print("Ridge 系数:", np.round(ridge_pipe.named_steps["ridgecv"].coef_, 2))
+print("Lasso 系数:", np.round(lasso_pipe.named_steps["lassocv"].coef_, 2))
+print(f"RidgeCV 最优 alpha={ridge_pipe.named_steps['ridgecv'].alpha_:.3f}, "
+      f"LassoCV 最优 alpha={lasso_pipe.named_steps['lassocv'].alpha_:.4f}")
+```
+
+运行实验二时，你会亲眼看到 OLS 在强共线特征组 `[0, 1, 2]` 上疯狂震荡出类似 `[+18.4, -22.1, +7.6]` 这样相互抵消的荒谬大权重，稍微换一个随机种子切分训练集，系数甚至会完全反转正负号；而 `RidgeCV` 把前三个共线特征的权重稳稳平摊在 `1.3` 左右，`LassoCV` 则干脆挑出核心代表列并把后三个噪声列压回 `0.00`。
+
+弄懂了线性模型的矩阵求逆、残差诊断与 L2 权重收缩，我们也就拿到了通往深度神经网络的第一把钥匙：当特征与目标之间的关系高度非线性、且输入从低维表格变成高维像素矩阵时，单层仿射变换不再够用，我们需要把多层线性变换与非线性激活函数堆叠起来，用反向传播和自适应优化器去求解非凸优化问题。下一篇笔记我们正式进入深度神经网络核心机制。
+
+## 参考资料
+
+1. Hoerl, A. E., & Kennard, R. W. (1970). Ridge Regression: Biased Estimation for Nonorthogonal Problems. *Technometrics*, 12(1), 55–67. [https://doi.org/10.1080/00401706.1970.10488634](https://doi.org/10.1080/00401706.1970.10488634)
+2. Tibshirani, R. (1996). Regression Shrinkage and Selection via the Lasso. *Journal of the Royal Statistical Society: Series B (Methodological)*, 58(1), 267–288. [https://doi.org/10.1111/j.2517-6161.1996.tb02080.x](https://doi.org/10.1111/j.2517-6161.1996.tb02080.x)
+3. Hyndman, R. J., & Koehler, A. B. (2006). Another look at measures of forecast accuracy. *International Journal of Forecasting*, 22(4), 679–688. [https://doi.org/10.1016/j.ijforecast.2006.03.001](https://doi.org/10.1016/j.ijforecast.2006.03.001)
+4. Pedregosa, F., Varoquaux, G., Gramfort, A., et al. (2011). Scikit-learn: Machine Learning in Python. *Journal of Machine Learning Research*, 12(85), 2825–2830. [http://www.jmlr.org/papers/v12/pedregosa11a.html](http://www.jmlr.org/papers/v12/pedregosa11a.html)
+5. Scikit-learn Developers. Model evaluation: quantifying the quality of predictions. *Scikit-learn Official Documentation*. [https://scikit-learn.org/stable/model_evaluation.html](https://scikit-learn.org/stable/model_evaluation.html)

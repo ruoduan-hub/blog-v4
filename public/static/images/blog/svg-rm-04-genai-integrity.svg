@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#312E81"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="960" height="470" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="960" height="68" rx="12" fill="#FFFFFF"/>
+  <line x1="0" y1="68" x2="960" y2="68" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#0F172A">生成式 AI 科研合规五条铁律与 Source-to-Claim 证据链</text>
+  <text x="26" y="52" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">流畅 ≠ 真实，合理 ≠ 可复现：GPT-3.5 虚构 55% 文献，GPT-4 仍虚构 18% (Walters &amp; Wilder 2023)</text>
+  <rect x="782" y="19" width="154" height="30" rx="15" fill="#EEF2FF" stroke="#312E81" stroke-width="1.2"/>
+  <text x="859" y="38.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#312E81">Research-Methods</text>
+  <rect x="28.0" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="28.0" y="94" width="285.3333333333333" height="30" rx="10" fill="#FFF1F2"/>
+  <rect x="28.0" y="114" width="285.3333333333333" height="10" fill="#FFF1F2"/>
+  <line x1="28.0" y1="124" x2="313.3333333333333" y2="124" stroke="#E11D48" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="40.0" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#E11D48">VERIFY 核验</text>
+  <text x="303.3333333333333" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#E11D48">Rule 1</text>
+  <text x="40.0" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">所有引用必须溯源原始 DOI</text>
+  <text x="40.0" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">逐句核对实验条件与样本量</text>
+  <text x="40.0" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">绝不采信未查证的 AI 摘要</text>
+  <line x1="315.3333333333333" y1="161" x2="335.3333333333333" y2="161" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="337.3333333333333" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="337.3333333333333" y="94" width="285.3333333333333" height="30" rx="10" fill="#FFFBEB"/>
+  <rect x="337.3333333333333" y="114" width="285.3333333333333" height="10" fill="#FFFBEB"/>
+  <line x1="337.3333333333333" y1="124" x2="622.6666666666666" y2="124" stroke="#D97706" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="349.3333333333333" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#D97706">PROTECT 保护</text>
+  <text x="612.6666666666666" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#D97706">Rule 2</text>
+  <text x="349.3333333333333" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">严禁上传受试者访谈/隐私图</text>
+  <text x="349.3333333333333" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">禁止泄露未公开代码与 GPS</text>
+  <text x="349.3333333333333" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">敏感数据仅限本地离线环境</text>
+  <line x1="624.6666666666666" y1="161" x2="644.6666666666666" y2="161" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="646.6666666666666" y="94" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="646.6666666666666" y="94" width="285.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="646.6666666666666" y="114" width="285.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="646.6666666666666" y1="124" x2="932.0" y2="124" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="658.6666666666666" y="114" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">DISCLOSE 披露</text>
+  <text x="922.0" y="114" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">Rule 3</text>
+  <text x="658.6666666666666" y="144" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">遵循 COPE/UKRIO/ICMJE 规范</text>
+  <text x="658.6666666666666" y="163" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">AI 不可署名，须声明辅助范围</text>
+  <text x="658.6666666666666" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">记录模型版本与关键提示词</text>
+  <path d="M 789.3333333333334 228 L 789.3333333333334 248 L 170.66666666666666 248 L 170.66666666666666 266" fill="none" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="28.0" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="28.0" y="268" width="285.3333333333333" height="30" rx="10" fill="#EFF6FF"/>
+  <rect x="28.0" y="288" width="285.3333333333333" height="10" fill="#EFF6FF"/>
+  <line x1="28.0" y1="298" x2="313.3333333333333" y2="298" stroke="#2563EB" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="40.0" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#2563EB">OWN 担责</text>
+  <text x="303.3333333333333" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#2563EB">Rule 4</text>
+  <text x="40.0" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">人类主导选题、方法与统计推断</text>
+  <text x="40.0" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">对所有代码与结论负全责</text>
+  <text x="40.0" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">警惕“缺乏证据 ≠ 研究缺口”</text>
+  <line x1="315.3333333333333" y1="335" x2="335.3333333333333" y2="335" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="337.3333333333333" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="337.3333333333333" y="268" width="285.3333333333333" height="30" rx="10" fill="#F0FDFA"/>
+  <rect x="337.3333333333333" y="288" width="285.3333333333333" height="10" fill="#F0FDFA"/>
+  <line x1="337.3333333333333" y1="298" x2="622.6666666666666" y2="298" stroke="#0D9488" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="349.3333333333333" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#0D9488">REPRODUCE 复现</text>
+  <text x="612.6666666666666" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#0D9488">Rule 5</text>
+  <text x="349.3333333333333" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">留存 Prompt 迭代与决策日志</text>
+  <text x="349.3333333333333" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">合成数据仅用于流水线测试</text>
+  <text x="349.3333333333333" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">绝不把合成数据当实证证据</text>
+  <line x1="624.6666666666666" y1="335" x2="644.6666666666666" y2="335" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="646.6666666666666" y="268" width="285.3333333333333" height="134" rx="10" fill="#FFFFFF" stroke="#312E81" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="646.6666666666666" y="268" width="285.3333333333333" height="30" rx="10" fill="#EEF2FF"/>
+  <rect x="646.6666666666666" y="288" width="285.3333333333333" height="10" fill="#EEF2FF"/>
+  <line x1="646.6666666666666" y1="298" x2="932.0" y2="298" stroke="#312E81" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="658.6666666666666" y="288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700" fill="#312E81">证据矩阵核查</text>
+  <text x="922.0" y="288" text-anchor="end" font-family="monospace" font-size="11" font-weight="700" fill="#312E81">Matrix</text>
+  <text x="658.6666666666666" y="318" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">Source/DOI | 场景 | 方法 | 结果</text>
+  <text x="658.6666666666666" y="337" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">| 局限性 | 我的主张 | 已核实?</text>
+  <text x="658.6666666666666" y="356" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" fill="#0F172A">无源主张一律删除或降级措辞</text>
+  <rect x="24" y="428" width="912" height="28" rx="6" fill="#F1F5F9"/>
+  <text x="480.0" y="446" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600" fill="#475569">合规底线：GenAI 可用于结构化批判审稿、术语梳理与测试代码草稿，不可替代一手文献核验与伦理审批</text>
+</svg>
