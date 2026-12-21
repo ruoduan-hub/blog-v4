@@ -17,11 +17,12 @@ export type SiteStackNote = {
 export const profile = {
   name: 'Chad',
   handle: 'ruoduan-hub',
-  title: 'Web全栈开发工程师',
+  title: 'AI Agent 开发工程师',
   email: 'z.ruoduan@gmail.com',
   location: 'China',
-  intro: '记录 Web 开发、工程化、Node.js、Python、部署和个人探索的技术实验室。',
+  intro: '聚焦 AI Agent 架构、工具调用与多智能体编排，记录评估方法、上下文工程与系统落地实验。',
   quote: '我们逆水行舟，奋力向前，直至被推回到往昔岁月。',
+  focusAreas: ['Agent 架构与编排', 'Tool Use · MCP', 'Context & Eval', '全栈工程落地'],
   socialLinks: [
     { label: 'GitHub', href: 'https://github.com/ruoduan-hub' },
     { label: '知乎', href: 'https://www.zhihu.com/people/ruoduan/activities' },
@@ -31,15 +32,22 @@ export const profile = {
       href: 'https://www.douyin.com/user/MS4wLjABAAAAfI8zw_OOjs8BNCdbVEjadn0mvib_BH8aZVlMEozfKt7tgufYvaxtzCT2Ik9OaYY_',
     },
   ] satisfies SocialLink[],
-  interests: ['Coding', '音乐', '吉他', '民谣', '游戏'],
+  interests: ['AI Agent', 'Coding', '吉他', '民谣', '游戏'],
   skills: {
-    languages: ['TypeScript & JavaScript', 'Python', 'HTML & CSS', 'Bash Script', 'C', 'Dart'],
-    frontend: ['React', 'Vue', 'Electron', 'Flutter GetX', 'WeChat Mini Program'],
-    backend: ['NestJS', 'Express.js', 'Django', 'Flask', 'Puppeteer', 'NumPy & Pandas'],
-    ops: ['Docker & Docker Compose', 'Linux Develop', 'MySQL', 'SQLite', 'MongoDB', 'Serverless'],
+    aiAgent: [
+      'Agent Architecture',
+      'Tool Use & MCP',
+      'Multi-Agent Orchestration',
+      'RAG & Context Engineering',
+      'LLM Eval & Prompting',
+    ],
+    languages: ['Python', 'TypeScript', 'R', 'SQL', 'Bash'],
+    engineering: ['Next.js', 'Node.js & NestJS', 'FastAPI & Flask', 'Docker', 'Linux & Serverless'],
+    dataAndMl: ['PyTorch & Transformers', 'NumPy & Pandas', 'Tidyverse', 'SQLite & Vector Stores'],
   },
   siteHistory: [
-    '2026年6月26日(Vibe Coding) ClaudeCode、Codex、接力完成BlogV4 —— Nextjs全新技术架构迁移',
+    '2026年12月 升级 Next.js 16 与 Oxc 工具链，优化 Precision Mineral Lab 视觉与性能，聚焦 AI Agent 工程记录',
+    '2026年6月26日(Vibe Coding) ClaudeCode、Codex 接力完成 BlogV4：Next.js 全新技术架构迁移',
     '2024年6月14日 use loremflickr.com | rm unsplash',
     '2024年03月08日 Comment use Gitalk（Leancloud 节点关闭数据丢失）',
     '2024年02月18日 更新 Avatar & Guitar Video',
@@ -62,7 +70,8 @@ export const profile = {
   siteStackNotes: [
     {
       title: '当前版本',
-      description: 'Next.js、TypeScript、Contentlayer、Tailwind CSS、shadcn/ui、Gitalk。',
+      description:
+        'Next.js 16、React 19、TypeScript、Contentlayer2、Tailwind CSS v4、Oxc、Giscus。',
     },
     {
       title: '旧站能力',

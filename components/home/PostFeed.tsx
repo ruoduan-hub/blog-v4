@@ -9,43 +9,40 @@ type PostFeedProps = {
   posts: CoreContent<Blog>[]
 }
 
-function PostFeedItem({ index, post }: { index: number; post: CoreContent<Blog> }) {
+function PostFeedItem({ post }: { post: CoreContent<Blog> }) {
   const { slug, date, title, summary, tags } = post
 
   return (
-    <li
-      className="animate-item-reveal py-8 opacity-0"
-      style={{ animationDelay: `${index * 60}ms` }}
-    >
-      <article className="grid gap-4 md:grid-cols-[132px_1fr] md:items-start">
+    <li className="py-7">
+      <article className="grid gap-3 md:grid-cols-[132px_1fr] md:items-baseline md:gap-6">
         <time
           dateTime={date}
-          className="text-sm font-medium text-gray-500 dark:text-gray-400"
+          className="font-mono text-xs leading-6 font-medium text-gray-600 tabular-nums dark:text-gray-400"
           suppressHydrationWarning
         >
           {formatDate(date, siteMetadata.locale)}
         </time>
-        <div>
-          <h2 className="text-2xl leading-8 font-semibold tracking-normal">
-            <Link href={`/blog/${slug}`} className="text-gray-950 dark:text-gray-50">
+        <div className="min-w-0">
+          <h3 className="text-xl leading-7 font-semibold tracking-[-0.015em]">
+            <Link
+              href={`/blog/${slug}`}
+              className="hover:text-primary-600 dark:hover:text-primary-400 text-gray-950 transition-colors dark:text-gray-50"
+            >
               {title}
             </Link>
-          </h2>
-          <div className="mt-2 flex flex-wrap">
-            {tags.map((tag) => (
-              <Tag key={tag} text={tag} />
-            ))}
-          </div>
-          {summary && (
-            <p className="mt-4 text-sm leading-7 text-gray-600 dark:text-gray-400">{summary}</p>
+          </h3>
+          {tags.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {tags.map((tag) => (
+                <Tag key={tag} text={tag} />
+              ))}
+            </div>
           )}
-          <Link
-            href={`/blog/${slug}`}
-            className="mt-4 inline-flex text-sm font-medium text-gray-950 underline underline-offset-4 dark:text-gray-50"
-            aria-label={`阅读文章：${title}`}
-          >
-            继续阅读
-          </Link>
+          {summary && (
+            <p className="mt-3 line-clamp-2 max-w-[65ch] text-sm leading-7 text-gray-600 dark:text-gray-400">
+              {summary}
+            </p>
+          )}
         </div>
       </article>
     </li>
@@ -54,13 +51,13 @@ function PostFeedItem({ index, post }: { index: number; post: CoreContent<Blog> 
 
 export function PostFeed({ posts }: PostFeedProps) {
   if (!posts.length) {
-    return <p className="py-10 text-sm text-gray-500 dark:text-gray-400">还没有文章。</p>
+    return <p className="py-10 text-sm text-gray-600 dark:text-gray-400">还没有文章。</p>
   }
 
   return (
     <ul className="divide-y divide-gray-200 dark:divide-gray-800">
-      {posts.map((post, index) => (
-        <PostFeedItem key={post.slug} index={index} post={post} />
+      {posts.map((post) => (
+        <PostFeedItem key={post.slug} post={post} />
       ))}
     </ul>
   )

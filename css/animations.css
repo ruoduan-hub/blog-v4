@@ -1,61 +1,41 @@
-/* ── Page Transition ── */
+/* Subtle page transition: never traps LCP content at opacity 0 */
 @keyframes page-enter {
   from {
-    opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(3px);
   }
   to {
-    opacity: 1;
     transform: translateY(0);
   }
 }
 
 .page-transition {
-  animation: page-enter 0.15s cubic-bezier(0.25, 0.1, 0.25, 1) both;
+  animation: page-enter 0.16s cubic-bezier(0.25, 0.1, 0.25, 1) both;
 }
 
-/* ── Staggered item reveal ── */
-@keyframes item-reveal {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-item-reveal {
-  opacity: 0;
-  animation: item-reveal 0.35s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
-}
-
-/* ── Hero staggered reveal ── */
-@keyframes hero-reveal {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-hero-reveal {
-  opacity: 0;
-  animation: hero-reveal 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
-}
-
-/* ── Scroll reveal ── */
+/* Gentle scroll-triggered lift for below-the-fold sections */
 @keyframes scroll-reveal {
   from {
-    opacity: 0;
-    transform: translateY(24px);
+    opacity: 0.72;
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* Respect user motion preferences across the entire site */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

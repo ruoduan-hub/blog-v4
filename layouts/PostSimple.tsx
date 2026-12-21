@@ -6,7 +6,6 @@ import Comments from '@/components/Comments'
 import { SupportPanel } from '@/components/SupportPanel'
 import Link from '@/components/Link'
 import PageTitle from '@/components/PageTitle'
-import SectionContainer from '@/components/SectionContainer'
 import siteMetadata from '@/data/siteMetadata'
 import ScrollTopAndComment from '@/components/ScrollTopAndComment'
 
@@ -17,68 +16,96 @@ interface LayoutProps {
   prev?: { path: string; title: string }
 }
 
-export default function PostLayout({ content, next, prev, children }: LayoutProps) {
-  const { path, slug, date, title } = content
+function getReadingMinutes(readingTime: unknown): number | null {
+  if (
+    readingTime &&
+    typeof readingTime === 'object' &&
+    'minutes' in readingTime &&
+    typeof (readingTime as { minutes?: unknown }).minutes === 'number'
+  ) {
+    return Math.max(1, Math.ceil((readingTime as { minutes: number }).minutes))
+  }
+  return null
+}
+
+export default function PostSimple({ content, next, prev, children }: LayoutProps) {
+  const { slug, date, title, readingTime } = content
+  const readingMinutes = getReadingMinutes(readingTime)
 
   return (
-    <SectionContainer>
+    <>
       <ScrollTopAndComment />
-      <article>
-        <div>
-          <header>
-            <div className="space-y-1 border-b border-gray-200 pb-10 text-center dark:border-gray-700">
-              <dl>
+      <article className="mx-auto max-w-[68ch] py-6 md:py-8">
+        <header className="space-y-3 border-b border-gray-200 pb-7 dark:border-gray-800">
+          <dl className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-gray-600 tabular-nums dark:text-gray-400">
+            <div>
+              <dt className="sr-only">发布时间</dt>
+              <dd>
+                <time dateTime={date}>{formatDate(date, siteMetadata.locale)}</time>
+              </dd>
+            </div>
+            {readingMinutes !== null && (
+              <>
+                <span aria-hidden="true" className="text-gray-300 dark:text-gray-700">
+                  ·
+                </span>
                 <div>
-                  <dt className="sr-only">发布时间</dt>
-                  <dd className="text-base leading-6 font-medium text-gray-500 dark:text-gray-400">
-                    <time dateTime={date}>{formatDate(date, siteMetadata.locale)}</time>
-                  </dd>
+                  <dt className="sr-only">预计阅读时间</dt>
+                  <dd>{`约 ${readingMinutes} 分钟阅读`}</dd>
                 </div>
-              </dl>
-              <div>
-                <PageTitle>{title}</PageTitle>
-              </div>
-            </div>
-          </header>
-          <div className="divide-y divide-gray-200 pb-8 dark:divide-gray-700">
-            <div className="pb-8">
-              <div className="prose dark:prose-invert max-w-none pt-10 pb-8">{children}</div>
-            </div>
-            {siteMetadata.comments && (
-              <div className="pt-8 pb-8 text-center text-gray-700 dark:text-gray-300" id="comment">
-                <Comments slug={slug} title={title} />
-              </div>
+              </>
             )}
-            <SupportPanel />
-            <footer>
-              <div className="flex flex-col text-sm font-medium sm:flex-row sm:justify-between sm:text-base">
+          </dl>
+          <PageTitle>{title}</PageTitle>
+        </header>
+
+        <div className="divide-y divide-gray-200 pb-8 dark:divide-gray-800">
+          <div className="prose dark:prose-invert max-w-none pt-8 pb-10">{children}</div>
+
+          {siteMetadata.comments && (
+            <div className="pt-8 pb-8 text-center text-gray-700 dark:text-gray-300" id="comment">
+              <Comments slug={slug} title={title} />
+            </div>
+          )}
+
+          <SupportPanel />
+
+          {(prev?.path || next?.path) && (
+            <footer className="pt-8">
+              <div className="grid gap-3 sm:grid-cols-2">
                 {prev && prev.path && (
-                  <div className="pt-4 xl:pt-8">
-                    <Link
-                      href={`/${prev.path}`}
-                      className="text-primary-500 hover:text-primary-600 dark:hover:text-primary-400"
-                      aria-label={`上一篇：${prev.title}`}
-                    >
-                      &larr; {prev.title}
-                    </Link>
-                  </div>
+                  <Link
+                    href={`/${prev.path}`}
+                    className="group hover:border-primary-300 dark:hover:border-primary-800 rounded-lg border border-gray-200 bg-white p-4 transition-colors hover:bg-gray-50/70 dark:border-gray-800 dark:bg-gray-950 dark:hover:bg-gray-900/60"
+                    aria-label={`上一篇：${prev.title}`}
+                  >
+                    <span className="text-xs font-medium text-gray-600 dark:text-gray-400">
+                      ← 上一篇
+                    </span>
+                    <p className="group-hover:text-primary-700 dark:group-hover:text-primary-400 mt-1 line-clamp-2 text-sm font-medium text-gray-800 transition-colors dark:text-gray-200">
+                      {prev.title}
+                    </p>
+                  </Link>
                 )}
                 {next && next.path && (
-                  <div className="pt-4 xl:pt-8">
-                    <Link
-                      href={`/${next.path}`}
-                      className="text-primary-500 hover:text-primary-600 dark:hover:text-primary-400"
-                      aria-label={`下一篇：${next.title}`}
-                    >
-                      {next.title} &rarr;
-                    </Link>
-                  </div>
+                  <Link
+                    href={`/${next.path}`}
+                    className="group hover:border-primary-300 dark:hover:border-primary-800 rounded-lg border border-gray-200 bg-white p-4 text-left transition-colors hover:bg-gray-50/70 sm:text-right dark:border-gray-800 dark:bg-gray-950 dark:hover:bg-gray-900/60"
+                    aria-label={`下一篇：${next.title}`}
+                  >
+                    <span className="text-xs font-medium text-gray-600 dark:text-gray-400">
+                      下一篇 →
+                    </span>
+                    <p className="group-hover:text-primary-700 dark:group-hover:text-primary-400 mt-1 line-clamp-2 text-sm font-medium text-gray-800 transition-colors dark:text-gray-200">
+                      {next.title}
+                    </p>
+                  </Link>
                 )}
               </div>
             </footer>
-          </div>
+          )}
         </div>
       </article>
-    </SectionContainer>
+    </>
   )
 }

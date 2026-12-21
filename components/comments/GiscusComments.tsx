@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTheme } from 'next-themes'
 
 type GiscusCommentsProps = {
@@ -40,13 +40,12 @@ export function GiscusComments(_props: GiscusCommentsProps) {
   const { repo, repoId, category, categoryId, missing } = getGiscusConfig()
   const { resolvedTheme } = useTheme()
   const theme = getGiscusTheme(resolvedTheme)
-  const themeRef = useRef(theme)
-  themeRef.current = theme
+  const initialThemeRef = useRef(theme)
 
-  // Sync theme to Giscus whenever resolvedTheme changes
+  // Sync theme to Giscus whenever theme changes
   useEffect(() => {
-    sendGiscusTheme(themeRef.current)
-  }, [resolvedTheme])
+    sendGiscusTheme(theme)
+  }, [theme])
 
   // Load Giscus script
   useEffect(() => {
@@ -66,7 +65,7 @@ export function GiscusComments(_props: GiscusCommentsProps) {
     script.setAttribute('data-reactions-enabled', '1')
     script.setAttribute('data-emit-metadata', '0')
     script.setAttribute('data-input-position', 'bottom')
-    script.setAttribute('data-theme', themeRef.current)
+    script.setAttribute('data-theme', initialThemeRef.current)
     script.setAttribute('data-lang', 'zh-CN')
     script.setAttribute('crossorigin', 'anonymous')
     script.async = true

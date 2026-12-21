@@ -2,22 +2,34 @@ import Link from '@/components/Link'
 
 export default function NotFound() {
   return (
-    <div className="flex flex-col items-start justify-start md:mt-24 md:flex-row md:items-center md:justify-center md:space-x-6">
-      <div className="space-x-2 pt-6 pb-8 md:space-y-5">
-        <h1 className="text-6xl leading-9 font-extrabold tracking-tight text-gray-900 md:border-r-2 md:px-6 md:text-8xl md:leading-14 dark:text-gray-100">
+    <section className="flex flex-col items-start justify-start gap-6 py-16 md:mt-16 md:flex-row md:items-center md:justify-center md:gap-10">
+      <div className="md:border-r md:border-border md:pr-10">
+        <h1 className="font-mono text-6xl font-semibold tracking-tight text-foreground tabular-nums md:text-7xl">
           404
         </h1>
       </div>
-      <div className="max-w-md">
-        <p className="mb-4 text-xl leading-normal font-bold md:text-2xl">页面未找到</p>
-        <p className="mb-8">你访问的页面不存在，但首页还有很多精彩内容。</p>
-        <Link
-          href="/"
-          className="focus:shadow-outline-blue inline rounded-lg border border-transparent bg-blue-600 px-4 py-2 text-sm leading-5 font-medium text-white shadow-xs transition-colors duration-150 hover:bg-blue-700 focus:outline-hidden dark:hover:bg-blue-500"
-        >
-          返回首页
-        </Link>
+      <div className="max-w-md space-y-4">
+        <h2 className="text-xl font-semibold tracking-tight text-foreground md:text-2xl">
+          页面未找到
+        </h2>
+        <p className="text-sm leading-6 text-muted-foreground md:text-base">
+          你访问的链接可能已调整或不再存在，可以从首页或文章列表继续浏览。
+        </p>
+        <div className="flex flex-wrap items-center gap-3 pt-2">
+          <Link
+            href="/"
+            className="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            返回首页
+          </Link>
+          <Link
+            href="/blog"
+            className="inline-flex items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            浏览文章
+          </Link>
+        </div>
       </div>
-    </div>
+    </section>
   )
 }

@@ -7,10 +7,19 @@ export default function ProgressBar() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const barRef = useRef<HTMLDivElement>(null)
+  const routeKey = `${pathname}?${searchParams.toString()}`
+  const prevRouteRef = useRef(routeKey)
 
   useEffect(() => {
+    if (prevRouteRef.current === routeKey) return
+    prevRouteRef.current = routeKey
+
     const bar = barRef.current
     if (!bar) return
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return
+    }
 
     let cancelled = false
 
@@ -47,12 +56,13 @@ export default function ProgressBar() {
     return () => {
       cancelled = true
     }
-  }, [pathname, searchParams])
+  }, [routeKey])
 
   return (
     <div
       ref={barRef}
-      className="bg-primary-500 pointer-events-none fixed top-0 right-0 left-0 z-[9999] h-[2px] origin-left"
+      aria-hidden="true"
+      className="bg-primary-500 pointer-events-none fixed top-0 right-0 left-0 z-50 h-[2px] origin-left"
       style={{ transform: 'scaleX(0)', opacity: '0' }}
     />
   )

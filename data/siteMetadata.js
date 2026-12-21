@@ -2,7 +2,7 @@ const siteMetadata = {
   title: "Chad's Blog",
   author: 'Chad',
   headerTitle: 'Chad Lab',
-  description: '若端的个人技术实验室，记录前端、工程化、Node.js、Python 和探索实践。',
+  description: '若端的个人技术实验室，聚焦 AI Agent 架构、工具调用、多智能体协同、评估与工程实践。',
   language: 'zh-cn',
   theme: 'system',
   siteUrl: 'https://www.ruoduan.cn',

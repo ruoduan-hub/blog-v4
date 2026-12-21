@@ -12,6 +12,7 @@ export function ProseIframe({ className, title, ...props }: ProseIframeProps) {
         {...props}
         title={title || '嵌入内容'}
         loading={props.loading || 'lazy'}
+        sandbox={props.sandbox ?? 'allow-scripts allow-same-origin allow-popups'}
         className={['block max-w-full', className].filter(Boolean).join(' ')}
       />
     </span>

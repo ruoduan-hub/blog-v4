@@ -1,4 +1,4 @@
-# Chad Lab 
+# Chad Lab
 
 若端的个人博客，基于 Next.js、TypeScript、Contentlayer、Tailwind CSS 和 shadcn/ui 构建。
 

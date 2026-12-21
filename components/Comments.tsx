@@ -1,10 +1,18 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { MessageCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { GiscusComments } from '@/components/comments/GiscusComments'
 import siteMetadata from '@/data/siteMetadata'
+
+const GiscusComments = dynamic(
+  () => import('@/components/comments/GiscusComments').then((mod) => mod.GiscusComments),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-gray-500 dark:text-gray-400">正在加载评论区...</p>,
+  }
+)
 
 export default function Comments({ slug, title }: { slug: string; title?: string }) {
   const [loadComments, setLoadComments] = useState(false)
@@ -26,7 +34,7 @@ export default function Comments({ slug, title }: { slug: string; title?: string
           onClick={() => setLoadComments(true)}
           className="gap-2"
         >
-          <MessageCircle className="size-4" aria-hidden="true" />
+          <MessageCircle className="size-4" strokeWidth={1.75} aria-hidden="true" />
           加载评论
         </Button>
       )}

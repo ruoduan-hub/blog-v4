@@ -53,7 +53,7 @@ export function ProseImage({
 
   // Fallback for legacy images without known dimensions
   return (
-    // eslint-disable-next-line @next/next/no-img-element
+    // oxlint-disable-next-line nextjs/no-img-element
     <img
       {...props}
       alt={alt}

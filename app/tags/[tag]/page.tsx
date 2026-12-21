@@ -6,7 +6,8 @@ import ListLayout from '@/layouts/ListLayoutWithTags'
 import { allBlogs } from 'contentlayer/generated'
 import tagData from 'app/tag-data.json'
 import { genPageMetadata } from 'app/seo'
-import { Metadata } from 'next'
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
 
 const POSTS_PER_PAGE = 5
 
@@ -17,7 +18,7 @@ export async function generateMetadata(props: {
   const tag = normalizeTagParam(params.tag)
   return genPageMetadata({
     title: tag,
-    description: `${siteMetadata.title} ${tag} tagged content`,
+    description: `${siteMetadata.title} 关于 ${tag} 的技术文章`,
     alternates: {
       canonical: './',
       types: {
@@ -38,21 +39,28 @@ export const generateStaticParams = async () => {
 export default async function TagPage(props: { params: Promise<{ tag: string }> }) {
   const params = await props.params
   const tag = normalizeTagParam(params.tag)
-  const title = tag[0].toUpperCase() + tag.split(' ').join('-').slice(1)
   const filteredPosts = allCoreContent(
     sortPosts(allBlogs.filter((post) => post.tags && post.tags.map((t) => slug(t)).includes(tag)))
   )
+
+  if (filteredPosts.length === 0) {
+    return notFound()
+  }
+
+  const title = tag ? tag[0].toUpperCase() + tag.split(' ').join('-').slice(1) : ''
   const totalPages = Math.ceil(filteredPosts.length / POSTS_PER_PAGE)
-  const initialDisplayPosts = filteredPosts.slice(0, POSTS_PER_PAGE)
+  const displayPosts = filteredPosts.slice(0, POSTS_PER_PAGE)
   const pagination = {
     currentPage: 1,
-    totalPages: totalPages,
+    totalPages,
+    basePath: `tags/${tagToRouteParam(tag)}`,
   }
 
   return (
     <ListLayout
-      posts={filteredPosts}
-      initialDisplayPosts={initialDisplayPosts}
+      posts={displayPosts}
+      currentPath={`/tags/${tag}`}
+      currentTag={tag}
       pagination={pagination}
       title={title}
     />

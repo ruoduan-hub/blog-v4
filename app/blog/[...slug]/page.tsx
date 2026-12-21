@@ -1,8 +1,7 @@
 import 'css/prism.css'
-import 'katex/dist/katex.css'
 
-import PageTitle from '@/components/PageTitle'
 import { components } from '@/components/MDXComponents'
+import { KatexStylesLoader } from '@/components/mdx/KatexStylesLoader'
 import { MDXLayoutRenderer } from '@/lib/mdx/mdx-layout-renderer'
 import { sortPosts, coreContent, allCoreContent } from '@/lib/content/core.mjs'
 import { allBlogs, allAuthors } from 'contentlayer/generated'
@@ -10,7 +9,7 @@ import type { Authors, Blog } from 'contentlayer/generated'
 import PostSimple from '@/layouts/PostSimple'
 import PostLayout from '@/layouts/PostLayout'
 import PostBanner from '@/layouts/PostBanner'
-import { Metadata } from 'next'
+import type { Metadata } from 'next'
 import siteMetadata from '@/data/siteMetadata'
 import { notFound } from 'next/navigation'
 
@@ -20,6 +19,8 @@ const layouts = {
   PostLayout,
   PostBanner,
 }
+
+type BlogWithMath = Blog & { hasMath?: boolean }
 
 export async function generateMetadata(props: {
   params: Promise<{ slug: string[] }>
@@ -58,7 +59,7 @@ export async function generateMetadata(props: {
       title: post.title,
       description: post.summary,
       siteName: siteMetadata.title,
-      locale: 'en_US',
+      locale: 'zh_CN',
       type: 'article',
       publishedTime: publishedAt,
       modifiedTime: modifiedAt,
@@ -83,7 +84,7 @@ export default async function Page(props: { params: Promise<{ slug: string[] }> 
   const params = await props.params
   const slug = decodeURI(params.slug.join('/'))
   // Filter out drafts in production
-  const sortedCoreContents = allCoreContent(sortPosts(allBlogs))
+  const sortedCoreContents = allCoreContent(sortPosts([...allBlogs]))
   const postIndex = sortedCoreContents.findIndex((p) => p.slug === slug)
   if (postIndex === -1) {
     return notFound()
@@ -91,25 +92,30 @@ export default async function Page(props: { params: Promise<{ slug: string[] }> 
 
   const prev = sortedCoreContents[postIndex + 1]
   const next = sortedCoreContents[postIndex - 1]
-  const post = allBlogs.find((p) => p.slug === slug) as Blog
-  const authorList = post?.authors || ['default']
+  const post = allBlogs.find((p) => p.slug === slug) as BlogWithMath | undefined
+  if (!post) {
+    return notFound()
+  }
+
+  const authorList = post.authors || ['default']
   const authorDetails = authorList.map((author) => {
     const authorResults = allAuthors.find((p) => p.slug === author)
     return coreContent(authorResults as Authors)
   })
   const mainContent = coreContent(post)
-  const jsonLd = post.structuredData
-  jsonLd['author'] = authorDetails.map((author) => {
-    return {
+  const jsonLd = {
+    ...post.structuredData,
+    author: authorDetails.map((author) => ({
       '@type': 'Person',
       name: author.name,
-    }
-  })
+    })),
+  }
 
   const Layout = layouts[post.layout || defaultLayout]
 
   return (
     <>
+      {post.hasMath && <KatexStylesLoader />}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}

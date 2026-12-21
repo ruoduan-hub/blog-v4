@@ -1,89 +1,134 @@
 'use client'
 
-import { Dialog, DialogPanel, Transition, TransitionChild } from '@headlessui/react'
-import { Fragment, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Menu, X } from 'lucide-react'
 import Link from './Link'
 import headerNavLinks from '@/data/headerNavLinks'
 
 const MobileNav = () => {
   const [navShow, setNavShow] = useState(false)
+  const titleId = useId()
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
 
-  const onToggleNav = () => {
-    setNavShow((status) => !status)
+  const closeNav = () => {
+    setNavShow(false)
+    window.requestAnimationFrame(() => {
+      triggerRef.current?.focus()
+    })
   }
+
+  useEffect(() => {
+    if (!navShow) return
+
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeButtonRef.current?.focus()
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setNavShow(false)
+        window.requestAnimationFrame(() => {
+          triggerRef.current?.focus()
+        })
+        return
+      }
+
+      if (event.key === 'Tab' && panelRef.current) {
+        const focusable = panelRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+        if (focusable.length === 0) return
+
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [navShow])
 
   return (
     <>
-      <button aria-label="Toggle Menu" onClick={onToggleNav} className="sm:hidden">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          className="hover:text-primary-500 dark:hover:text-primary-400 h-8 w-8 text-gray-900 dark:text-gray-100"
-        >
-          <path
-            fillRule="evenodd"
-            d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 10a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 15a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
-            clipRule="evenodd"
-          />
-        </svg>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label="打开导航菜单"
+        aria-expanded={navShow}
+        aria-haspopup="dialog"
+        onClick={() => setNavShow(true)}
+        className="hover:text-primary-600 dark:hover:text-primary-400 inline-flex size-9 items-center justify-center rounded-md text-gray-700 transition-colors hover:bg-gray-100 motion-reduce:transition-none sm:hidden dark:text-gray-300 dark:hover:bg-gray-900"
+      >
+        <Menu className="size-5" strokeWidth={1.75} aria-hidden="true" />
       </button>
-      <Transition appear show={navShow} as={Fragment} unmount={false}>
-        <Dialog as="div" onClose={onToggleNav} unmount={false}>
-          <TransitionChild
-            as={Fragment}
-            enter="ease-out duration-300"
-            enterFrom="opacity-0"
-            enterTo="opacity-100"
-            leave="ease-in duration-200"
-            leaveFrom="opacity-100"
-            leaveTo="opacity-0"
-            unmount={false}
-          >
-            <div className="fixed inset-0 z-60 bg-black/25" />
-          </TransitionChild>
 
-          <TransitionChild
-            as={Fragment}
-            enter="transition ease-in-out duration-300 transform"
-            enterFrom="translate-x-full opacity-0"
-            enterTo="translate-x-0 opacity-95"
-            leave="transition ease-in duration-200 transform"
-            leaveFrom="translate-x-0 opacity-95"
-            leaveTo="translate-x-full opacity-0"
-            unmount={false}
-          >
-            <DialogPanel className="fixed top-0 left-0 z-70 h-full w-full bg-white/95 duration-300 dark:bg-gray-950/98">
-              <nav className="mt-8 flex h-full basis-0 flex-col items-start overflow-y-auto pt-2 pl-12 text-left">
-                {headerNavLinks.map((link) => (
-                  <Link
-                    key={link.title}
-                    href={link.href}
-                    className="hover:text-primary-500 dark:hover:text-primary-400 mb-4 py-2 pr-4 text-2xl font-bold tracking-widest text-gray-900 outline outline-0 dark:text-gray-100"
-                    onClick={onToggleNav}
-                  >
-                    {link.title}
-                  </Link>
-                ))}
-              </nav>
+      {navShow && (
+        <dialog
+          open
+          aria-modal="true"
+          aria-labelledby={titleId}
+          className="fixed inset-0 z-60 m-0 h-full max-h-none w-full max-w-none border-0 bg-transparent p-0 sm:hidden"
+        >
+          <div
+            aria-hidden="true"
+            onClick={closeNav}
+            className="fixed inset-0 bg-gray-950/35 dark:bg-black/60"
+          />
 
-              <button
-                className="hover:text-primary-500 dark:hover:text-primary-400 fixed top-7 right-4 z-80 h-16 w-16 p-4 text-gray-900 dark:text-gray-100"
-                aria-label="Toggle Menu"
-                onClick={onToggleNav}
+          <div
+            ref={panelRef}
+            className="fixed inset-y-0 right-0 z-70 flex w-[min(85vw,20rem)] flex-col border-l border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-950"
+          >
+            <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-gray-800">
+              <span
+                id={titleId}
+                className="font-mono text-xs font-medium tracking-wider text-gray-500 uppercase dark:text-gray-400"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-                  <path
-                    fillRule="evenodd"
-                    d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                    clipRule="evenodd"
-                  />
-                </svg>
+                导航菜单
+              </span>
+              <button
+                ref={closeButtonRef}
+                type="button"
+                aria-label="关闭导航菜单"
+                onClick={closeNav}
+                className="hover:text-primary-600 dark:hover:text-primary-400 inline-flex size-9 items-center justify-center rounded-md text-gray-700 transition-colors hover:bg-gray-100 motion-reduce:transition-none dark:text-gray-300 dark:hover:bg-gray-900"
+              >
+                <X className="size-5" strokeWidth={1.75} aria-hidden="true" />
               </button>
-            </DialogPanel>
-          </TransitionChild>
-        </Dialog>
-      </Transition>
+            </div>
+
+            <nav
+              aria-label="移动端主导航"
+              className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4"
+            >
+              {headerNavLinks.map((link) => (
+                <Link
+                  key={link.title}
+                  href={link.href}
+                  onClick={() => setNavShow(false)}
+                  className="hover:text-primary-600 dark:hover:text-primary-400 rounded-lg px-3 py-2.5 text-base font-medium text-gray-900 transition-colors hover:bg-gray-100 motion-reduce:transition-none dark:text-gray-100 dark:hover:bg-gray-900"
+                >
+                  {link.title}
+                </Link>
+              ))}
+            </nav>
+          </div>
+        </dialog>
+      )}
     </>
   )
 }

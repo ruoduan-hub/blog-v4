@@ -52,6 +52,6 @@ type MDXLayoutRendererProps = {
  * this to pass `toc`.
  */
 export function MDXLayoutRenderer({ code, components, ...rest }: MDXLayoutRendererProps) {
-  const Mdx = useMDXComponent(code)
-  return <Mdx components={components} {...rest} />
+  const Mdx = getMDXComponent(code)
+  return React.createElement(Mdx, { components, ...rest })
 }

@@ -25,9 +25,7 @@ test('remarkCodeTitles inserts a title node and keeps the code language', async 
   assert.deepEqual(transformed.children[0].attributes, [
     { type: 'mdxJsxAttribute', name: 'className', value: 'remark-code-title' },
   ])
-  assert.deepEqual(transformed.children[0].children, [
-    { type: 'text', value: 'lib/example.ts' },
-  ])
+  assert.deepEqual(transformed.children[0].children, [{ type: 'text', value: 'lib/example.ts' }])
   assert.equal(transformed.children[1].type, 'code')
   assert.equal(transformed.children[1].lang, 'ts')
 })

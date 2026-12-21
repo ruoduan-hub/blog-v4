@@ -24,7 +24,6 @@ import rehypePrismPlus from 'rehype-prism-plus'
 import rehypePresetMinify from 'rehype-preset-minify'
 import siteMetadata from './data/siteMetadata'
 import { allCoreContent, sortPosts } from './lib/content/core.mjs'
-import prettier from 'prettier'
 
 const root = process.cwd()
 const isProduction = process.env.NODE_ENV === 'production'
@@ -76,18 +75,24 @@ async function createTagCount(allBlogs) {
       })
     }
   })
-  const formatted = await prettier.format(JSON.stringify(tagCount, null, 2), { parser: 'json' })
-  writeFileSync('./app/tag-data.json', formatted)
+  writeFileSync('./app/tag-data.json', JSON.stringify(tagCount, null, 2) + '\n')
 }
 
-function createSearchIndex(allBlogs) {
+async function createSearchIndex(allBlogs) {
   if (
     siteMetadata?.search?.provider === 'kbar' &&
     siteMetadata.search.kbarConfig.searchDocumentsPath
   ) {
+    const searchDocuments = allCoreContent(sortPosts([...allBlogs])).map((post) => ({
+      path: post.path,
+      title: post.title,
+      summary: post.summary || '',
+      date: post.date,
+      tags: post.tags || [],
+    }))
     writeFileSync(
       `public/${path.basename(siteMetadata.search.kbarConfig.searchDocumentsPath)}`,
-      JSON.stringify(allCoreContent(sortPosts(allBlogs)))
+      JSON.stringify(searchDocuments)
     )
     console.log('Local search index generated...')
   }
@@ -113,6 +118,10 @@ export const Blog = defineDocumentType(() => ({
   },
   computedFields: {
     ...computedFields,
+    hasMath: {
+      type: 'boolean',
+      resolve: (doc) => /\$\$[\s\S]+?\$\$|\$[^$\n]+\$/.test(doc.body.raw),
+    },
     structuredData: {
       type: 'json',
       resolve: (doc) => ({
@@ -182,7 +191,7 @@ export default makeSource({
   },
   onSuccess: async (importData) => {
     const { allBlogs } = await importData()
-    createTagCount(allBlogs)
-    createSearchIndex(allBlogs)
+    await createTagCount(allBlogs)
+    await createSearchIndex(allBlogs)
   },
 })

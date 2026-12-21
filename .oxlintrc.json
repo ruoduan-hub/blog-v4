@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "react-hooks", "typescript", "nextjs", "jsx-a11y", "import"],
+  "env": {
+    "browser": true,
+    "es2024": true,
+    "node": true
+  },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "react/no-unescaped-entities": "off",
+    "nextjs/no-html-link-for-pages": "error",
+    "nextjs/no-img-element": "warn",
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "warn",
+    "jsx-a11y/media-has-caption": "off",
+    "import/no-unassigned-import": "off",
+    "eslint/no-underscore-dangle": ["warn", { "allow": ["_raw", "__dirname", "__filename"] }]
+  },
+  "ignorePatterns": [
+    ".next/**",
+    ".contentlayer/**",
+    ".yarn/**",
+    "node_modules/**",
+    "public/**",
+    "out/**",
+    "docs/**"
+  ]
+}
