@@ -7,7 +7,7 @@ const siteMetadata = {
   description: '若端的个人技术实验室，聚焦 AI Agent 架构、工具调用、多智能体协同、评估与工程实践。',
   language: 'zh-cn',
   theme: 'system',
-  siteUrl: 'https://www.ruoduan.cn',
+  siteUrl: (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.0x1ai.com').replace(/\/+$/, ''),
   socialBanner: `${basePath}/static/images/twitter-card.png`,
   email: 'z.ruoduan@gmail.com',
   github: 'https://github.com/ruoduan-hub',

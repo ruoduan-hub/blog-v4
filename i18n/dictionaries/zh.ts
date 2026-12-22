@@ -30,7 +30,7 @@ export const zh = {
   },
   localeSwitch: {
     label: 'EN',
-    ariaLabel: '切换语言至英文',
+    ariaLabel: 'EN (切换语言至英文)',
     switchToEn: '切换到英文',
     switchToZh: '切换到中文',
   },

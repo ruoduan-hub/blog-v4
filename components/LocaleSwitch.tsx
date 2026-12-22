@@ -10,8 +10,8 @@ export interface LocaleSwitchProps {
 }
 
 const DEFAULT_LABELS: Record<Locale, { label: string; ariaLabel: string }> = {
-  zh: { label: 'EN', ariaLabel: '切换语言至英文' },
-  en: { label: '中文', ariaLabel: 'Switch language to Chinese' },
+  zh: { label: 'EN', ariaLabel: 'EN (切换语言至英文)' },
+  en: { label: '中文', ariaLabel: '中文 (Switch language to Chinese)' },
 }
 
 export default function LocaleSwitch({ locale, label, ariaLabel }: LocaleSwitchProps) {

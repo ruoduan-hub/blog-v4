@@ -241,11 +241,11 @@ export default function ListLayoutWithTags({
                     <Link
                       href={localePath(`/tags/${slug(t)}`, locale)}
                       className="hover:border-primary-500 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 flex items-center justify-between gap-2 border-l-2 border-transparent px-4 py-2 font-mono text-xs text-gray-700 transition-colors hover:bg-[#ECECE8]/45 dark:text-gray-300 dark:hover:bg-[#1E2026]/60"
-                      aria-label={dict.blog.viewTagAriaLabelTemplate.replace('{tag}', t)}
                     >
                       <span className="truncate">{t}</span>
                       <span className="shrink-0 text-gray-600 tabular-nums dark:text-gray-400">
                         {tagCounts[t]}
+                        <span className="sr-only">{locale === 'en' ? ' posts' : ' 篇文章'}</span>
                       </span>
                     </Link>
                   )}

@@ -134,13 +134,13 @@ export default async function Page({ params }: { params: Promise<{ locale: strin
                 key={t}
                 href={localePath(`/tags/${slug(t)}`, locale)}
                 className="group flex min-w-0 items-center justify-between gap-3 rounded-none bg-[#FDFDFC] px-4 py-3 font-mono text-xs transition-colors hover:bg-[#ECECE8]/70 dark:bg-[#16181C] dark:hover:bg-[#1E2026]"
-                aria-label={dict.blog.viewTagAriaLabelTemplate.replace('{tag}', t)}
               >
                 <span className="group-hover:text-primary-700 dark:group-hover:text-primary-400 min-w-0 truncate font-medium text-gray-900 transition-colors dark:text-gray-100">
                   {t.split(' ').join('-')}
                 </span>
                 <span className="shrink-0 border border-[#DFDFDA] bg-[#F6F6F4] px-1.5 py-0.5 text-[11px] text-gray-700 tabular-nums dark:border-[#23262D] dark:bg-[#0B0C0E] dark:text-gray-300">
                   {String(tagCounts[t]).padStart(2, '0')}
+                  <span className="sr-only">{locale === 'en' ? ' posts' : ' 篇文章'}</span>
                 </span>
               </Link>
             ))}

@@ -1,33 +1,25 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useState } from 'react'
-import Image from 'next/image'
 import { ChevronRight, Coffee } from 'lucide-react'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogTrigger,
-} from '@/components/ui/dialog'
 import type { Locale } from 'i18n/config'
 import { useLocale } from 'i18n/locale-context'
+import type { SupportDialogCopy } from './SupportDialog'
+
+const LazySupportDialog = dynamic(
+  () => import('./SupportDialog').then((mod) => mod.SupportDialog),
+  { ssr: false }
+)
 
 const SUPPORT_COPY: Record<
   Locale,
-  {
+  SupportDialogCopy & {
     kicker: string
     heading: string
     description: string
     triggerTitle: string
     triggerSubtitle: string
-    dialogTitle: string
-    dialogDescription: string
-    wechatLabel: string
-    alipayLabel: string
-    qrAlt: (label: string) => string
-    scanHint: (label: string) => string
   }
 > = {
   zh: {
@@ -67,12 +59,13 @@ export function SupportPanel({ locale }: SupportPanelProps) {
   const activeLocale = locale ?? contextLocale
   const copy = SUPPORT_COPY[activeLocale]
 
-  const qrItems = [
-    { key: 'wechat' as const, src: '/static/about/we_p.png', label: copy.wechatLabel },
-    { key: 'alipay' as const, src: '/static/about/al_p.png', label: copy.alipayLabel },
-  ]
+  const [isOpen, setIsOpen] = useState(false)
+  const [hasRequestedDialog, setHasRequestedDialog] = useState(false)
 
-  const [activeTab, setActiveTab] = useState<'wechat' | 'alipay'>('wechat')
+  const handleOpen = () => {
+    setHasRequestedDialog(true)
+    setIsOpen(true)
+  }
 
   return (
     <section className="py-10">
@@ -88,76 +81,34 @@ export function SupportPanel({ locale }: SupportPanelProps) {
         </p>
       </div>
 
-      <Dialog>
-        <DialogTrigger className="group hover:border-primary-600 dark:hover:border-primary-400 inline-flex cursor-pointer items-center gap-3.5 rounded-none border border-[#C5C6C0] bg-[#FDFDFC] px-5 py-3.5 text-left transition-colors active:scale-[0.98] dark:border-[#343842] dark:bg-[#16181C]">
-          <span className="text-primary-700 dark:text-primary-400 flex size-9 shrink-0 items-center justify-center rounded-none border border-[#DFDFDA] bg-[#ECECE8] dark:border-[#23262D] dark:bg-[#0B0C0E]">
-            <Coffee aria-hidden="true" className="size-4" strokeWidth={1.75} />
+      <button
+        type="button"
+        onClick={handleOpen}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        className="group hover:border-primary-600 dark:hover:border-primary-400 inline-flex cursor-pointer items-center gap-3.5 rounded-none border border-[#C5C6C0] bg-[#FDFDFC] px-5 py-3.5 text-left transition-colors active:scale-[0.98] dark:border-[#343842] dark:bg-[#16181C]"
+      >
+        <span className="text-primary-700 dark:text-primary-400 flex size-9 shrink-0 items-center justify-center rounded-none border border-[#DFDFDA] bg-[#ECECE8] dark:border-[#23262D] dark:bg-[#0B0C0E]">
+          <Coffee aria-hidden="true" className="size-4" strokeWidth={1.75} />
+        </span>
+
+        <span className="flex flex-col items-start">
+          <span className="text-sm font-semibold text-gray-950 dark:text-gray-50">
+            {copy.triggerTitle}
           </span>
+          <span className="text-xs text-gray-600 dark:text-gray-400">{copy.triggerSubtitle}</span>
+        </span>
 
-          <span className="flex flex-col items-start">
-            <span className="text-sm font-semibold text-gray-950 dark:text-gray-50">
-              {copy.triggerTitle}
-            </span>
-            <span className="text-xs text-gray-600 dark:text-gray-400">{copy.triggerSubtitle}</span>
-          </span>
+        <ChevronRight
+          aria-hidden="true"
+          className="group-hover:text-primary-700 dark:group-hover:text-primary-400 ml-2 size-4 text-gray-600 transition-transform group-hover:translate-x-0.5 dark:text-gray-400"
+          strokeWidth={1.75}
+        />
+      </button>
 
-          <ChevronRight
-            aria-hidden="true"
-            className="group-hover:text-primary-700 dark:group-hover:text-primary-400 ml-2 size-4 text-gray-600 transition-transform group-hover:translate-x-0.5 dark:text-gray-400"
-            strokeWidth={1.75}
-          />
-        </DialogTrigger>
-
-        <DialogContent className="max-w-md rounded-none border-[#C5C6C0] bg-[#FDFDFC] dark:border-[#343842] dark:bg-[#16181C]">
-          <DialogHeader>
-            <DialogTitle className="text-center text-lg text-gray-950 dark:text-gray-50">
-              {copy.dialogTitle}
-            </DialogTitle>
-            <DialogDescription className="text-center text-gray-600 dark:text-gray-400">
-              {copy.dialogDescription}
-            </DialogDescription>
-          </DialogHeader>
-
-          {/* Segmented switcher for payment QR codes */}
-          <div className="mx-auto grid w-full max-w-[280px] grid-cols-2 gap-px border border-[#C5C6C0] bg-[#DFDFDA] dark:border-[#343842] dark:bg-[#23262D]">
-            {qrItems.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setActiveTab(item.key)}
-                className={`cursor-pointer rounded-none py-2 text-sm font-medium transition-colors ${
-                  activeTab === item.key
-                    ? 'bg-primary-600 text-white'
-                    : 'bg-[#FDFDFC] text-gray-700 hover:bg-[#ECECE8] dark:bg-[#16181C] dark:text-gray-300 dark:hover:bg-[#1E2026]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {/* QR code kept on a crisp white surface for reliable scanning */}
-          {qrItems.map(
-            (item) =>
-              activeTab === item.key && (
-                <div key={item.key} className="mt-2">
-                  <div className="relative mx-auto aspect-square w-full max-w-[240px] overflow-hidden rounded-none border border-[#C5C6C0] bg-white p-4">
-                    <Image
-                      src={item.src}
-                      alt={copy.qrAlt(item.label)}
-                      fill
-                      className="object-contain"
-                      sizes="240px"
-                    />
-                  </div>
-                  <p className="mt-3 text-center text-xs text-gray-600 dark:text-gray-400">
-                    {copy.scanHint(item.label)}
-                  </p>
-                </div>
-              )
-          )}
-        </DialogContent>
-      </Dialog>
+      {hasRequestedDialog && (
+        <LazySupportDialog open={isOpen} onOpenChange={setIsOpen} copy={copy} />
+      )}
     </section>
   )
 }

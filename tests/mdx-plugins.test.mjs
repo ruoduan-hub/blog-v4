@@ -29,3 +29,25 @@ test('remarkCodeTitles inserts a title node and keeps the code language', async 
   assert.equal(transformed.children[1].type, 'code')
   assert.equal(transformed.children[1].lang, 'ts')
 })
+
+test('remarkImgToJsx injects explicit width and height for local GIF images', async () => {
+  const { remarkImgToJsx } = await import('../lib/mdx/plugins.mjs')
+  const processor = remark().use(remarkImgToJsx)
+  const tree = processor.parse('![GD vs Adam](/static/images/blog/gd-vs-adam-trajectory.gif)')
+  const transformed = await processor.run(tree)
+
+  assert.equal(transformed.children[0].type, 'div')
+  const imageNode = transformed.children[0].children[0]
+  assert.equal(imageNode.type, 'mdxJsxFlowElement')
+  assert.equal(imageNode.name, 'Image')
+  assert.deepEqual(imageNode.attributes, [
+    { type: 'mdxJsxAttribute', name: 'alt', value: 'GD vs Adam' },
+    {
+      type: 'mdxJsxAttribute',
+      name: 'src',
+      value: '/static/images/blog/gd-vs-adam-trajectory.gif',
+    },
+    { type: 'mdxJsxAttribute', name: 'width', value: 800 },
+    { type: 'mdxJsxAttribute', name: 'height', value: 460 },
+  ])
+})

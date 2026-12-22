@@ -200,7 +200,6 @@ export default function PostLayout({
                     <Link
                       href={localePath(`/${prev.path}`, locale)}
                       className="group hover:border-primary-600 dark:hover:border-primary-400 flex-1 rounded-none border border-[#C5C6C0] bg-[#FDFDFC] p-3.5 transition-colors hover:bg-[#ECECE8]/50 dark:border-[#343842] dark:bg-[#16181C] dark:hover:bg-[#1E2026]"
-                      aria-label={`${dict.post.prevPostAriaPrefix}${prev.title}`}
                     >
                       <span className="font-mono text-[11px] font-medium text-gray-600 dark:text-gray-400">
                         {dict.post.prevPost}
@@ -214,7 +213,6 @@ export default function PostLayout({
                     <Link
                       href={localePath(`/${next.path}`, locale)}
                       className="group hover:border-primary-600 dark:hover:border-primary-400 flex-1 rounded-none border border-[#C5C6C0] bg-[#FDFDFC] p-3.5 transition-colors hover:bg-[#ECECE8]/50 dark:border-[#343842] dark:bg-[#16181C] dark:hover:bg-[#1E2026]"
-                      aria-label={`${dict.post.nextPostAriaPrefix}${next.title}`}
                     >
                       <span className="font-mono text-[11px] font-medium text-gray-600 dark:text-gray-400">
                         {dict.post.nextPost}

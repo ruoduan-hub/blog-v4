@@ -34,7 +34,7 @@ export const en = {
   },
   localeSwitch: {
     label: '中文',
-    ariaLabel: 'Switch language to Chinese',
+    ariaLabel: '中文 (Switch language to Chinese)',
     switchToEn: 'Switch to English',
     switchToZh: 'Switch to Chinese',
   },

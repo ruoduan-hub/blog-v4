@@ -40,7 +40,6 @@ export default function Home({
             <Link
               href={localePath('/blog', locale)}
               className="text-primary-700 hover:text-primary-600 dark:text-primary-400 dark:hover:text-primary-300 font-mono text-xs font-semibold tracking-wide transition-colors"
-              aria-label={dict.home.allPostsAriaLabel}
             >
               {dict.home.allPosts}
             </Link>

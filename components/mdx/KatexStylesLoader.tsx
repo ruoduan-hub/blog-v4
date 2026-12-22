@@ -1,10 +1,4 @@
-'use client'
-
-import dynamic from 'next/dynamic'
-
-const KatexStyles = dynamic(() => import('./KatexStyles'), {
-  ssr: false,
-})
+import KatexStyles from './KatexStyles'
 
 export function KatexStylesLoader() {
   return <KatexStyles />

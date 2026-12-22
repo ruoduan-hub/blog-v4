@@ -38,12 +38,18 @@ export function ProseImage({
 
   // Use next/image when explicit dimensions are available
   if (width && height) {
+    const srcString = props.src as string
+    const isUnoptimizedFormat =
+      typeof srcString === 'string' && /\.(?:gif|svg)(?:$|[?#])/i.test(srcString)
+
     return (
       <Image
-        src={props.src as string}
+        src={srcString}
         alt={alt}
         width={Number(width)}
         height={Number(height)}
+        sizes="(max-width: 768px) 100vw, 720px"
+        unoptimized={isUnoptimizedFormat}
         loading={(props.loading as 'lazy' | 'eager' | undefined) || 'lazy'}
         className={[baseClass, className].filter(Boolean).join(' ')}
         style={imageStyle}

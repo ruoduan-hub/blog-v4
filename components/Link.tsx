@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { LinkProps } from 'next/link'
 import { AnchorHTMLAttributes } from 'react'
+import { formatBareUrlLabel } from '@/lib/content/link-text'
 
 const CustomLink = ({
   href,
@@ -26,9 +27,14 @@ const CustomLink = ({
     )
   }
 
+  const displayChildren =
+    typeof children === 'string' && /^https?:\/\/\S+$/i.test(children.trim())
+      ? formatBareUrlLabel(children)
+      : children
+
   return (
     <a className="break-words" target="_blank" rel="noopener noreferrer" href={href} {...rest}>
-      {children}
+      {displayChildren}
     </a>
   )
 }
