@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { XIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { useLocale } from 'i18n/locale-context'
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -35,6 +36,8 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
 }
 
 function DialogContent({ className, children, ...props }: DialogPrimitive.Popup.Props) {
+  const locale = useLocale()
+
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -49,7 +52,7 @@ function DialogContent({ className, children, ...props }: DialogPrimitive.Popup.
         {children}
         <DialogPrimitive.Close className="focus-visible:ring-ring/50 hover:border-primary-600 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 absolute top-4 right-4 inline-flex size-8 cursor-pointer items-center justify-center rounded-none border border-transparent text-gray-600 transition-colors outline-none focus-visible:ring-2 dark:text-gray-400">
           <XIcon className="size-4" />
-          <span className="sr-only">关闭</span>
+          <span className="sr-only">{locale === 'en' ? 'Close' : '关闭'}</span>
         </DialogPrimitive.Close>
       </DialogPrimitive.Popup>
     </DialogPortal>

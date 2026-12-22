@@ -3,8 +3,23 @@
 import { ArrowUp, MessageSquare } from 'lucide-react'
 import siteMetadata from '@/data/siteMetadata'
 import { useEffect, useState, useRef } from 'react'
+import type { Locale } from 'i18n/config'
+import { useLocale } from 'i18n/locale-context'
 
-const ScrollTopAndComment = () => {
+const COPY: Record<Locale, { toComment: string; toTop: string }> = {
+  zh: { toComment: '跳转至评论', toTop: '返回顶部' },
+  en: { toComment: 'Scroll to comments', toTop: 'Scroll to top' },
+}
+
+type ScrollTopAndCommentProps = {
+  locale?: Locale
+}
+
+const ScrollTopAndComment = ({ locale }: ScrollTopAndCommentProps) => {
+  const contextLocale = useLocale()
+  const activeLocale = locale ?? contextLocale
+  const copy = COPY[activeLocale]
+
   const [show, setShow] = useState(false)
   const [exiting, setExiting] = useState(false)
   const exitTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -59,7 +74,7 @@ const ScrollTopAndComment = () => {
       {siteMetadata.comments?.provider && (
         <button
           type="button"
-          aria-label="跳转至评论"
+          aria-label={copy.toComment}
           onClick={handleScrollToComment}
           className="hover:text-primary-700 dark:hover:text-primary-400 flex size-10 cursor-pointer items-center justify-center rounded-none bg-[#FDFDFC] text-gray-700 transition-colors hover:bg-[#ECECE8] active:scale-[0.98] dark:bg-[#16181C] dark:text-gray-300 dark:hover:bg-[#1E2026]"
         >
@@ -68,7 +83,7 @@ const ScrollTopAndComment = () => {
       )}
       <button
         type="button"
-        aria-label="返回顶部"
+        aria-label={copy.toTop}
         onClick={handleScrollTop}
         className="hover:text-primary-700 dark:hover:text-primary-400 flex size-10 cursor-pointer items-center justify-center rounded-none bg-[#FDFDFC] text-gray-700 transition-colors hover:bg-[#ECECE8] active:scale-[0.98] dark:bg-[#16181C] dark:text-gray-300 dark:hover:bg-[#1E2026]"
       >

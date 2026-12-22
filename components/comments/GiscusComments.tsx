@@ -2,10 +2,26 @@
 
 import { useEffect, useRef } from 'react'
 import { useTheme } from 'next-themes'
+import { getHtmlLang, type Locale } from 'i18n/config'
+import { useLocale } from 'i18n/locale-context'
 
 type GiscusCommentsProps = {
   slug: string
   title?: string
+  locale?: Locale
+}
+
+const MISSING_COPY: Record<Locale, { prefix: string; middle: string; suffix: string }> = {
+  zh: {
+    prefix: 'Giscus 评论未配置：缺少 ',
+    middle: '。 请访问 ',
+    suffix: ' 获取配置。',
+  },
+  en: {
+    prefix: 'Giscus comments not configured: missing ',
+    middle: '. Visit ',
+    suffix: ' to configure.',
+  },
 }
 
 function getGiscusConfig() {
@@ -35,15 +51,25 @@ function sendGiscusTheme(theme: string) {
   iframe.contentWindow.postMessage({ giscus: { setConfig: { theme } } }, 'https://giscus.app')
 }
 
-export function GiscusComments(_props: GiscusCommentsProps) {
+export function GiscusComments({ slug, locale }: GiscusCommentsProps) {
+  const contextLocale = useLocale()
+  const activeLocale = locale ?? contextLocale
+  const giscusLang = getHtmlLang(activeLocale)
+  const copy = MISSING_COPY[activeLocale]
+
+  // Share the same GitHub Discussion thread across zh and en routes and preserve legacy pathname threads
+  const discussionTerm =
+    slug === 'about' ? 'about' : slug.startsWith('blog/') ? slug : `blog/${slug}`
+
   const containerRef = useRef<HTMLDivElement>(null)
   const { repo, repoId, category, categoryId, missing } = getGiscusConfig()
   const { resolvedTheme } = useTheme()
   const theme = getGiscusTheme(resolvedTheme)
   const initialThemeRef = useRef(theme)
 
-  // Sync theme to Giscus whenever theme changes
+  // Keep latest theme ref in sync for script reloads on locale/slug change
   useEffect(() => {
+    initialThemeRef.current = theme
     sendGiscusTheme(theme)
   }, [theme])
 
@@ -60,23 +86,26 @@ export function GiscusComments(_props: GiscusCommentsProps) {
     script.setAttribute('data-repo-id', repoId!)
     script.setAttribute('data-category', category!)
     script.setAttribute('data-category-id', categoryId!)
-    script.setAttribute('data-mapping', 'pathname')
+    script.setAttribute('data-mapping', 'specific')
+    script.setAttribute('data-term', discussionTerm)
     script.setAttribute('data-strict', '0')
     script.setAttribute('data-reactions-enabled', '1')
     script.setAttribute('data-emit-metadata', '0')
     script.setAttribute('data-input-position', 'bottom')
     script.setAttribute('data-theme', initialThemeRef.current)
-    script.setAttribute('data-lang', 'zh-CN')
+    script.setAttribute('data-lang', giscusLang)
     script.setAttribute('crossorigin', 'anonymous')
     script.async = true
 
     container.appendChild(script)
-  }, [category, categoryId, missing.length, repo, repoId])
+  }, [category, categoryId, discussionTerm, giscusLang, missing.length, repo, repoId])
 
   if (missing.length > 0) {
     return (
       <p className="rounded-none border border-[#C5C6C0] bg-[#FDFDFC] px-4 py-3 text-sm text-gray-600 dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-400">
-        Giscus 评论未配置：缺少 {missing.join(', ')}。 请访问{' '}
+        {copy.prefix}
+        {missing.join(', ')}
+        {copy.middle}
         <a
           href="https://giscus.app"
           target="_blank"
@@ -84,8 +113,8 @@ export function GiscusComments(_props: GiscusCommentsProps) {
           className="text-primary-700 dark:text-primary-400 underline"
         >
           giscus.app
-        </a>{' '}
-        获取配置。
+        </a>
+        {copy.suffix}
       </p>
     )
   }

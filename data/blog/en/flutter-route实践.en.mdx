@@ -1,0 +1,411 @@
+---
+title: "Flutter Routing in Practice"
+date: '2021-09-11'
+lang: en
+tags:
+  - Flutter
+categories:
+  - Flutter
+draft: false
+summary: >-
+  Routing in Flutter works much like React, navigating between screens through a route stack. This practical guide walks through the three common Flutter routing approaches (Navigator.push with MaterialPageRoute, named routes via a route table, and onGenerateRoute interceptors) along with passing route arguments and a complete working demo.
+authors:
+  - default
+---
+
+> Routing in `Flutter` is very similar to `React`, typically referring to navigating from one screen to another. Here, we call this structure the `route stack`.
+
+There are usually three ways to handle routing in Flutter: 👇🏻
+
+
+## Navigator.push
+
+```dart
+Navigator.push( context,
+    MaterialPageRoute(builder: (context) {
+        return Page1();
+}));
+```
+
+This snippet uses two `APIs`:
+
+- **Navigator**
+- **MaterialPageRoute**
+
+### Navigator
+> First approach ✅
+
+> `Navigator` is a route management widget that provides methods to open and close route pages. `Navigator` manages active routes using a stack, where the screen currently visible is the route at the top of the stack. `Navigator` exposes a family of methods to manage the route stack; here we introduce the two most common ones.
+
+- **Future push(BuildContext context, Route route)**
+
+> Pushes the given route onto the stack (opening a new screen). It returns a `Future` object used to receive data returned when the new route pops off the stack (closes).
+
+- **bool pop(BuildContext context, [ result ])**
+> Pops the top route off the stack. `result` is the data passed back to the previous page when the current page closes.
+
+`Navigator` also provides many other methods such as `Navigator.replace` and `Navigator.popUntil`. See the [API documentation](https://api.flutter-io.cn/flutter/widgets/Navigator/Navigator.html) or SDK source comments for details. Next, let's look at another routing concept: named routes.
+
+
+<br />
+
+### MaterialPageRoute
+> `MaterialPageRoute` extends the abstract `PageRoute` class, representing a modal route page that occupies the entire screen and defining transition animation interfaces and properties for route building and switching. Provided by the Material component library, `MaterialPageRoute` delivers platform-appropriate page transition animations across different operating systems:
+
+- Parameters
+```dart
+MaterialPageRoute({
+    WidgetBuilder builder,
+    RouteSettings settings,
+    bool maintainState = true,
+    bool fullscreenDialog = false,
+  })
+```
+
+- `builder` is a `WidgetBuilder` callback responsible for constructing the concrete content of the route page and returning a widget. Typically we implement this callback to return an instance of the target page.
+
+- `settings` holds route configuration metadata such as the route name and whether it is the initial route (home page).
+
+- `maintainState`: By default, when a new route is pushed onto the stack, the previous route remains in memory. Set `maintainState` to `false` if you want to release all resources occupied by an inactive route.
+
+- `fullscreenDialog` indicates whether the new route is a fullscreen modal dialog. On iOS, setting `fullscreenDialog` to `true` slides the new page in from the bottom of the screen instead of horizontally.
+
+---
+
+## RoutesMap
+> Second approach ✅
+
+> As the name implies, this is the `route table` pattern, very similar to `Vue` and `React`.
+> You register a route table directly inside `MaterialApp`, assigning each route a path name. This pattern is called `named routes`.
+
+```dart
+MaterialApp(
+  title: 'Flutter Demo',
+  theme: ThemeData(
+    primarySwatch: Colors.blue,
+  ),
+  // Register route table
+  routes: {
+    "/":(context) => MyHomePage(title: 'Flutter Demo Home Page'), // Register home route
+    'page1': (context) => Page1(),
+    'page2': (context) => Page2()
+  },
+);
+
+```
+
+- How to navigate:
+
+```dart
+onPressed: () {
+  Navigator.pushNamed(context, "new_page");
+  // Compare with the earlier approach
+  //Navigator.push(context,
+  //  MaterialPageRoute(builder: (context) {
+  //  return NewRoute();
+  //}));  
+},
+```
+
+
+## onGenerateRoute
+> Third approach ✅
+> We call this a `hook route`, running a callback during page transitions to decide how to build the route, much like an `interceptor`.
+
+> `MaterialApp` has an `onGenerateRoute` property that may be invoked when opening a named route. It is called "may" because when you call `Navigator.pushNamed(...)`, if the requested route name is already registered in the `routes` table, Flutter calls that table's `builder` function directly. Only when the route name is not in the table does Flutter fall back to `onGenerateRoute` to build the route. Its callback signature is:
+
+```dart
+Route<dynamic> Function(RouteSettings settings)
+```
+
+Here is a simple example 🌰
+
+```dart
+ MaterialApp(
+    // ... unrelated code omitted
+
+    onGenerateRoute: (RouteSettings settings) {
+      String routeName = settings.name;
+      print(settings);
+      switch (routeName) {
+        case '/':
+          return MaterialPageRoute(builder: (context) {
+            return MyHomePage(title: 'Flutter Demo Home Page');
+          });
+
+        case 'page1':
+          return MaterialPageRoute(builder: (context) {
+            return Page1(ps: settings.arguments);
+          });
+        case 'page2':
+          return MaterialPageRoute(builder: (context) {
+            return Page2(text: settings.arguments);
+          });
+        // Fall back to home page if route does not match
+        default:
+          return MaterialPageRoute(builder: (context) {
+            return MyHomePage(title: 'Flutter Demo Home Page');
+          });
+      }
+    });
+  
+```
+
+> With this hook we get plenty of flexibility, and it can be combined with `RouteMap` since `onGenerateRoute` only runs when a path is missing from the static route table.
+
+
+## Passing Arguments
+> With route navigation comes passing parameters 🤖
+
+`if`
+
+With the first approach, you can read passed arguments directly via `ModalRoute`:
+
+```dart
+// Read route arguments
+var  params = ModalRoute.of(context).settings.arguments as Map;
+```
+
+`else`
+
+Otherwise, with `named routes` and `onGenerateRoute`, you can also accept constructor parameters directly.
+
+Here is an example 🌰
+
+```dart
+class Page2 extends StatelessWidget {
+  const Page2({Key key, this.text}) : super(key: key);
+  final String text; // Define parameter to receive text
+
+  @override
+  Widget build(BuildContext context) {
+    // Read route arguments
+    var params = ModalRoute.of(context).settings.arguments;
+
+    if (params == null) {
+      // Fall back to constructor prop when route arguments are null
+      params = text;
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text("page2"),
+      ),
+      body: Center(
+        child: Text('page2 route params: $params'),
+      ),
+    );
+  }
+
+}
+```
+
+## Summary
+> Among these three approaches, named routes are the most recommended because:
+
+1. Clear semantics
+2. Centralized code that is easier to maintain and manage
+3. Supports interception logic via `onGenerateRoute`
+
+---
+
+## Demo Code
+> Complete working code
+
+main.dart
+
+```dart
+import "package:flutter/material.dart";
+
+// Import route pages
+import './Page/Page1.dart';
+import './Page/Page2.dart';
+
+void main() => runApp(MyApp());
+
+class MyApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return new MaterialApp(
+        title: 'Flutter Demo',
+        initialRoute: '/',
+        theme: new ThemeData(
+          primarySwatch: Colors.blue,
+        ),
+
+        // Register route table
+        // routes: {
+        //   "/":(context) => MyHomePage(title: 'Flutter Demo Home Page'), // Register home route
+        //   'page1': (context) => Page1(),
+        //   'page2': (context) => Page2()
+        // },
+        onGenerateRoute: (RouteSettings settings) {
+          String routeName = settings.name;
+          print(settings);
+          switch (routeName) {
+            case '/':
+              return MaterialPageRoute(builder: (context) {
+                return MyHomePage(title: 'Flutter Demo Home Page');
+              });
+
+            case 'page1':
+              return MaterialPageRoute(builder: (context) {
+                return Page1(ps: settings.arguments);
+              });
+            case 'page2':
+              return MaterialPageRoute(builder: (context) {
+                return Page2(text: settings.arguments);
+              });
+            // Fall back to home page on unmatched route
+            default:
+              return MaterialPageRoute(builder: (context) {
+                return MyHomePage(title: 'Flutter Demo Home Page');
+              });
+          }
+
+          // return MaterialPageRoute(builder: (context) {
+          //   return MyHomePage(title: 'Flutter Demo Home Page')
+          // });
+        });
+  }
+}
+
+class MyHomePage extends StatefulWidget {
+  MyHomePage({Key key, this.title}) : super(key: key);
+  final String title;
+
+  @override
+  _MyHomePageState createState() => new _MyHomePageState();
+}
+
+class _MyHomePageState extends State<MyHomePage> {
+  int _ct = 1;
+
+  void addCt() {
+    setState(() {
+      _ct++;
+    });
+  }
+
+  void reCt() {
+    setState(() {
+      _ct = 0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return new Scaffold(
+      appBar: new AppBar(
+        title: new Text(widget.title),
+      ),
+      body: new Center(
+        child: new Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            new Text(
+              'Home Page',
+            ),
+            new Text(
+              '$_ct',
+              style: Theme
+                  .of(context)
+                  .textTheme
+                  .headline4,
+            ),
+            ElevatedButton(onPressed: reCt, child: Text('Reset')),
+            ElevatedButton(
+                onPressed: () {
+                  Navigator.pushNamed(context, 'page1',
+                      arguments: {'index': _ct, 'add': addCt});
+                },
+                child: Text('Open Page 1')),
+            ElevatedButton(
+                onPressed: () {
+                  Navigator.pushNamed(context, 'page2',
+                      arguments: 'Argument passed to Page 2');
+                },
+                child: Text('Open Page 2'))
+          ],
+        ),
+      ),
+      floatingActionButton: new FloatingActionButton(
+        onPressed: this.addCt,
+        tooltip: 'Increment',
+        child: new Icon(Icons.add),
+      ),
+    );
+  }
+}
+
+```
+
+Page1.dart
+
+```dart
+import 'package:flutter/material.dart';
+
+class Page1 extends StatelessWidget {
+  const Page1({Key key, this.ps}) : super(key: key);
+  final Map ps;
+
+  @override
+  Widget build(BuildContext context) {
+    // Read route arguments
+    var  params = ModalRoute.of(context).settings.arguments as Map;
+
+    if (params == null) {
+      params = ps;
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text("page1"),
+      ),
+      body: Center(
+       child: new Column(
+         children: [
+           new Text(params['index'].toString()),
+           new ElevatedButton(onPressed: (){
+             params['add']();
+           }, child: Text('Call passed method - Increment'))
+         ],
+       ),
+      ),
+    );
+  }
+
+}
+```
+
+Page2.dart
+
+```dart
+import 'package:flutter/material.dart';
+
+class Page2 extends StatelessWidget {
+  const Page2({Key key, this.text}) : super(key: key);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    // Read route arguments
+    var params = ModalRoute.of(context).settings.arguments;
+
+    if (params == null) {
+      // Fall back to constructor prop when route arguments are null
+      params = text;
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text("page2"),
+      ),
+      body: Center(
+        child: Text('page2 route params: $params'),
+      ),
+    );
+  }
+
+}
+```

@@ -1,0 +1,127 @@
+---
+title: Using Web Workers in React Projects
+date: '2024-03-06'
+lang: en
+tags:
+  - React
+categories:
+  - React
+draft: false
+summary: >-
+  How to run Web Workers in React projects using Webpack 5 native new URL with import.meta.url, legacy worker-loader setups, and dynamic Blob URL workers.
+authors:
+  - default
+---
+
+### Background
+
+> Web Workers are a classic browser capability: they let you spin up background threads off the main thread for tasks like file processing or analytics polling. So how do you wire them into a React project?
+
+### Webpack 5+
+
+**JSX**
+
+```typescript
+  useEffect(() => {
+    const worker = new Worker(new URL('./wk.ts', import.meta.url));
+
+    // set Worker Handle
+    worker.onmessage = function (e: MessageEvent) {
+      const result: string = e.data;
+      console.log('Received result from Worker:', result);
+    };
+
+    // post Worker message
+    worker.postMessage('hello from main thread');
+  }, []);
+```
+
+**wk.ts**
+
+```typescript
+self.onmessage = function(e: MessageEvent) {
+  const data: string = e.data;  
+  //  This's Worker in data 
+  const result: string = data.toUpperCase();
+  
+  // Post result to JSX
+  self.postMessage(result);
+};
+```
+
+- `import.meta` is a built-in metadata object inside ES modules, and `import.meta.url` exposes the absolute URL/path of the current module in both browsers and `Node.js` (introduced in ES2020).
+- `new URL(path, base)` resolves the relative worker path against the module URL so Webpack 5 bundles it cleanly for the main thread.
+
+### worker-loader
+
+> If you are not on Webpack 5+, you can use the `worker-loader` loader plugin instead:
+
+```js
+module.exports = {
+  module: {
+    rules: [
+      {
+        // Files ending with .worker.js will be handled by worker-loader
+        test: /\.worker\.(c|m)?js$/i,
+        use: {
+          loader: "worker-loader",
+        },
+      },
+    ],
+  },
+};
+```
+
+or
+
+```js
+  chainWebpack(config) {
+    config.module
+      .rule('worker')
+      .test(/\.worker\.ts$/)
+      .use('worker-loader')
+      .loader('worker-loader')
+      .end();
+  },
+```
+
+> To make sure worker code is transpiled by Babel, configure `babel-loader` to run before `worker-loader` (and the same applies for `ts-loader`).
+
+### Why Not Import a Worker File Directly?
+
+```js
+import workPath from "./worker.js";
+const worker = new Worker(workPath);
+```
+
+> Why can't you simply import a worker file like this?
+
+Doing that still requires a dedicated loader similar to `file-loader` to emit the file and return its URL.
+
+What `worker-loader` does under the hood is wrap `new Worker(workPath)` inside the loader output and export a factory function so callers can instantiate the worker directly:
+
+```js
+module.exports = function () {
+  return new Worker(__webpack_public_path_ + "123abc.worker.js");
+};
+```
+
+> `worker-loader` transforms the module into something like the snippet above 👆
+
+### Blob URL
+
+> Another approach is converting the worker's main function into a `blobUrl` and exporting it for the main thread. The advantage is being able to create workers dynamically at runtime.
+
+```js
+// worker.js
+const contentCode = function () {} // Main worker script function
+const blob = new Blob([contentCode.toString()], {type: 'text/javascript'});
+export {url: URL.createObjectURL(blob)}
+
+
+// main.js
+import { url } from './worker.js'
+const worker = new Worker(url);
+```
+
+Reference: [worker-loader source code](https://github.com/webpack-contrib/worker-loader/blob/master/src/supportWebpack5.js)

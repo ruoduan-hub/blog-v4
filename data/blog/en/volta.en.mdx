@@ -1,0 +1,53 @@
+---
+title: Per-Project Node Version Management with Volta
+date: '2024-06-14'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  A quick introduction to Volta for per-project Node.js, npm, and Yarn version pinning in package.json, eliminating manual version switching across concurrent projects.
+authors:
+  - default
+---
+
+### Background
+
+> Introducing [Volta](https://docs.volta.sh/guide/), a tool for managing project runtime environments.
+> How does it differ from `nvm`, `n`, and similar tools? Volta pins toolchains per project, so you never have to manually switch versions when jumping between repositories, and multiple projects can run different Node versions concurrently.
+
+### Installation
+
+Install directly on macOS / Linux:
+
+```shell
+curl https://get.volta.sh | bash
+```
+
+On Windows, download the installer from the official [Volta Getting Started docs](https://docs.volta.sh/guide/getting-started).
+
+- Navigate into your project directory (`cd /projectxxx`) and pin your toolchain:
+
+```shell
+volta pin node@18
+volta pin npm@6.3
+volta pin yarn@1.17
+...
+```
+
+This adds a `volta` block directly to your `package.json`:
+
+```json
+...
+
+"volta": {
+    "node": "18.20.3",
+    "yarn": "1.19.2"
+  }
+
+...
+```
+
+From then on, running `node -v` inside that project automatically uses the exact pinned version.

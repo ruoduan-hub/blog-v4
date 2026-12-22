@@ -1,0 +1,538 @@
+---
+title: 'React Hooks + TypeScript: From Basics to Practice'
+date: '2019-12-03'
+lang: en
+tags:
+  - React
+categories:
+  - React
+draft: false
+summary: >-
+  A practical walkthrough of building an IM admin console with React Hooks, React Router 5, and TypeScript, covering project setup, declaration files, useState, useEffect, a lightweight Redux-like store built with useContext + useReducer, and everyday TSX typing tips.
+authors:
+  - default
+---
+
+> Original post by [Ruoduan.cn](https://www.ruoduan.cn/). Please credit the source when reposting.
+
+![Cover illustration](/static/blog/reactHook-Typescript从入门到实践/th.jpeg)
+
+### Background
+
+> Our company's middle-office platform needed a brand-new admin console for an instant messaging (IM) system, which I owned end to end.
+> For the frontend stack, I chose a modern, popular combination: React Hooks + React Router 5 + TypeScript + (MobX | `useContext` + `useState`).
+> I will explain the part in parentheses shortly: in my view, Hooks can replace MobX or Redux for state management to a meaningful extent.
+
+* This guide covers three areas: TypeScript, React Hooks, and practical `TSX` patterns with Hooks:
+  - TypeScript
+    - Project setup
+    - Type definitions
+    - Practical usage notes
+    - ...
+  - React Hooks
+    - `useState`
+    - `useEffect`
+    - `useContext`
+    - ...
+  - Building custom state management with Hooks alongside MobX / Redux
+  - Surrounding React ecosystem libraries are mentioned briefly rather than covered in depth.
+
+---
+
+Let's dive in.
+
+## TypeScript
+
+### Setting Up a React + TypeScript Project
+
+Make sure you have `Node.js` installed ([download link](http://nodejs.cn/download/)).
+
+We can bootstrap a React + TypeScript project directly with `create-react-app`.
+
+Requirements: Node.js 8+ and Yarn 0.25+.
+
+```shell
+npx create-react-app my-app --typescript
+
+npm init react-app my-app --typescript
+
+yarn create react-app my-app --typescript
+```
+
+### TypeScript Project Files
+
+Here are the key TypeScript files created in the project:
+
+```shell
+./
+/src
+    ./react-app-env.d.ts // Global type declaration file
+
+tsconfig.json // TypeScript configuration file
+```
+
+[Detailed tsconfig.json reference](https://www.tslang.cn/docs/handbook/tsconfig-json.html). Here is a typical configuration:
+
+```json
+{
+  "compilerOptions": {
+    "experimentalDecorators": true,
+    "target": "es5", // Compilation target
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "strict": true,
+    "forceConsistentCasingInFileNames": true,
+    "module": "esnext",
+    "moduleResolution": "node",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react" // JSX compilation environment
+  },
+  "include": [
+    // Source directory to compile
+    "src"
+  ]
+}
+```
+
+- `react-app-env.d.ts` is a TypeScript declaration file.
+  For example, suppose you bring `jQuery` into TypeScript:
+
+```js
+$("#dom")
+// or
+jQuery("#dom")
+```
+
+You will hit `// ERROR: Cannot find name 'jQuery'.` because the TypeScript compiler does not know what `$()` or `jQuery` is.
+
+We can declare this global variable with the `declare` keyword:
+
+```ts
+declare var jQuery: (selector: string) => any
+
+jQuery("#foo")
+```
+
+Now jQuery works cleanly.
+
+Even better, the community has already authored declaration packages for most libraries, so you can simply install them:
+
+`yarn add @types/jquery --save-dev`
+
+We will install additional `@types` packages later in the project.
+
+[Search for community type packages on TypeSearch](https://microsoft.github.io/TypeSearch/).
+
+By now you have a solid grasp of the TypeScript project structure. As the official docs put it, TypeScript is a typed superset of JavaScript that can be adopted incrementally: it supports most modern JS syntax out of the box while layering static types on top.
+
+Next, install packages such as `antd` and `react-router-dom`:
+
+`yarn add antd react-router-dom`
+
+Note: `react-router-dom` also needs its `@types` package:
+`yarn add @types/react-router-dom --save-dev`
+
+[Ant Design TypeScript setup guide](https://ant.design/docs/react/use-in-typescript-cn)
+
+Now let's move on to the main topic.
+
+## React Hooks
+
+React has two kinds of components: **class components** and **function components**.
+
+Key differences:
+
+| Aspect | Class Component | Function Component |
+| -------- | ----------- | -------- |
+| Definition | `class` | `function` |
+| State | Yes (`state`) | No |
+| `this` | Yes | No |
+| Lifecycle methods | Yes | No |
+| Conciseness | Moderate | More concise |
+
+Historically, plain function components lacked `state` and lifecycle methods, so they were mostly used as simple presentational building blocks.
+
+React Hooks let function components manage component state and run lifecycle side effects while making the code far shorter, clearer, and easier to read.
+
+### `useState`
+
+Compare these two snippets:
+
+```js
+import React, { useState } from "react"
+
+function Example() {
+  // Declare a state variable named "count"
+  const [count, setCount] = useState(0)
+
+  return (
+    <div>
+      <p>You clicked {count} times</p>
+      <button onClick={() => setCount(count + 1)}>Click me</button>
+    </div>
+  )
+}
+```
+
+Equivalent class component:
+
+```js
+class Example extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = {
+      count: 0,
+    }
+  }
+
+  render() {
+    return (
+      <div>
+        <p>You clicked {this.state.count} times</p>
+        <button onClick={() => this.setState({ count: this.state.count + 1 })}>
+          Click me
+        </button>
+      </div>
+    )
+  }
+}
+```
+
+- We import `useState`, use array destructuring to define `count` and `setCount`, pass an initial value of `0`, and use them directly without dealing with `this`.
+- `count` is our hook state variable, analogous to `this.state.count`.
+- `setCount` is the updater function for `count`, analogous to `this.setState()`.
+
+### Effect Hook (`useEffect`)
+
+> The Effect Hook lets you perform side effects in function components.
+
+Consider this example:
+
+```js
+import React, { useState, useEffect } from "react"
+
+function Example() {
+  const [count, setCount] = useState(0)
+
+  // Update the page title from inside the component
+  useEffect(() => {
+    // Set document title
+    document.title = `Count ${count} `
+  })
+
+  return (
+    <div>
+      <p>Count {count}</p>
+      <button onClick={() => setCount(count + 1)}>+ 1</button>
+    </div>
+  )
+}
+```
+
+Equivalent class component:
+
+```javascript
+class Example extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = {
+      count: 0
+    };
+  }
+
+  componentDidMount() {
+    document.title = `Count ${this.state.count} `;
+  }
+
+  componentDidUpdate() {
+    document.title = `Count ${this.state.count} `;
+  }
+
+  render() {
+    return (
+      <div>
+        <p>Count {this.state.count} </p>
+        <button onClick={() => this.setState({ count: this.state.count + 1 })}>
+          + 1
+        </button>
+      </div>
+    );
+  }
+}
+```
+
+Notice the difference: in the class component we had to duplicate the same logic across both `componentDidMount` and `componentDidUpdate`.
+
+Let's examine what is happening:
+- In a class component, updating `state` triggers a DOM re-render.
+- `useEffect` runs after React flushes DOM updates. In this example we set `document.title`, and you can equally run data fetching or other imperative API calls.
+- Note: by default, `useEffect` runs after the first render and after every subsequent update. (We will see how to control this next.)
+- At its core, `useEffect` simply tells React that the component needs to do something after rendering, and runs that callback after each render.
+
+***
+
+Next, let's see how `useEffect` maps to `componentDidMount` and `componentDidUpdate`.
+
+First, a function component can declare multiple `useState` and `useEffect` hooks, and React runs them in declaration order.
+
+The return value and dependency array of `useEffect` control cleanup and when the effect re-runs:
+
+- Returning a function: marks an effect that needs cleanup; React invokes this cleanup function when the component unmounts (or before re-running the effect).
+- Passing an empty dependency array `[]`: runs the effect only once (on mount, with cleanup on unmount), preventing infinite update loops.
+
+## `useEffect` as `componentDidMount`
+
+For example, fetching data once when a page mounts and rendering it:
+
+```js
+let [list, setList] = useState([])
+
+// Fetch data
+const getList = async () => {
+    let res = await axios('xxx')
+}
+
+// Side effect that runs only once on mount
+useEffect(() => {
+    getList()
+}, [])
+```
+
+### `useEffect` as `componentDidUpdate`
+
+Using the same example, suppose we also want to sync live data from a MobX store into the component:
+
+```js
+let [list, setList] = useState([])
+let [data, setData] = useState(store.rows)
+
+// Fetch data
+const getList = async () => {
+    let res = await axios('xxx')
+}
+
+// Read data from the store
+const getStore = () => {
+    @observer
+    let res = store.getxxxxx
+    // ... omitted details
+
+    setData(res)
+}
+
+// Side effect that runs only once on mount
+useEffect(() => {
+    getList()
+}, [])
+
+// Side effect with cleanup
+useEffect(() =>
+    (() =>
+        getStore
+    )()
+)
+```
+
+That covers the essentials of React Hooks. Next, let's build a minimal Redux-style state manager on top of `useContext`.
+
+### Building a Basic Redux Store with React Hooks
+
+We combine `useReducer`, `createContext`, and `useContext`.
+
+First, a quick look at `useReducer`:
+
+```js
+const [state, dispatch] = useReducer(reducer, initialArg, init);
+```
+
+It accepts a reducer of the form `(state, action) => newState` and returns the current `state` paired with a `dispatch` function (very familiar if you have used Redux).
+
+<img src="/static/blog/reactHook-Typescript从入门到实践/ReactHook redex.png" alt="Rough flow diagram" />
+
+```js
+import * as React from "react"
+const { useContext, useReducer, createContext } = React
+
+// Compute next state from action.reducer
+function reducerInAction(state, action) {
+  if (typeof action.reducer == "function") {
+    return action.reducer(state)
+  }
+  return state
+}
+// Create a lightweight store wrapper
+export default function createStore(params) {
+  const { _State = {}, reducer } = {
+    ...params,
+    reducer: reducerInAction,
+  }
+
+  // Distribute state via createContext
+  const Appcontext = createContext()
+
+  const upReducer = (lastState, action) => {
+    // Update stored state
+    let netxState = reducer(lastState, action)
+    store._state = netxState
+    return netxState
+  }
+  const store = {
+    _state: _State,
+    dispatch: undefined,
+    getState: () => {
+      return store._state
+    },
+    useContext: () => {
+      return useContext(Appcontext)
+    },
+  }
+  // Wrap children in Context Provider
+  const Provider = props => {
+    const [state, dispatch] = useReducer(upReducer, _State)
+    if (!store.dispatch) {
+      store.dispatch = async action => {
+        if (typeof action === "function") {
+          await action(dispatch, store.getState())
+        } else {
+          dispatch(action)
+        }
+      }
+    }
+    return <Appcontext.Provider {...props} value={state} />
+  }
+
+  return {
+    Provider,
+    store,
+  }
+}
+```
+
+#### Usage
+
+```js
+import * as React from 'react'
+import HooksRedux from '@/HooksRedux'
+const {
+    Provider,
+    store
+} = _HooksRedux({
+    State: { name: 'Xiaoming', age: '18' }
+})
+
+// Action creator
+const Add_action = () => {
+    return {
+        type: 'ADD',
+        reducer(state) {
+            return {
+                ...state,
+                age: state.age + 1
+            }
+        }
+    }
+}
+```
+
+[Reference documentation](https://reactjs.org/docs/hooks-reference.html#usereducer)
+
+Note: that gives you a basic Redux-style store using Hooks. In actual production projects I still prefer `mobx`, whose design patterns and object-oriented style feel very ergonomic ([MobX docs](https://mobx.js.org/README.html)).
+
+---
+
+## In Practice (TSX + Hooks)
+
+#### When in Doubt, `any` ("AnyScript")
+
+> Of course relying on `any` everywhere is not good practice. During rapid iteration, however, when a generic or `interface` shape is not finalized yet, you can temporarily use `any` and tighten it later.
+
+- Small example:
+
+Suppose you pass an API response object to a child component via props, and the backend schema is still in flux. You can temporarily type it as `any` and leave a `TODO any Type` comment right next to it so it is easy to track down and refine later.
+
+#### `React.FC`
+
+You will often see components written like this:
+
+```tsx
+const app: React.FC = () => {
+    ...
+}
+```
+
+- `FC` = Functional Component
+- `SFC` = Stateless Functional Component (deprecated)
+
+It types a function component via:
+`type React.FC<P = {}> = React.FunctionComponent<P>`
+
+While omitting it sometimes works fine, declaring it explicitly makes your component's contract clear to TypeScript.
+
+#### JSDoc vs. `interface`
+
+`JSDoc` is a convention and editor tooling format for adding structured documentation comments to functions.
+
+In TypeScript, `interface` is central: it defines the shape of APIs and objects.
+
+Keep in mind that `JSDoc !== interface`:
+
+1. Required property (`:`): the property must exist, no missing or extra unexpected fields.
+2. Optional property (`?`): the property may be omitted.
+3. Read-only property (`readonly`): cannot be reassigned after initialization.
+4. Index signature (`[propName: string]: any`): allows arbitrary additional properties keyed by string.
+
+Well-crafted interfaces make a TypeScript codebase dramatically more robust.
+
+#### Generics and Types
+
+Consider these two declarations:
+
+```ts
+let _userList: Array<object> = []
+let [userList, setUserList] = useState(_userList)
+
+let _userList: object[] = []
+let [userList, setUserList] = useState(_userList)
+```
+
+Both styles work here, though generics unlock much more expressive patterns:
+
+```ts
+function createArray<T>(length: number, value: T): Array<any>
+    ...
+
+function createArray<T>(length: number, value: T): Array<T> {
+    let result: T[] = [];
+    for (let i = 0; i < length; i++) {
+        result[i] = value;
+    }
+    return result;
+}
+
+createArray(3, 'x'); // ['x', 'x', 'x']
+```
+
+#### Union Types and Return Types
+
+```ts
+function getLength(something: string | number): number {
+  return something.length
+}
+```
+
+Follow strict parameter and return type annotations consistently, and use `void` when a function returns nothing.
+
+#### Linting Plugins
+
+Use ESLint to enforce consistent code style across TypeScript and TSX files:
+
+- [AlloyTeam ESLint](https://github.com/AlloyTeam/eslint-config-alloy#typescript)
+- [Reference: Using ESLint to lint TSX files](https://ts.xcatliu.com/engineering/lint#shi-yong-eslint-jian-cha-tsx-wen-jian)
+- [TypeScript Error Message Quick Reference](https://www.tslang.cn/docs/handbook/error.html)
+
+Because this was a private company project, I cannot share the repository URL or proprietary source code here.

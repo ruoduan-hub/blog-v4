@@ -1,0 +1,119 @@
+---
+title: 'Passing Props in React Router Nested Routes (render and children)'
+date: '2019-04-16'
+lang: en
+tags:
+  - React
+categories:
+  - React
+draft: false
+summary: >-
+  How to pass nested child routes through React Router using the render prop instead of direct props, plus the differences and priority between render and children on Route components.
+authors:
+  - default
+---
+
+## Quick Example
+
+Suppose our route config looks like this:
+
+```js
+let router = [
+  {
+    path: "/",
+    component: Rhome,
+    exact: true,
+  },
+  {
+    path: "/user",
+    component: User,
+    routes: [
+      // Nested routes
+      {
+        type: Route,
+        path: "/user/",
+        component: Main,
+      },
+      {
+        type: Route,
+        path: "/user/info/",
+        component: UserInfo,
+      },
+    ],
+  },
+  {
+    path: "/shop",
+    component: Shop,
+  },
+  {
+    path: "/news",
+    component: NewsInfo,
+  },
+]
+```
+
+During rendering, we want the parent route to pass its child routes down to the matched component so nested routes render properly. Passing custom props directly onto `<Route>` the traditional parent-to-child way will not work here.
+
+  - #### Wrong Approach:
+
+    ```html
+    <Route childRoutes="{val.routes}" />
+    ```
+
+  - #### Correct Approach:
+  - **Passing routes down:**
+
+  ```js
+  return (
+    <Route
+      exact
+      key={key}
+      path={route.path}
+      render={props => <route.component {...props} routes={route.routes} />}
+    />
+  )
+  ```
+
+  **Receiving and rendering them:**
+
+  ```html
+  this.props.childrenRoute.map( (route, key) =>
+  <Route key="{key}" exact path="{route.path}" component="{route.component}" />
+  )
+  ```
+
+### Notes
+
+- For programmatic navigation, a component can pass state using `this.props.history.push("/path", { name: "hellow" })`, and the target route reads it from `props.location.state`.
+- `<Route>` also exposes two important render props: `render` and `children`.
+
+```js
+// render is a function: render={() => { return <div></div> }}
+// It only executes when the route matches.
+//
+// children is also a function, and it executes regardless of whether the route matches.
+//
+// Priority rule: render always takes precedence over children and overrides it.
+
+ <Fragment>
+    <h1>header</h1>
+    <Link to="/wiki/wikiList/">gogogo</Link>
+    <Route
+        path="/wiki/wikiList"
+        render={
+            ()=>{
+                return <div>wikilist-children</div>
+            }
+        } // Runs only when the route matches /wiki/wikiList
+        // children={() => {
+        //     return <div>wikilist-children</div>
+        //   }
+        // }    // Runs whenever you navigate to /wiki, whether or not /wiki/wikiList matches
+    >
+    </Route>
+</Fragment>
+```
+
+<br /><br /><br />
+
+## End

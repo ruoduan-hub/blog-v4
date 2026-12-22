@@ -1,0 +1,38 @@
+---
+title: 'Note: Fixing Windows 10 Wi-Fi "Action Needed, No Internet" Disconnects'
+date: '2020-03-29'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  How to stop Windows 10 from repeatedly showing "Action needed, no internet" on Wi-Fi by disabling EnableActiveProbing in the NlaSvc registry key.
+authors:
+  - default
+---
+
+### Background
+
+> A friend's Windows 10 laptop kept dropping Wi-Fi and showing an "Action needed, no internet" prompt.
+>
+> At first I suspected DNS or DHCP, so I tried releasing and renewing the lease, which did not fix it. Digging deeper showed the root cause was something else.
+
+### Cause
+
+> A Microsoft network connectivity check change (NCSI probing) caused Windows to report an internet connectivity warning on certain ISP connections. Actual web browsing still works fine, though Microsoft apps and services may display offline warnings until the probe succeeds or the ISP alignment settles.
+>
+> Reportedly, China Mobile broadband users were primarily affected while China Telecom connections were unaffected.
+
+You can resolve this via the Windows Registry:
+
+1. Press `Win + R`, type `regedit`, and press Enter to open Registry Editor.
+
+2. Navigate to `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\services\NlaSvc\Parameters\Internet`.
+
+3. Locate `EnableActiveProbing` and change its value to `0`.
+
+---
+
+#### Done

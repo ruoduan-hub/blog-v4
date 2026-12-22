@@ -1,0 +1,268 @@
+---
+title: 'Solving Callback Hell with Promises'
+date: '2019-01-12'
+lang: en
+tags:
+  - ECMA-JavaScript
+categories:
+  - ECMA JavaScript
+draft: false
+summary: >-
+  How ES6 Promises replace deeply nested callbacks (callback hell) when chaining sequential asynchronous operations in Node.js, including encapsulating file reads, using Promise.all and Promise.race, and summarizing core Promise states and trade-offs.
+authors:
+  - default
+---
+
+- Reference: [Ruan Yifeng: ECMAScript 6 Primer (Promise)](http://es6.ruanyifeng.com/#docs/promise)
+- When we need to invoke asynchronous operations repeatedly while preserving strict execution order, code can easily descend into **callback hell**. For example:
+
+### Nested Callbacks
+
+```js
+var fs = require("fs")
+
+fs.readFile("../data/a.txt", "utf8", function(err, data) {
+  if (err) {
+    throw err
+  }
+  console.log(data)
+
+  fs.readFile("../data/b.txt", "utf8", function(err, data) {
+    if (err) {
+      throw err
+    }
+    console.log(data)
+
+    fs.readFile("../data/c.txt", "utf8", function(err, data) {
+      if (err) {
+        throw err
+      }
+      console.log(data)
+    })
+  })
+})
+```
+
+![callback-hell](/static/blog/promise解决回调地狱-callback-hell/callbackhell.jpg)
+
+### The Promise Approach
+
+To make the code much cleaner and easier to read, we can solve this problem using Promises:
+
+```js
+var p1 = new Promise(function(resolve, reject) {
+  fs.readFile("../data/a.txt", "utf8", function(err, data) {
+    if (err) {
+      reject(err)
+    } else {
+      resolve(data)
+    }
+  })
+})
+
+var p2 = new Promise(function(resolve, reject) {
+  fs.readFile("../data/b.txt", "utf8", function(err, data) {
+    if (err) {
+      reject(err)
+    } else {
+      resolve(data)
+    }
+  })
+})
+
+var p3 = new Promise(function(resolve, reject) {
+  fs.readFile("../data/c.txt", "utf8", function(err, data) {
+    if (err) {
+      reject(err)
+    } else {
+      resolve(data)
+    }
+  })
+})
+
+//console.log(p1)  //Promise { <pending> }
+
+p1.then(
+  function(data) {
+    console.log(data) // Read succeeded
+    return p2 // Return the next Promise to read
+  },
+  function(err) {
+    // Second argument handles failure (rejected)
+    console.log(err + " p1 failed")
+  }
+)
+
+  .then(
+    function(data) {
+      console.log(data)
+      return p2
+    },
+    function(err) {
+      console.log(err + " p2 failed")
+    }
+  )
+
+  .then(
+    function(data) {
+      console.log(data)
+    },
+    function(err) {
+      console.log(err + " p3 failed")
+    }
+  )
+
+// This implements Promise chaining, though there is too much duplicated code.
+// Let's refactor it into a helper function below.
+```
+
+**Because this involves too much repetitive code, we can encapsulate it into a small helper function:**
+
+```js
+var fs = require("fs")
+
+function PreadFile(filePath) {
+  return new Promise(function(resolve, reject) {
+    fs.readFile(filePath, "utf8", function(err, data) {
+      if (err) {
+        reject(err)
+      } else {
+        resolve(data)
+      }
+    })
+  })
+}
+
+PreadFile("../data/a.txt")
+  .then(
+    function(data) {
+      console.log(data)
+      return PreadFile("../data/b.txt")
+    },
+    function(err) {
+      console.log(err + " file a failed")
+    }
+  )
+
+  .then(
+    function(data) {
+      console.log(data)
+      return PreadFile("../data/c.txt")
+    },
+    function(err) {
+      console.log(err + " file b failed")
+    }
+  )
+
+  .then(
+    function(data) {
+      console.log(data)
+    },
+    function(err) {
+      console.log(err + " file c failed")
+    }
+  )
+```
+
+Output: `a b c`. Of course, replacing `function` with arrow functions makes this even more concise, but to keep my blog post sequence consistent before covering ES6 syntax in full, I avoided extra ES6 syntactic sugar here.
+
+### Promise.all and Promise.race
+
+#### Promise.all
+
+`Promise.all` wraps multiple Promise instances into a single new Promise instance. On success, it resolves to an array of results; on failure, it rejects with the reason of the first Promise that enters the rejected state.
+Example code:
+
+```js
+let p1 = new Promise((resolve, reject) => {
+  resolve("succeeded")
+})
+
+let p2 = new Promise((resolve, reject) => {
+  resolve("success")
+})
+
+let p3 = Promse.reject("failed")
+
+Promise.all([p1, p2])
+  .then(result => {
+    console.log(result) // ['succeeded', 'success']
+  })
+  .catch(error => {
+    console.log(error)
+  })
+
+Promise.all([p1, p3, p2])
+  .then(result => {
+    console.log(result)
+  })
+  .catch(error => {
+    console.log(error) // Rejected: logs 'failed'
+  })
+```
+
+`Promise.all` is very handy when coordinating multiple asynchronous tasks, such as waiting for two or more AJAX requests to complete before rendering a page while displaying a loading spinner in the meantime.
+Simulated example:
+
+```js
+let wake = time => {
+  return new Promise((resolve, reject) => {
+    setTimeout(() => {
+      resolve(`Woke up after ${time / 1000}s`)
+    }, time)
+  })
+}
+
+let p1 = wake(3000)
+let p2 = wake(2000)
+
+Promise.all([p1, p2])
+  .then(result => {
+    console.log(result) // [ 'Woke up after 3s', 'Woke up after 2s' ]
+  })
+  .catch(error => {
+    console.log(error)
+  })
+```
+
+- Note carefully that the order of results in the array resolved by `Promise.all` always matches the order of Promises passed into `Promise.all`: `p1`'s result comes first even though `p1` finishes later than `p2`. This is very useful in frontend development when firing multiple concurrent requests whose responses need to be consumed in a deterministic request order.
+
+#### Promise.race
+
+As the name suggests, `Promise.race` is a race: whichever Promise in `Promise.race([p1, p2, p3])` settles first determines the returned result, regardless of whether it resolves or rejects.
+
+```js
+let p1 = new Promise((resolve, reject) => {
+  setTimeout(() => {
+    resolve("success")
+  }, 1000)
+})
+
+let p2 = new Promise((resolve, reject) => {
+  setTimeout(() => {
+    reject("failed")
+  }, 500)
+})
+
+Promise.race([p1, p2])
+  .then(result => {
+    console.log(result)
+  })
+  .catch(error => {
+    console.log(error) // Logs 'failed'
+  })
+```
+
+The mechanism is simple, though in practice I have not yet run into many scenarios where it is the best fit.
+
+### Summary
+
+- Promises offer an asynchronous programming solution that is more structured and powerful than traditional approaches (callbacks and events). Originally proposed and implemented by the community, ES6 standardized Promises natively into JavaScript.
+- Simply put, a Promise is a container holding the outcome of an event that will complete in the future (usually an asynchronous operation). Syntactically, a Promise is an object through which you receive asynchronous outcomes via a unified API across all async operations.
+- A Promise object has two defining characteristics:
+  - (1) Its state is unaffected by external factors. A Promise represents an async operation with three states: `pending`, `fulfilled`, and `rejected`. Only the result of the async operation itself determines the current state; nothing else can mutate it. That is where the name "Promise" comes from.
+  - (2) Once the state transitions, it never changes again, and the settled outcome can be retrieved at any time. Only two transitions are possible: `pending` to `fulfilled`, or `pending` to `rejected`. Once settled (`resolved`), the state is frozen permanently; attaching a callback even after settlement still yields the result immediately. This differs fundamentally from Events, where missing an event means listening later gets you nothing.
+- Note that for readability, "resolved" in later notes refers specifically to the `fulfilled` state rather than `rejected`.
+- With Promise objects, asynchronous workflows can be expressed in a synchronous-looking chain, avoiding deeply nested callbacks while providing a uniform control interface.
+- Promises also have drawbacks: first, a Promise cannot be canceled and begins executing immediately upon creation; second, without a rejection handler, errors thrown inside a Promise do not propagate outward; third, while `pending`, you cannot inspect progress (whether it just started or is nearly done).
+  When events occur repeatedly over time, using the Stream pattern is generally a better fit than Promises.

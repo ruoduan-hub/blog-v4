@@ -1,0 +1,106 @@
+---
+title: 'Building an Android APK in React Native'
+date: '2019-06-17'
+lang: en
+tags:
+  - React
+categories:
+  - React
+draft: false
+summary: >-
+  Step-by-step guide to packaging a signed Android release APK in React Native: generating a signing keystore, configuring Gradle signing properties, bundling offline JS assets, and building with Gradlew.
+authors:
+  - default
+---
+
+## Building an Android APK in React Native
+
+### 1. Generate a Signing Key
+
+```shell
+keytool -genkey -v -keystore my-release-key.keystore -alias my-key-alias -keyalg RSA -keysize 2048 -validity 10000
+```
+
+- Enter the required prompts:
+- Name
+- Password
+  ...
+
+### 1.1 Signing Directly in Android Studio
+
+`Just click Next through the wizard; no need to over-explain.`
+
+### 2. Configure Gradle Variables
+
+- Edit `android/gradle.properties` and add the following entries (replace `xx` with your own keystore and key passwords):
+
+```properties
+MYAPP_RELEASE_STORE_FILE="my-release-key.keystore"
+MYAPP_RELEASE_KEY_ALIAS="my-key-alias"
+MYAPP_RELEASE_STORE_PASSWORD="xx"
+MYAPP_RELEASE_KEY_PASSWORD="xx"
+```
+
+### 3. Add Signing Config to the App Gradle Build
+
+- Edit `android/app/build.gradle` in your project directory and add the release signing configuration:
+
+```js
+...
+android {
+    ...
+    defaultConfig { ... }
+    signingConfigs {
+        release {
+            storeFile file(MYAPP_RELEASE_STORE_FILE)
+            storePassword MYAPP_RELEASE_STORE_PASSWORD
+            keyAlias MYAPP_RELEASE_KEY_ALIAS
+            keyPassword MYAPP_RELEASE_KEY_PASSWORD
+        }
+    }
+    buildTypes {
+        release {
+            ...
+            signingConfig signingConfigs.release
+        }
+    }
+}
+...
+```
+
+### 4. Bundle the Offline JS Assets
+
+- CLI Options
+
+```
+h, --help                   Output usage information
+    --entry-file <path>          Path to the RN entry file (absolute or relative)
+    --platform [string]          ios or android
+    --transformer [string]       Specify a custom transformer to be used
+    --dev [boolean]              If false, warnings are disabled and the bundle is minified
+    --prepack                    When passed, bundle output is formatted using Prepack
+    --bridge-config [string]     JSON file for __fbBatchedBridgeConfig used with Prepack, e.g. ./bridgeconfig.json
+    --bundle-output <string>     Output path for the bundle file, e.g. /tmp/groups.bundle
+    --bundle-encoding [string]   Encoding for the offline bundle (see https://nodejs.org/api/buffer.html#buffer_buffer)
+    --sourcemap-output [string]  Generate a Source Map (since 0.14 no longer automatic; specify explicitly, e.g. /tmp/groups.map)
+    --assets-dest [string]       Output directory for image/static assets
+    --verbose                    Show verbose bundling logs
+    --reset-cache                Clear cached files
+    --config [string]            Path to the CLI configuration file
+```
+
+```shell
+react-native bundle --entry-file index.js --platform android --dev false --bundle-output ./android/app/src/main/assets/index.android.bundle --assets-dest ./android/app/src/main/res/
+```
+
+- Android unbundle alternative:
+
+```shell
+react-native unbundle --entry-file index.js --platform android --dev false --bundle-output ./android/app/src/main/assets/index.android.bundle --assets-dest ./android/app/src/main/res/
+```
+
+### 5. Build the APK
+
+- Navigate into the `android` directory and run:
+  - `gradlew assembleRelease` (release APK)
+  - `gradlew assembleDebug` (debug APK)

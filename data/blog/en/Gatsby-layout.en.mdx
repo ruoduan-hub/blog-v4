@@ -1,0 +1,75 @@
+---
+title: Configuring Global Route Transition Animations with gatsby-plugin-layout
+date: '2020-06-15'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  How to wire up global page transition animations in Gatsby by wrapping all static pages with gatsby-plugin-layout, gatsby-plugin-transitions, and react-spring.
+authors:
+  - default
+---
+
+## Background
+
+In Gatsby, adding route transition animations does not work the same way as wrapping a React Router tree in a higher-order component. Instead, we can use a persistent Layout component via `gatsby-plugin-layout`, which automatically wraps every static page in your shared `Layout` component.
+
+- Install `npm install --save gatsby-plugin-layout`
+- Create `src/Layouts/index.html` (or `src/layouts/index.js`, the default path; you can also customize the path, see [gatsby-plugin-layout on GitHub](https://github.com/gatsbyjs/gatsby/tree/master/packages/gatsby-plugin-layout))
+- Register the plugin in `gatsby-config.js`:
+
+```js
+module.exports = {
+  plugins: ["gatsby-plugin-layout"]
+};
+```
+
+- Install `yarn add gatsby-plugin-transitions gatsby-plugin-layout react-spring`
+- Configure the Layout component:
+
+```react
+import React from "react";
+import { TransitionProvider, TransitionViews } from "gatsby-plugin-transitions";
+
+
+const Layout = ({ location, children }) => {
+  return (
+    <TransitionProvider
+      location={location}
+      mode="immediate"
+      // Enter transition
+      enter={{
+        opacity: 1,
+        transform: "translate3d(50vh,0vh,0) scale3d(1, 1, 1) rotate(0deg)",
+        config: {
+            duration: 700
+          }
+      }}
+      // Resting state
+      usual={{
+        opacity: 1,
+        transform: "translate3d(0vh,0vh,0) scale3d(1, 1, 1) rotate(0deg)"
+      }}
+      // Leave transition
+      leave={{
+        opacity: 0,
+        transform: "translate3d(0vh,0vh,0vh) scale3d(0.5, 0.5, 0.5) rotate(0deg)",
+        config: {
+            duration: 1000
+          }
+      }}
+    >
+      <TransitionViews>
+        {children}
+      </TransitionViews>
+    </TransitionProvider>
+  );
+};
+
+export default Layout;
+```
+
+## Done

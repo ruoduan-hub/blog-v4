@@ -1,0 +1,189 @@
+---
+title: 'ECMA2020 (ES11) New Features'
+date: '2020-10-16'
+lang: en
+tags:
+  - ECMA-JavaScript
+categories:
+  - ECMA-JavaScript
+draft: false
+summary: >-
+  A concise reference to the nine features introduced in ECMAScript 2020 (ES11):
+  String.prototype.matchAll, dynamic import(), import.meta, namespace re-exports
+  (export * as ns), Promise.allSettled, BigInt, globalThis, nullish coalescing
+  (??), and optional chaining (?.).
+authors:
+  - default
+---
+
+<details>
+<summary>New Features in ES2020 (ES11): </summary>
+
+- `matchAll [String method]`
+
+- `import() [Dynamic import expression]`
+
+- `import.meta`
+
+- `export * as ns from 'module'`
+
+- `Promise.allSettled`
+
+- `BigInt [A new primitive numeric type]`
+
+- `GlobalThis`
+
+- `Nullish coalescing Operator`
+
+- `Optional Chaining`
+
+</details>
+
+<br />
+
+<br />
+
+### matchAll
+
+> The **`matchAll()`** method returns an iterator of all results matching a string against a regular expression, including capturing groups.
+
+```js
+const regexp = /t(e)(st(\d?))/g;
+const str = 'test1test2';
+
+const array = [...str.matchAll(regexp)];
+
+console.log(array[0]);
+// expected output: Array ["test1", "e", "st1", "1"]
+
+console.log(array[1]);
+// expected output: Array ["test2", "e", "st2", "2"]
+```
+
+- Output
+
+> \> Array ["test1", "e", "st1", "1"]
+>
+> \> Array ["test2", "e", "st2", "2"]
+
+### Dynamic import
+
+> Standard `import` declarations are static, meaning every imported module is compiled and loaded upfront (preventing on-demand loading and slowing down initial page loads). In scenarios where you want to load a module conditionally or on demand, you can use dynamic `import()` instead of a static import.
+>
+> Before `import()`, conditional module loading required falling back to `require()`.
+
+```js
+if(XXX) {
+    const menu = require('./menu');
+}
+
+---
+
+if(XXX) {
+    const menu = import('./menu');
+}
+```
+
+### import.meta
+
+> `import.meta` returns an object containing a `url` property with the URL path of the current module. It can only be used inside ES modules.
+
+```js
+//src/index.js
+import React from 'react';
+console.log(import.meta);//{index.js:38 {url: "http://127.0.0.1:3000/src/index.js"}}
+```
+
+### export * as ns from 'module'
+
+> ES2020 adds `export * as XX from 'module'` as the symmetric counterpart to `import * as XX from 'module'`.
+
+```
+//menu.js
+export * as ns from './info';
+
+// Equivalent to:
+
+import * as ns from './info';
+export { ns };
+```
+
+### Promise.allSettled
+
+> `Promise.all` and `Promise.race` do not always fit every use case. Sometimes you want to run follow-up logic once all promises have finished regardless of whether each succeeded or failed. Before `Promise.allSettled`, you had to implement that wrapper yourself.
+>
+> `Promise.allSettled()` returns a promise that resolves after all given promises have either `fulfilled` or `rejected`, with an array of result objects describing each promise's outcome.
+
+```js
+const promise1 = Promise.resolve(100);
+const promise2 = new Promise((resolve, reject) => setTimeout(reject, 100, 'info'));
+const promise3 = new Promise((resolve, reject) => setTimeout(resolve, 200, 'name'))
+
+Promise.allSettled([promise1, promise2, promise3]).
+    then((results) => console.log(result));
+/* 
+    [
+        { status: 'fulfilled', value: 100 },
+        { status: 'rejected', reason: 'info' },
+        { status: 'fulfilled', value: 'name' }
+    ]
+*/
+```
+
+> As shown above, the resolved result of `Promise.allSettled()` is an array where each element is an object with a `status` property set to either `'fulfilled'` or `'rejected'`. When `status` is `'fulfilled'`, the object includes a `value` property holding the resolved value; when `status` is `'rejected'`, it includes a `reason` property holding the rejection reason.
+
+### BigInt
+
+> `BigInt` is a numeric primitive capable of representing arbitrary-precision integers. Previously, the largest safe integer in JavaScript was `9007199254740991` (2^53 - 1, accessible via `Number.MAX_SAFE_INTEGER` in the console). Beyond that threshold, JavaScript could not represent integers accurately. Furthermore, numbers at or above 2^1024 overflow to `Infinity`.
+
+> `BigInt` solves both limitations. It represents integers only, with no bit-width limit, so integers of any size remain exact. To distinguish `BigInt` literals from `Number`, append the `n` suffix.
+
+```js
+// Number loses precision once exceeding safe integer bounds
+const num1 = 90091992547409910;
+console.log(num1 + 1); //90091992547409900
+
+// BigInt computes accurately
+const num2 = 90091992547409910n;
+console.log(num2 + 1n); //90091992547409911n
+// ---
+console.log(BigInt(999)); // 999n Note: do NOT use the new keyword!
+```
+
+### GlobalThis
+
+> JavaScript has always had a top-level global object, yet its identifier differed across runtimes.
+>
+> Accessing the global object required different references depending on the environment: on the web you could use `window` or `self`, inside Web Workers only `self` worked, and in Node.js neither existed so you had to use `global`.
+
+- `ES2020` introduced `globalThis` as the unified top-level global object, letting you access it consistently in any JavaScript runtime.
+
+### Nullish coalescing Operator
+
+> `ES2020` introduced the `??` operator. It returns its right-hand operand when the left-hand operand is `null` or `undefined`, and otherwise returns the left-hand operand.
+
+```js
+const defaultValue = 100;
+let value = someValue || defaultValue;
+// Whenever someValue coerces to falsy (including 0 or ''), value falls back to defaultValue
+
+
+const defaultValue = 100;
+let value = someValue ?? defaultValue;// When someValue is 0, value remains 0
+```
+
+### Optional Chaining
+
+> The optional chaining operator `?.` lets you read deeply nested properties along an object reference chain without manually checking each intermediate link. It behaves like the `.` chaining operator, except that if a reference is `nullish` (`null` or `undefined`), instead of throwing an error, the expression short-circuits and evaluates to `undefined`.
+
+```js
+const tortoise = info.animal && info.animal.reptile && info.animal.reptile.tortoise;
+
+// --
+
+const tortoise = info.animal?.reptile?.tortoise;
+```
+
+---
+
+[Reference: ECMAScript 2020 Language Specification](https://www.ecma-international.org/ecma-262/#sec-intro)

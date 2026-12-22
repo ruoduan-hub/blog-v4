@@ -1,0 +1,203 @@
+---
+title: 'LeetCode 3-Week Data Structures: Matrix Problems'
+date: '2021-08-04'
+lang: en
+tags:
+  - Notes
+categories:
+  - LeetCode 3-Week Data Structures
+draft: false
+summary: >-
+  Day 4 of the August Writing Challenge (Study Plan Day 5): solving two classic LeetCode matrix problems in TypeScript, Valid Sudoku (using row, column, and 3x3 box hash maps) and Set Matrix Zeroes (using row and column index Sets).
+authors:
+  - default
+---
+
+**This is Day 4 of my August Writing Challenge. Event details: [August Writing Challenge](https://juejin.cn/post/6987962113788493831 "https://juejin.cn/post/6987962113788493831")**
+
+> All problems are from [LeetCode](https://leetcode-cn.com/)
+>
+> Language: `TypeScript`
+>
+> Series column: [3-Week Data Structures - LeetCode](https://juejin.cn/column/6987569745008525343)
+>
+> Full code and walkthroughs are hosted in my [GitHub repository](https://github.com/ruoduan-hub/algorithm_py)
+
+## DAY 5
+
+### 1. Valid Sudoku
+
+    Determine if a 9 x 9 Sudoku board is valid. Only the filled cells need to be validated according to the following rules:
+
+    - Each row must contain the digits 1-9 without repetition.
+    - Each column must contain the digits 1-9 without repetition.
+    - Each of the nine 3 x 3 sub-boxes of the grid must contain the digits 1-9 without repetition. (See example diagram)
+
+    A Sudoku board (partially filled) could be valid but is not necessarily solvable. Empty cells are denoted by '.'.
+
+    Note: Only the filled cells need to be validated according to the mentioned rules.
+
+**Examples:**
+
+![250px-sudoku-by-l2g-20050714svg](https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/ae3e07e21e67462fac449a29a07c82a8~tplv-k3u1fbpfcp-zoom-1.image)
+
+    Input: board =
+    [["5","3",".",".","7",".",".",".","."]
+    ,["6",".",".","1","9","5",".",".","."]
+    ,[".","9","8",".",".",".",".","6","."]
+    ,["8",".",".",".","6",".",".",".","3"]
+    ,["4",".",".","8",".","3",".",".","1"]
+    ,["7",".",".",".","2",".",".",".","6"]
+    ,[".","6",".",".",".",".","2","8","."]
+    ,[".",".",".","4","1","9",".",".","5"]
+    ,[".",".",".",".","8",".",".","7","9"]]
+    Output: true
+
+    Example 2:
+
+    Input: board =
+    [["8","3",".",".","7",".",".",".","."]
+    ,["6",".",".","1","9","5",".",".","."]
+    ,[".","9","8",".",".",".",".","6","."]
+    ,["8",".",".",".","6",".",".",".","3"]
+    ,["4",".",".","8",".","3",".",".","1"]
+    ,["7",".",".",".","2",".",".",".","6"]
+    ,[".","6",".",".",".",".","2","8","."]
+    ,[".",".",".","4","1","9",".",".","5"]
+    ,[".",".",".",".","8",".",".","7","9"]]
+    Output: false
+
+    Explanation: Same as Example 1, except the 5 in the top left corner is modified to 8. Since there are two 8's in the top-left 3x3 sub-box, it is invalid.
+
+#### Approach 1: Double Loop + Hash Maps (Trading Space for Time)
+
+```
+Solution:
+1. Rows and columns are straightforward: just iterate directly.
+2. For the 3x3 sub-boxes, map (row, col) to a box index:
+boxIndex = Math.floor(row/3) * 3 + Math.floor(columns/3)
+```
+![image.png](https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/1ed4f82ff3b54a68859e5f77b0b61edc~tplv-k3u1fbpfcp-watermark.image)
+
+```
+From there it is simple:
+3. Allocate three arrays of hash maps to track seen digits in rows, columns, and 3x3 boxes.
+4. During traversal, check whether the current digit already exists in the corresponding row, column, or box map; if not, record it.
+
+Time & Space Complexity: O(1) (fixed 9x9 board)
+```
+
+```typescript
+function isValidSudoku(board: string[][]): boolean {
+    /** Initialize trackers for rows, columns, and 3x3 boxes.
+     *  Fill with 0 first, then map each entry to a Map hash table.
+     */
+    
+    // Each row
+    let rows = new Array(9).fill(0).map(() => new Map())
+    // Each column
+    let columns = new Array(9).fill(0).map(() => new Map())
+    // Each 3x3 box
+    let boxes = new Array(9).fill(0).map(() => new Map())
+
+    for(let i = 0; i<9; i++) {
+        for(let j = 0; j<9; j++) {
+            // Skip empty cells marked with '.'
+            if(board[i][j] === '.')continue
+            // Current digit
+            let num = board[i][j]
+            // 3x3 sub-box index
+            let box_idx = Math.floor(i/3)*3 + Math.floor(j/3)
+
+            // Return false immediately on any duplicate
+            if(rows[i].has(num)) return false
+            if(columns[j].has(num)) return false
+            if(boxes[box_idx].has(num)) return false
+
+            // Mark the current digit as seen (1 indicates true)
+            rows[i].set(num, 1)
+            columns[j].set(num, 1)
+            boxes[box_idx].set(num, 1)
+        }
+    }
+
+    return true
+
+}
+```
+
+### 2. Set Matrix Zeroes
+
+> Given an `m x n` integer matrix, if an element is `0`, set its entire row and column to `0`'s. You must do it **in place**.
+>
+> Follow up:
+>
+> A straightforward solution using `O(mn)` extra space is probably a bad idea.
+> A simple improvement uses `O(m + n)` space, but still not the best solution.
+> Could you devise a constant space solution?
+
+**Example 1:**
+
+<img src="https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/3522403a58384d9a885d17fac4baa2b7~tplv-k3u1fbpfcp-zoom-1.image" alt="mat1" data-zoom="67" />
+
+```
+Input: matrix = [[1,1,1],[1,0,1],[1,1,1]]
+Output: [[1,0,1],[0,0,0],[1,0,1]]
+```
+
+**Example 2:**
+
+<img src="https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/6db3ad5c63d04b3d886927797dbcae71~tplv-k3u1fbpfcp-zoom-1.image" alt="mat2" data-zoom="67" />
+
+```
+Input: matrix = [[0,1,2,0],[3,4,5,2],[1,3,1,5]]
+Output: [[0,0,0,0],[0,4,5,0],[0,3,1,0]]
+```
+
+#### Approach 1: Row & Column Marker Sets
+
+```
+Trading space for time
+Time Complexity: O(mn)
+Space Complexity: O(m + n)
+
+Core idea:
+1. Traverse the matrix and record the row and column indices (x, y coordinates) wherever a 0 appears.
+2. Traverse the matrix again and set any cell whose row or column was recorded to 0.
+```
+
+```typescript
+/**
+ Do not return anything, modify matrix in-place instead.
+ */
+function setZeroes(matrix: number[][]): void {
+    // Store deduplicated row and column indices where 0 appears
+    const rowsIndex = new Set()
+    const columnsIndex = new Set()
+
+    // Matrix dimensions
+    const m = matrix.length
+    const n = matrix[0].length
+
+    // Find all (row, col) coordinates containing 0
+    for (let i = 0; i < m; i++) {
+        for (let j = 0; j < n; j++) {
+            if(!matrix[i][j]) {
+                rowsIndex.add(i)
+                columnsIndex.add(j)
+            }
+        }
+    } 
+
+    // Zero out marked rows and columns
+    for (let i = 0; i < m; i++) {
+        for (let j = 0; j < n; j++) {
+            if(Array.from(rowsIndex).includes(i) || Array.from(columnsIndex).includes(j)) {
+                matrix[i][j] = 0
+            }
+        }
+    } 
+
+};
+
+```

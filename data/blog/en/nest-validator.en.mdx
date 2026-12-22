@@ -1,0 +1,203 @@
+---
+title: Parameter Validation in NestJS with class-validator
+date: '2023-09-15'
+lang: en
+tags:
+  - Nodejs
+categories:
+  - Nodejs
+draft: false
+summary: >-
+  How to validate client request parameters cleanly in a NestJS Controller using DTOs, class-validator, class-transformer, ValidationPipe, and a unified ResponseInterceptor for consistent error responses.
+authors:
+  - default
+---
+
+### Background
+
+> Validating client request parameters inside a NestJS Controller and returning a unified error message format. For example, enforcing `1 < name < 100` and returning clear messages such as "Please enter a name between 1 and 100 characters."
+
+- Clumsy manual approach
+
+```typescript
+@Controller('list')
+export class ListController {
+  @Post()
+  addList(@Body() body): any {
+    const { name } = body;
+    if(name.length > 100) {
+			.....
+    }
+  }
+}
+```
+
+Instead, we can use `class-validator` for declarative parameter validation: [class-validator](https://www.npmjs.com/package/class-validator).
+
+### Example
+
+```shell
+npm i --save class-validator class-transformer
+```
+
+or
+
+```shell
+yarn add class-validator class-transformer
+```
+
+> `class-validator` and `class-transformer` share the same author: the former handles data validation, while the latter converts plain objects into typed class instances (and back).
+
+First, define a DTO such as `dto.ts` 👇🏻
+
+```typescript
+class FooBodyDto {
+  @IsString()
+  @Length(1, 100, {
+    message: 'Please enter a name between 1 and 100 characters',
+  })
+  name: string;
+}
+
+export { FooBodyDto };
+```
+
+Use that DTO to validate incoming parameters:
+
+> You can also use `validateOrReject` for error handling; see the official documentation for details.
+
+```typescript
+@Controller('list')
+export class ListController {
+  @Post()
+  async addList(@Body() body): Promise<any> {
+    const { name } = body;
+    const post = plainToClass(FooBodyDto, { name });
+    const errors = await validate(post);
+
+    if (errors.length > 0) {
+      const msgs = [];
+      errors.forEach((item) => {
+        msgs.push(Object.values(item.constraints)[0]);
+      });
+      throw new HttpException(String(msgs), 500);
+    } else {
+      // ...
+    }
+  }
+}
+```
+
+This converts the raw client payload into the DTO class instance expected by `validate` via `plainToClass`, then checks every field against the decorators on `FooBodyDto`.
+
+The returned `errors` array holds our custom validation failure messages (`message`), which we collect and throw back to the client via `HttpException`.
+
+To complete the unified error format, add a response interceptor such as `response-interceptor.interceptor.ts` 👇🏻
+
+```typescript
+import {
+  Injectable,
+  NestInterceptor,
+  ExecutionContext,
+  CallHandler,
+  BadGatewayException,
+} from '@nestjs/common';
+import { Observable, throwError } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
+
+@Injectable()
+export class ResponseInterceptor implements NestInterceptor {
+  intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
+    return next.handle().pipe(
+      map((data) => {
+        return {
+          success: true,
+          data,
+        };
+      }),
+      catchError((error) => {
+        // Shape the unified error response payload
+        return throwError(
+          () =>
+            new BadGatewayException({
+              success: false,
+              code: 500,
+              message: error.message,
+            }),
+        );
+      }),
+    );
+  }
+}
+```
+
+### class-validator
+
+> Beyond calling `validate` or `validateOrReject` manually, `class-validator` can also validate request bodies automatically via NestJS pipes.
+>
+> See [class-validator](https://www.npmjs.com/package/class-validator) for the full decorator reference.
+
+```typescript
+import { Body, Controller, Post, UsePipes, ValidationPipe } from '@nestjs/common';
+import { CreateUserDto } from './create-user.dto';
+
+@Controller('users')
+export class UsersController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  create(@Body() createUserDto: CreateUserDto) {
+    // If the request body fails CreateUserDto validation rules,
+    // NestJS automatically returns a 400 Bad Request response with error details.
+
+    // If validation succeeds, createUserDto is safe to use here.
+    // ...
+  }
+}
+```
+
+---
+
+### class-transformer
+
+> `class-transformer` handles more than DTO instantiation; it also transforms and filters object fields cleanly.
+>
+> See [class-transformer](https://www.npmjs.com/package/class-transformer#plaintoclass) for full details.
+
+- `classToPlain` and `plainToClass` convert back and forth between class instances and plain JavaScript objects:
+
+```typescript
+import { classToPlain } from 'class-transformer';
+
+let user = new User();
+// ...populate user fields...
+
+let plainUser = classToPlain(user);
+
+// ------- divider -------
+
+import { plainToClass } from 'class-transformer';
+
+let plainUser = { /* ... */ };
+
+let user = plainToClass(User, plainUser);
+```
+
+```typescript
+import { Exclude, Expose, Transform } from 'class-transformer';
+
+@Exclude() 
+export class User {
+  id: number;
+
+  @Expose()
+  name: string;
+
+  @Expose()
+  @Transform(value => value.toUpperCase(), { toClassOnly: true })
+  email: string;
+}
+```
+
+- `@Exclude()`: marks properties to omit during transformation. Putting `@Exclude()` at the class level excludes all properties by default so only `@Expose()`-decorated properties are kept. This is great for protecting sensitive fields such as passwords when serializing user objects.
+- `@Expose()`: marks properties to include during transformation. Without class-level `@Exclude()`, all properties are already included by default; combined with `@Exclude()`, only explicitly `@Expose()`d fields pass through.
+- `@Transform()`: transforms a specific field during conversion, such as uppercasing `email` with `toUpperCase()` above.

@@ -1,0 +1,216 @@
+---
+title: 'I Open-Sourced a Refined Next.js Blog Template: Skyplume'
+date: '2026-06-29'
+lang: en
+tags:
+  - Open Source
+  - Nextjs
+categories:
+  - Open Source
+draft: false
+summary: >-
+  Built with MDX authoring, SEO, RSS, sitemap, local search, tags, dark mode, Giscus comments, and static export out of the box. The base template is tuned for 100 across Lighthouse Performance, Best Practices, and SEO, open-sourced under MIT with one-click Vercel deployment.
+authors:
+  - default
+---
+
+# I Open-Sourced a Refined Next.js Blog Template: Skyplume
+
+> **TL;DR**
+>
+> - Skyplume is a Next.js 15 blog template extracted from a real production personal blog.
+> - It ships with MDX writing, SEO, RSS, sitemap, local search, tags, dark mode, Giscus comments, and static export.
+> - The base template is tuned to score 100 in Lighthouse Performance, Best Practices, and SEO.
+> - The project is open-source and supports one-click deployment to Vercel.
+
+![Social share card for the Skyplume blog template highlighting its content-first open-source positioning](https://raw.githubusercontent.com/ruoduan-hub/next-blog-skyplume-template/master/public/static/images/skyplume-card.svg)
+
+I recently packaged my personal blog setup into an open-source template called **Skyplume Blog Template**.
+
+It is not a weekend demo stitched together for screenshots; it was extracted directly from my production blog at [0x1ai.com](https://www.0x1ai.com/). The goal is straightforward: give people who want to write seriously, document projects, and publish engineering notes a clean, fast, maintainable Next.js starting point with solid SEO foundations.
+
+Project links:
+
+- GitHub: [next-blog-skyplume-template](https://github.com/ruoduan-hub/next-blog-skyplume-template)
+- Production reference site: [0x1ai.com](https://www.0x1ai.com/)
+- One-click deploy to Vercel: [Deploy Skyplume](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fruoduan-hub%2Fnext-blog-skyplume-template&project-name=skyplume-blog&repository-name=skyplume-blog)
+
+If you want a personal blog template built for long-term maintenance rather than a landing page built solely for a pretty hero screenshot, Skyplume might fit what you need.
+
+## Why Build Yet Another Blog Template?
+
+There is no shortage of blog templates, yet many share the same flaw: they look great at first glance, then become frustrating to maintain once you publish more than a handful of posts.
+
+Some focus heavily on flashy visuals while making actual reading uncomfortable; others pack in tons of features while burying configuration deep inside custom internals; still others leave SEO, RSS, sitemap, Open Graph, and article structured data for you to wire up from scratch. For someone whose real goal is writing, that overhead constantly interrupts publishing flow.
+
+Skyplume takes a restrained stance: **make reading great first, worry about decoration second**.
+
+Its interface relies on crisp typography, quiet borders, subtle motion, and dependable dark mode. Treat it as a personal publishing system whose core plumbing is already settled so your energy stays on articles, projects, and long-term writing.
+
+## What Does It Look Like?
+
+Below is a screenshot of the template homepage. The layout puts content first without visual clutter, while keeping practical details sharp: clear navigation, a concise hero intro, lightweight stat cards, an article list, tags, and comfortable whitespace.
+
+![Homepage screenshot of the Skyplume blog template showing clean navigation, hero intro, post list, and content-first typography](https://raw.githubusercontent.com/ruoduan-hub/next-blog-skyplume-template/master/intro/demo-blog.png)
+
+I wanted it to look less like a freshly scaffolded boilerplate and closer to a real personal site ready for years of writing.
+
+## What Is Built In?
+
+Skyplume is built with **Next.js 15 App Router, React 19, TypeScript, Tailwind CSS 4, and Contentlayer**, centered around MDX authoring.
+
+Out-of-the-box features include:
+
+- MDX post publishing with frontmatter, reading time, table of contents, and custom components.
+- Syntax highlighting, math formulas, blockquotes, callouts, images, and iframes.
+- Tags, pagination, author profiles, a projects page, and an about page.
+- RSS feed, sitemap, robots.txt, and a local search index.
+- SEO metadata, Open Graph, Twitter Cards, and canonical URLs.
+- Automatic `BlogPosting` JSON-LD generated from post frontmatter.
+- Dark mode with system preference detection.
+- Optional Giscus comments.
+- Subtle motion: route transitions, homepage fade-in, post-list reveal, and a top reading progress bar.
+- Security headers, static asset caching, and static export support.
+
+I tried to include everything a seriously maintained personal blog eventually needs without bolting on a heavy CMS or backend admin panel. Almost every setting lives in plain data files, MDX files, and small React components.
+
+## Lighthouse Performance
+
+The base template has been tuned for Lighthouse and scores 100 across Performance, Best Practices, and SEO. Real-world deployment scores will still depend on your images, analytics scripts, comment widgets, and third-party embeds, but the template itself does not hold you back from day one.
+
+![Lighthouse audit screenshot of the Skyplume blog template showing scores of 100 for Performance, Best Practices, and SEO](https://raw.githubusercontent.com/ruoduan-hub/next-blog-skyplume-template/master/intro/lighthouse.png)
+
+This matters to me. A blog is neither just for its author nor just for search engines: it should open quickly on mobile, keep article structure clean, show proper share cards, and serve working feeds and sitemaps by default.
+
+## Who Is It For?
+
+Skyplume is a strong fit if you want to:
+
+- Run a long-term personal technical blog.
+- Write engineering notes, project logs, open-source updates, or long-form essays.
+- Author in Markdown/MDX without wiring up a heavy CMS.
+- Get SEO, RSS, sitemap, and local search working out of the box.
+- Deploy to Vercel while keeping static export as an option.
+- Start from a polished baseline instead of building up from a blank page.
+
+It is probably not the right fit if:
+
+- You need multi-author dashboards, role permissions, an online WYSIWYG editor, and a full CMS workflow.
+- You want a high-impact visual portfolio homepage rather than a content-first blog.
+- You want completely no-code customization for every page.
+
+## Quick Start
+
+To run it locally:
+
+```bash
+yarn install
+yarn dev
+```
+
+Then open:
+
+```text
+http://localhost:3000
+```
+
+To deploy directly, click here:
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fruoduan-hub%2Fnext-blog-skyplume-template&project-name=skyplume-blog&repository-name=skyplume-blog)
+
+For your first pass of customization, start with these files:
+
+- `data/siteMetadata.js`: site title, URL, author, GitHub link, and default SEO settings.
+- `data/profile.ts`: about-page profile, links, and skill showcase.
+- `data/authors/default.mdx`: default author bio.
+- `data/headerNavLinks.ts`: top navigation links.
+- `data/projectsData.ts`: projects page entries.
+- `public/static/images/skyplume-card.svg`: social share card image.
+- `public/static/favicons/favicon.svg`: favicon.
+
+## What Is Writing a Post Like?
+
+Posts live under `data/blog` and are written in MDX:
+
+```mdx
+---
+title: My First Post
+date: '2026-01-01'
+tags:
+  - nextjs
+  - writing
+categories:
+  - notes
+draft: false
+summary: A short description for feeds, cards, and SEO.
+authors:
+  - default
+---
+
+Write your post in MDX.
+```
+
+Store post images under:
+
+```text
+public/static/blog/<post-slug>
+```
+
+Then reference them in MDX like this:
+
+```md
+![Screenshot](/static/blog/my-first-post/screenshot.png)
+```
+
+This matches how I actually maintain my own blog: clean folder layout, posts stay posts, images stay images, and every site config lives cleanly in Git.
+
+## How Does It Differ from Typical Starters?
+
+When building Skyplume, I did not want another starter that merely compiles; I wanted a template comfortable enough to write in for years.
+
+| Dimension | Typical Starter | Skyplume |
+| --- | --- | --- |
+| Authoring | Markdown or basic MDX | MDX + frontmatter + custom components |
+| SEO | Usually left to the user | metadata, OG, canonical, JSON-LD, sitemap, robots, and RSS included by default |
+| Content Discovery | Often just a post list | Tags, pagination, local search, and RSS |
+| Design Direction | Varies widely | Content-first, restrained typography, reliable dark mode |
+| Deployment | Usually deployable | One-click Vercel deploy plus static export support |
+| Maintainability | Tied to template internals | Config centered in plain data files and small components |
+
+Of course, it is not finished forever. Next I plan to expand documentation, add more screenshots, write a theme customization guide, and collect live community sites built on Skyplume.
+
+## Open-Source Details
+
+Skyplume is released under the MIT License.
+
+If you find it helpful, feel free to:
+
+- Star the repository on GitHub.
+- Fork it and turn it into your own blog.
+- Open an issue with suggestions or feedback.
+- Share the site you built with Skyplume.
+- Recommend it to Vercel Templates or other open-source template directories.
+
+Repository link again:
+
+[https://github.com/ruoduan-hub/next-blog-skyplume-template](https://github.com/ruoduan-hub/next-blog-skyplume-template)
+
+And the live production reference site:
+
+[https://www.0x1ai.com/](https://www.0x1ai.com/)
+
+## Closing Thoughts
+
+I have always felt that the point of a personal blog is not to look like a SaaS marketing site, it is to make you want to keep writing.
+
+That is Skyplume's philosophy as well: it neither dictates what you write nor hides configuration behind complex abstractions. It simply puts modern personal-blog infrastructure in place upfront so you can start publishing sooner, maintain the site calmly, and build up your body of work over time.
+
+If you are rebuilding your blog or want a clean home for engineering notes, projects, and open-source write-ups, give Skyplume a try.
+
+---
+
+Note when cross-posting to communities that block GitHub raw image links: upload these three assets directly instead:
+
+- `public/static/images/skyplume-card.svg`
+- `intro/demo-blog.png`
+- `intro/lighthouse.png`

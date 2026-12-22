@@ -1,0 +1,226 @@
+---
+title: "Mathematical Foundations of Descriptive Statistics: Measurement Scales, Bessel's Correction, and Stratified Boxplot Diagnostics in R"
+date: '2026-07-08'
+lang: en
+tags:
+  - Statistics
+  - R
+  - EDA
+categories:
+  - Statistics
+images:
+  - /static/images/blog/ai-stat-distributions.png
+draft: false
+summary: >-
+  Starting from Stevens's (1946) four measurement scales and the gap definition of discrete variables, this note rigorously derives Bessel's correction (unbiasedness of n-1 degrees of freedom), breaks down the five-number summary, linear quantile interpolation, zero-inflated mode traps, and Tukey boxplot rules, and walks through stratified diagnostics in R using airquality.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **Measurement scales govern valid operations**: Stevens (1946) classified variables into nominal, ordinal, interval, and ratio scales. Taking the mean of nominal codes is meaningless, and discrete numerical variables are defined by gaps between possible values rather than being restricted to integers (for example, fractional sizes like $3, 3\frac{1}{4}, 3\frac{1}{2}$).
+> - **Bessel's correction $n-1$ is not arbitrary**: Because the sample mean $\bar{x}$ naturally pulls toward the sample itself, $\sum (x_i - \bar{x})^2$ systematically underestimates population variance with exact expectation $\frac{n-1}{n}\sigma^2$. Dividing by $n-1$ restores the unbiased estimator $s^2$.
+> - **Robust location and spread resist heavy tails**: Range and mean are easily hijacked by a single outlier, and the mode breaks down on zero-inflated data. Pairing the five-number summary, interquartile range (IQR), and skewness diagnostics reveals the real distribution.
+> - **Visualization starts with stratification**: Ever since Karl Pearson (1895) introduced histograms, bin-width choices have shaped perceived skewness. Factor-stratified boxplots in R (`boxplot(Temp ~ Month)` and `ggplot2`) on `airquality` immediately expose seasonal shifts hidden by global summaries.
+
+Recently I reviewed a friend's user-behavior analysis script and spotted a line computing `mean()` and `sd()` directly on a database column `payment_channel_id` (where 1 = WeChat Pay, 2 = Alipay, 3 = Bank Card), solemnly reporting an "average payment channel of 1.84." That sounds absurd, yet in real data engineering it is surprisingly common to treat ordinal ratings as equal-interval numbers, monitor right-skewed latency with arithmetic means, or accept dividing sample variance by $n-1$ purely as "a formula rule."
+
+Descriptive statistics is far more than copying `summary()` output. It sets the foundation for every downstream probability model and statistical inference. This note consolidates my complete derivations and R experiments covering measurement scales, central tendency and quantile interpolation, the unbiasedness proof of Bessel's correction, and stratified boxplot diagnostics.
+
+## Why Does the Measurement Scale Determine Whether You Can Compute an "Average"?
+
+Before passing any column into a statistical function, you must identify its **Scale of Measurement**, because the scale dictates which mathematical operations carry valid meaning. In his classic *Science* paper, psychophysicist Stanley Smith Stevens (1946) defined four hierarchical scales: Nominal, Ordinal, Interval, and Ratio. Each level inherits every valid operation of the level below it and introduces stronger mathematical invariance.
+
+![Hierarchy of measurement scales in descriptive statistics and Tukey boxplot diagnostic architecture](/static/images/blog/svg-st-01-scales-boxplot.svg)
+
+As shown above, the most frequent modeling pitfalls cluster at two boundaries across these four levels:
+
+| Measurement Scale | Mathematical Properties & Invariance | Valid Central Tendency | Valid Spread Measures | Typical Variables & Common Misuse |
+| :--- | :--- | :--- | :--- | :--- |
+| Nominal | Equivalence classes only; numeric codes can be freely permuted | Mode | Frequency distribution, entropy | Blood type, channel IDs; never compute means or order numeric codes |
+| Ordinal | Monotonic rank order, but gaps between adjacent levels are unequal | Median, mode | Interquartile range (IQR), quantiles | 1-to-5 star ratings, disease stages; averaging 1 to 5 implicitly assumes equal intervals |
+| Interval | Equal intervals, but zero is an arbitrary convention (no true zero) | Mean, median | Standard deviation, variance, IQR | Celsius temperature, calendar years; 20 degrees C is not "twice as hot" as 10 degrees C |
+| Ratio | Equal intervals plus an absolute physical zero, making ratios meaningful | Arithmetic/geometric mean, median | Standard deviation, coefficient of variation (CV) | Height, response latency, income, Kelvin temperature |
+
+### Must Discrete Variables Always Be Integers?
+
+This is a deeply ingrained misconception I had to unlearn when revisiting classical textbooks. Quantitative variables (interval/ratio) divide into **discrete** and **continuous**, and many people reflexively equate discrete with "integer counts."
+
+In fact, the strict definition of a discrete variable is **a countable set of possible values with impassable gaps between adjacent values**, whereas a continuous variable can take any real value within an interval (truncated only by instrument precision). A clean counterexample is UK hat sizes or US shoe sizes such as $3, 3\frac{1}{4}, 3\frac{1}{2}, 3\frac{3}{4}$: even though they contain fractions, there is no size $3.137$ on the shelf. Because clear gaps separate valid values, they are strictly **discrete numerical variables**. Conversely, even though a digital thermometer displays human body temperature only to one decimal place (such as 36.7 C), the underlying physical quantity is continuous and remains a continuous variable.
+
+## Central Tendency, Linear Quantile Interpolation, and the Zero-Inflated Mode Trap
+
+Central tendency attempts to anchor a distribution's "center" with a single representative figure, yet different statistics vary dramatically in how they handle skewness and outliers. Çetinkaya-Rundel and Hardin (2024) emphasize throughout OpenIntro *Introduction to Modern Statistics* (2e) that before reporting the center of any numeric variable, you should distinguish population parameters from sample statistics and check for skewness and multimodality.
+
+### Population Mean $\mu$ vs. Sample Mean $\bar{x}$
+
+For a finite population of size $N$, the population mean $\mu = \frac{1}{N}\sum_{i=1}^{N} x_i$ is an unknown fixed constant (a **parameter**). In practice, we draw a sample of size $n$ and compute the sample mean $\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i$ as a point estimator (a **statistic**) for $\mu$. Because each random draw fluctuates, $\bar{x}$ is itself a random variable. Physically, the arithmetic mean is the distribution's "center of mass," satisfying the zero-sum deviation identity:
+
+$$\sum_{i=1}^{n} (x_i - \bar{x}) = 0$$
+
+Precisely because deviations accumulate linearly to the first power, a single outlier 100 times larger than the bulk yanks the center of mass sharply toward the tail.
+
+### The "Zero-Inflated Trap" of the Mode, Plus Exact Median and Quartile Interpolation
+
+The **mode** is the most frequent value. A distribution can be unimodal, bimodal (often hinting that two distinct subgroups are mixed together), or have no mode at all in continuous data without duplicates. However, in **zero-inflated** datasets like insurance claims, e-commerce purchases, or hardware failure counts, the mode often carries zero insight: if 85% of users file 0 claims in a month, the mode stays pinned at 0, hiding the real loss structure of the 15% who did file claims.
+
+By contrast, rank-based statistics like the median and quartiles offer strong outlier resistance (breakdown points of 50% and 25%, respectively). Sorting $n$ observations in ascending order gives the order statistics $x_{(1)} \le x_{(2)} \le \dots \le x_{(n)}$:
+
+- The median sits at position $\frac{n+1}{2}$: the middle element when $n$ is odd, or the average of the two middle elements when $n$ is even.
+- The first quartile $Q_1$ corresponds to the 25th percentile and the third quartile $Q_3$ to the 75th percentile. Hand-calculation textbooks often use index positions $p_1 = \frac{n+1}{4}$ and $p_3 = \frac{3(n+1)}{4}$ with linear interpolation (matching R's `quantile(x, type = 6)`), whereas R's default `quantile(x, type = 7)` (recommended by Hyndman & Fan, 1996) uses index $h = (n - 1)p + 1$ for linear interpolation:
+
+$$Q(p) = x_{(\lfloor h \rfloor)} + (h - \lfloor h \rfloor)\left(x_{(\lfloor h \rfloor + 1)} - x_{(\lfloor h \rfloor)}\right)$$
+
+Putting the minimum, $Q_1$, median, $Q_3$, and maximum together yields Tukey's (1977) classic **Five-Number Summary**: $\{\text{Min}, Q_1, \text{Median}, Q_3, \text{Max}\}$. Without assuming normality, it captures location, spread, and asymmetry in five numbers.
+
+## Why Must Sample Variance Divide by $n-1$? Complete Proof of Bessel's Correction
+
+Knowing the center alone is never enough. Two datasets can both average 50 while one clusters tightly between 48 and 52 and the other sprawls from 0 to 100, representing completely different risk profiles. The crudest spread measure is the range ($\text{Range} = \text{Max} - \text{Min}$), which relies solely on the two least stable extremes; the most noise-resistant spread measure is the interquartile range ($\text{IQR} = Q_3 - Q_1$), covering the middle 50% of observations; and the core spread measures for probabilistic inference are variance and standard deviation.
+
+Population variance is the average squared deviation from the true population mean $\mu$:
+
+$$\sigma^2 = \frac{1}{N}\sum_{i=1}^{N} (x_i - \mu)^2$$
+
+In a sample, $\mu$ is unknown, so we substitute $\bar{x}$. If you naively divide by $n$, defining $\hat{\sigma}_{\text{MLE}}^2 = \frac{1}{n}\sum_{i=1}^{n}(x_i - \bar{x})^2$, this estimator **systematically underestimates $\sigma^2$**. Let us derive the exact algebraic proof showing why we must multiply by Bessel's correction factor $\frac{n}{n-1}$, changing the denominator from $n$ to $n-1$.
+
+Let $X_1, X_2, \dots, X_n$ be an i.i.d. random sample from a population with mean $\mu$ and variance $\sigma^2$. Rewrite the sample sum of squared deviations by inserting $\mu$:
+
+$$\sum_{i=1}^{n} (X_i - \bar{X})^2 = \sum_{i=1}^{n} \left[(X_i - \mu) - (\bar{X} - \mu)\right]^2$$
+
+Expand the square and sum term by term:
+
+$$\sum_{i=1}^{n} (X_i - \bar{X})^2 = \sum_{i=1}^{n} (X_i - \mu)^2 - 2(\bar{X} - \mu)\sum_{i=1}^{n} (X_i - \mu) + \sum_{i=1}^{n} (\bar{X} - \mu)^2$$
+
+Since $\sum_{i=1}^{n}(X_i - \mu) = n(\bar{X} - \mu)$, substituting this into the middle term collapses the last two terms:
+
+$$\sum_{i=1}^{n} (X_i - \bar{X})^2 = \sum_{i=1}^{n} (X_i - \mu)^2 - n(\bar{X} - \mu)^2$$
+
+This identity is remarkably revealing. Because $n(\bar{X} - \mu)^2 \ge 0$ always holds, the sum of squared deviations around the **sample's own mean $\bar{X}$** is always less than or equal to the sum around the **true population mean $\mu$**. Now take the mathematical expectation of both sides:
+
+$$E\left[\sum_{i=1}^{n} (X_i - \bar{X})^2\right] = \sum_{i=1}^{n} E\left[(X_i - \mu)^2\right] - n E\left[(\bar{X} - \mu)^2\right]$$
+
+By definition of variance, $E[(X_i - \mu)^2] = \sigma^2$, while the variance of the sample mean is $\text{Var}(\bar{X}) = E[(\bar{X} - \mu)^2] = \frac{\sigma^2}{n}$. Substituting both gives:
+
+$$E\left[\sum_{i=1}^{n} (X_i - \bar{X})^2\right] = n\sigma^2 - n \cdot \frac{\sigma^2}{n} = (n - 1)\sigma^2$$
+
+Therefore, dividing by $n - 1$ degrees of freedom makes the sample variance $s^2$ a strictly unbiased estimator of $\sigma^2$:
+
+$$s^2 = \frac{1}{n-1}\sum_{i=1}^{n}(X_i - \bar{X})^2 \implies E[s^2] = \sigma^2$$
+
+The geometric view of **degrees of freedom** confirms the same intuition: once the sample mean $\bar{x}$ is fixed, the constraint $\sum_{i=1}^{n}(x_i - \bar{x}) = 0$ completely locks in the final deviation once the first $n-1$ deviations are chosen, leaving only $n - 1$ freely varying dimensions. One frequently overlooked side note: although $s^2$ is unbiased for $\sigma^2$, the square root $\sqrt{\cdot}$ is strictly concave, so by Jensen's inequality $E[s] = E[\sqrt{s^2}] < \sqrt{E[s^2]} = \sigma$. Thus the sample standard deviation $s$ is actually slightly downward biased in small samples, though the bias vanishes rapidly as $n$ grows.
+
+![Conceptual illustration of normal distributions, skewed distributions, and dispersion shapes](/static/images/blog/ai-stat-distributions.png)
+
+The illustration above contrasts mean, standard deviation, and skewness shapes: in a symmetric distribution, mean, median, and mode coincide; when a right tail stretches out, the mean drifts right and the standard deviation inflates noticeably. NIST/SEMATECH (2012) likewise recommends reporting standard deviation alongside IQR for asymmetric distributions so no single metric misleads the reader.
+
+## How Do Histograms, Stem-and-Leaf Plots, and Stratified Tukey Boxplots Work Together?
+
+Numeric summaries always discard shape information; plotting the distribution reveals multimodality, truncation, skewness, and isolated anomalies. The three classic graphical tools of descriptive statistics each fill a distinct niche:
+
+1. **Histogram**: Formally named by Karl Pearson (1895) in *Philosophical Transactions of the Royal Society*, a histogram partitions a continuous range into adjacent bins to estimate density shape. However, histograms are highly sensitive to **bin width**: overly wide bins flatten bimodal structure, while overly narrow bins dissolve into jagged noise. In practice, I cross-check at least two `breaks` settings (or the Freedman-Diaconis rule).
+2. **Stem-and-Leaf Plot**: Popularized by John Tukey (1977) in *Exploratory Data Analysis*, this small-sample workhorse shows a distribution's silhouette like a rotated histogram while **preserving 100% of every observation's exact significant digits**. For rapid console audits of a few dozen rows (`stem(x)` in R), it remains surprisingly handy.
+3. **Boxplot and Stratified Boxplot**: Boxplots fuse the five-number summary with Tukey's fences, extending whiskers to the farthest observed data points inside $[Q_1 - 1.5\times\text{IQR},\; Q_3 + 1.5\times\text{IQR}]$ and plotting points beyond the fences individually. Their real superpower is **side-by-side stratified comparison**: overlaying a dozen histograms turns into unreadable clutter, whereas lining up 5 to 12 boxplots immediately exposes median drift, variance expansion, and subgroup-specific outliers.
+
+## Hands-On in R: Monte Carlo Verification of Bessel's Correction and `airquality` Stratified Diagnostics
+
+After working through the algebra on paper, the cleanest confirmation is running an experiment directly in R. The complete script below has two parts: part 1 runs a 5,000-trial small-sample ($n = 5$) Monte Carlo simulation comparing division by $n$ versus $n-1$; part 2 uses R's built-in New York `airquality` dataset to walk through missing-value handling (`na.rm = TRUE`), factor conversion (`factor(Month)`), a base R 2x2 diagnostic grid (`par(mfrow = c(2, 2))`), and a `ggplot2` stratified boxplot with jittered raw points.
+
+```r
+# ============================================================
+# Part 1: Monte Carlo Verification of Bessel's Correction (n vs n-1)
+# ============================================================
+set.seed(2026)
+
+true_sigma2 <- 25  # True population variance sigma^2 = 5^2 = 25
+n <- 5             # Small sample size amplifies bias difference
+reps <- 5000
+
+sim_vars <- replicate(reps, {
+  x <- rnorm(n, mean = 100, sd = sqrt(true_sigma2))
+  var_n   <- sum((x - mean(x))^2) / n        # Divide by n (biased MLE)
+  var_nm1 <- sum((x - mean(x))^2) / (n - 1)  # Divide by n-1 (unbiased sample variance, same as var(x))
+  c(biased_n = var_n, unbiased_nm1 = var_nm1)
+})
+
+# Theoretical expectation: biased_n approaches (4/5)*25 = 20; unbiased_nm1 approaches 25
+round(rowMeans(sim_vars), 3)
+
+# ============================================================
+# Part 2: airquality Descriptive Statistics & Stratified Boxplots
+# ============================================================
+data("airquality")
+df <- airquality
+
+# 1. Audit missing values & convert scale: Month is coded 5..9, convert explicitly to a factor
+colSums(is.na(df))
+df$Month_f <- factor(
+  df$Month,
+  levels = 5:9,
+  labels = c("May", "Jun", "Jul", "Aug", "Sep")
+)
+
+# 2. Compare robust vs classic metrics for Ozone (explicit na.rm = TRUE required, else NA)
+ozone_summary <- c(
+  mean   = mean(df$Ozone, na.rm = TRUE),
+  median = median(df$Ozone, na.rm = TRUE),
+  sd     = sd(df$Ozone, na.rm = TRUE),
+  iqr    = IQR(df$Ozone, na.rm = TRUE),
+  q1     = unname(quantile(df$Ozone, 0.25, na.rm = TRUE)),
+  q3     = unname(quantile(df$Ozone, 0.75, na.rm = TRUE))
+)
+round(ozone_summary, 2)
+
+# Small-sample stem-and-leaf plot: preserve exact May temperature readings
+stem(df$Temp[df$Month == 5])
+
+# 3. Base R 2x2 exploratory grid (global histograms vs month-stratified boxplots)
+par(mfrow = c(2, 2), mar = c(4, 4, 2.5, 1))
+hist(df$Ozone, breaks = 15, col = "#4c78a8", border = "white",
+     main = "Ozone Right-Skewed Distribution", xlab = "Ozone (ppb)")
+hist(df$Temp, breaks = 12, col = "#72b7b2", border = "white",
+     main = "Temperature Global Distribution", xlab = "Temp (F)")
+boxplot(Temp ~ Month_f, data = df, col = "#f58518",
+        main = "Temperature Stratified by Month", xlab = "Month", ylab = "Temp (F)")
+boxplot(Ozone ~ Month_f, data = df, col = "#e45756",
+        main = "Ozone Stratified by Month", xlab = "Month", ylab = "Ozone (ppb)")
+par(mfrow = c(1, 1))
+
+# 4. Upgrade to ggplot2 stratified boxplot + jittered points (exposes sample size & real outliers)
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  library(ggplot2)
+  ggplot(df, aes(x = Month_f, y = Ozone, fill = Month_f)) +
+    geom_boxplot(alpha = 0.65, outlier.shape = NA, width = 0.55) +
+    geom_jitter(width = 0.16, alpha = 0.6, size = 1.8, color = "#1f2937") +
+    labs(
+      title = "Monthly Ozone Distribution with Raw Observations",
+      subtitle = "Boxplot (median & IQR) overlaid with jittered daily readings",
+      x = "Month",
+      y = "Ozone (ppb)"
+    ) +
+    theme_minimal(base_size = 12) +
+    theme(legend.position = "none")
+}
+```
+
+A few results from running this script stand out right away:
+
+- In part 1, with $n = 5$ and true population variance 25, dividing by $n$ averages right around 20.0 (matching $\frac{n-1}{n}\sigma^2 = 20$), underestimating variance by a full 20%. Dividing by $n-1$ brings the 5,000-trial average right onto 25.0.
+- In part 2, `airquality$Ozone` contains 37 missing entries. Omitting `na.rm = TRUE` makes R defensively return `NA` to force acknowledgment of missingness. Meanwhile, the `Ozone` mean (42.13 ppb) sits well above its median (31.50 ppb), and its standard deviation (32.99) far exceeds half its IQR, confirming a pronounced right skew.
+- Overlaying raw points (`geom_jitter`) on the `ggplot2` boxplots immediately reveals something bare boxplots hide: **June (`Jun`) has very few valid `Ozone` readings** due to heavy missingness, so looking only at the box would easily overestimate how stable June's summary estimates really are.
+
+## Engineering Pitfalls: Three Mistakes Most Often Made During Descriptive Statistics
+
+Wrapping up the math and R experiments, here are the three habits that most frequently plant hidden bugs during EDA, which I check against every new dataset:
+
+1. **Automatically deleting points outside Tukey's fences as "dirty data"**: In a right-skewed variable like `Ozone`, points past $Q_3 + 1.5\times\text{IQR}$ often correspond to real high-heat smog episodes rather than broken sensors. Boxplots only flag observations far from the central 50%; domain knowledge and raw logs must decide whether to drop or keep them.
+2. **Hiding multimodal mixtures behind one global mean**: Reporting a single overall mean of 77.9 F for `Temp` without stratifying by `Month` represents neither cool May weather (median 66 F) nor peak July/August heat (median 84 F). Whenever natural grouping keys exist (time, region, version, channel), stratified boxplots should be mandatory.
+3. **Ignoring the encoding semantics of ordinal and nominal columns**: Warehouses routinely store status flags or Likert scales as `INT` to save space. Converting categorical codes to explicit `factor()` objects the moment you load data into R eliminates accidental means and variances at the code level.
+
+## References
+
+1. Stevens, S. S. (1946). On the Theory of Scales of Measurement. *Science*, 103(2684), 677-680. https://doi.org/10.1126/science.103.2684.677
+2. Pearson, K. (1895). Contributions to the Mathematical Theory of Evolution, II: Skew Variation in Homogeneous Material. *Philosophical Transactions of the Royal Society of London. Series A*, 186, 343-414. https://doi.org/10.1098/rsta.1895.0010
+3. Çetinkaya-Rundel, M., & Hardin, J. (2024). *Introduction to Modern Statistics* (2nd ed.). OpenIntro. https://openintro-ims.netlify.app/
+4. NIST/SEMATECH (2012). *e-Handbook of Statistical Methods*, Section 1.3.5.11: Measures of Skewness and Kurtosis. https://www.itl.nist.gov/div898/handbook/eda/section3/eda511.htm
+5. Wasserman, L. (2004). *All of Statistics: A Concise Course in Statistical Inference*. Springer. https://doi.org/10.1007/978-0-387-21736-9
+6. R Core Team. *Descriptive Statistics and Quantiles (`stats` package)* (R Reference Manual). https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Distributions.html

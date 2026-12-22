@@ -1,0 +1,172 @@
+---
+title: "LeetCode 3-Week Data Structures Challenge: Linked Lists Part 2"
+date: '2021-08-06'
+lang: en
+tags:
+  - Notes
+categories:
+  - "LeetCode: Master Data Structures in 3 Weeks"
+draft: false
+summary: >-
+  Day 8 of the LeetCode 3-Week Data Structures Challenge in TypeScript: solving Reverse Linked List (recursive and two-pointer approaches) and Remove Duplicates from Sorted List, plus a primer on singly and doubly linked lists.
+authors:
+  - default
+---
+
+**This is Day 7 of my August Writing Challenge. See event details here: [August Writing Challenge](https://juejin.cn/post/6987962113788493831 "https://juejin.cn/post/6987962113788493831")**
+
+> All problems in this post come from [LeetCode](https://leetcode-cn.com/)
+>
+> Written in `TypeScript`
+>
+> Collected in the series [Master Data Structures in 3 Weeks - LeetCode](https://juejin.cn/column/6987569745008525343)
+>
+> All code and walkthroughs are hosted in this [GitHub Repository](https://github.com/ruoduan-hub/algorithm_py)
+
+## DAY 8
+
+### 1. Reverse Linked List
+
+> Given the `head` of a singly linked list, reverse the list, and return the reversed list.
+
+![Reverse Linked List](https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/76cdaacb5a1d42ae8ce3bb9c585bacc2~tplv-k3u1fbpfcp-zoom-1.image)
+
+    Input: head = [1,2,3,4,5]
+    Output: [5,4,3,2,1]
+
+
+
+- General approach: Linked list problems are often tackled with recursion. This problem can be solved with either `recursion` or `two pointers`, both following the same underlying idea. See the diagram below 👇🏻
+
+
+<img src="https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/61b6c356f1e04520afcde7159acfda2e~tplv-k3u1fbpfcp-zoom-1.image" alt="Reverse Linked List Approach" data-zoom="67" />
+
+
+#### Approach 1: Recursion
+
+> Recursion can feel a bit tricky at first, but it does the exact same thing as `two pointers`: flipping each `next` pointer to point backward.
+
+
+```ts
+function reverseList(head: ListNode | null): ListNode | null {
+    // Return head directly if the list is empty or has a single node
+    if (head == null || head.next == null) {
+        return head;
+    }
+    // Recurse on the rest of the list
+    const newHead = reverseList(head.next);
+    // Point the next node back to the current node
+    head.next.next = head;
+    head.next = null;
+
+    return newHead;
+};
+```
+
+
+#### Approach 2: Two Pointers
+
+> The two-pointer code is much clearer.
+>
+> 1. Define two pointers and a temporary variable
+> 2. Point the original head to `null` since it becomes the new tail
+> 3. Advance both pointers on every iteration
+> 4. `tmp`: temporarily holds the next node
+> 5. Rewire the pointers step by step
+
+```ts
+function reverseList(head: ListNode | null): ListNode | null {
+    if(!head || !head.next) return head;
+
+    // Pointer pre (previous node)
+    let pre = null
+    // Temporary placeholder
+    let tmp = null
+    // Pointer cur (current node)
+    let cur = head
+
+    // Advance pointers
+    while(cur) {
+        tmp = cur.next;
+        cur.next = pre;
+        pre = cur;
+        cur = tmp;
+    }
+    return pre;
+};
+```
+
+
+### 2. Remove Duplicates from Sorted List
+**Example 1:**
+
+```
+Given the `head` of a sorted linked list, delete all duplicates such that each element appears **only once**.
+
+Return the linked list sorted as well.
+```
+
+![img](https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/04f77c02313e4f9bb75aa7a649017395~tplv-k3u1fbpfcp-zoom-1.image)
+
+```
+Input: head = [1,1,2]
+Output: [1,2]
+```
+
+**Example 2:**
+
+![img](https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/9d71aad935c340a69a308e53eb28c22e~tplv-k3u1fbpfcp-zoom-1.image)
+
+```
+Input: head = [1,1,2,3,3]
+Output: [1,2,3]
+```
+
+#### Approach 1: Single Pass
+
+> Note 📢: The linked list is already `sorted`!
+> - We only need a single pass, comparing each node with its immediate neighbor and skipping duplicates whenever values match.
+
+
+```ts
+function deleteDuplicates(head: ListNode | null): ListNode | null {
+    if (!head) return head
+
+    let item = head
+    
+    // Because the list is sorted in ascending order, compare the current node with the next and skip duplicates
+    while (item.next) {
+        if (item.val === item.next.val) {
+            // Duplicate found, skip it
+            item.next = item.next.next;
+        } else {
+            item = item.next
+        }
+    }
+
+    return head
+};
+```
+
+
+### Background Primer
+> Images and descriptions sourced from the web
+
+- Linked Lists
+> Unlike contiguous linear storage, a linked list stores a pointer to the next node inside each node. Because elements do not need to be stored contiguously, insertions and deletions can achieve O(1) complexity. Below is a brief overview of singly linked lists and doubly linked lists.
+
+
+1. Singly Linked List
+> A singly linked list is composed of nodes where each node holds a pointer to the next node. In the diagram below, the head points to "Node 10" (value 10), whose successor is "Node 20", and so on.
+
+
+
+![image.png](https://p9-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/42dbfeaa4b21427ca14ef04ae2027d77~tplv-k3u1fbpfcp-watermark.image)
+
+
+2. Doubly Linked List
+
+> Like a singly linked list, a doubly linked list is built from nodes, except each data node holds two pointers: one to its direct successor and one to its direct predecessor. From any node in a doubly linked list, you can traverse cleanly in both directions. Frequently we construct circular doubly linked lists.
+
+
+![image.png](https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/4fa05896ff954862bd4ff8dbaa131e05~tplv-k3u1fbpfcp-watermark.image)

@@ -1,0 +1,167 @@
+---
+title: 'Mocking API Data in React with Mock.js'
+date: '2019-06-17'
+lang: en
+tags:
+  - Code-Tools
+categories:
+  - Code-Tools
+draft: false
+summary: >-
+  How to use Mock.js in a React project to intercept AJAX requests and generate
+  realistic mock API responses so frontend development does not block on backend
+  endpoints.
+authors:
+  - default
+---
+
+## Mocking API Data in React with Mock.js
+
+### Introduction
+
+> Every improvement exists to solve a real problem.
+> Here is a problem I ran into during development:
+
+> In a fully decoupled frontend-backend application, frontend engineers build the UI, backend engineers build the services, and the two connect through API endpoints.
+> A familiar frontend thought process: "The backend APIs are taking forever; I cannot even debug my UI yet."
+
+> Sound familiar? How do we usually handle this?
+>
+> Approach 1: Hardcode some dummy data locally, then tweak and re-test once the backend endpoints are ready.
+> Approach 2: Serve static JSON files like `dist/api/user.json` to debug against.
+>
+> Imagine trying to mock a list of articles by hand, writing dozens of rows manually. Oh no!
+> Worse still, real backend endpoints usually do not end with `.json`, so you have to modify request code when integrating.
+
+> Enter today's tool: Mock.js.
+> It does one thing really well: intercepting AJAX requests and returning generated mock data!
+> We write normal AJAX requests in our app, and Mock.js intercepts them automatically.
+
+### 1. What Is Mock.js?
+
+[Official Documentation](http://mockjs.com/)
+
+- Let us dive right in.
+- I put together a straightforward demo you can clone and try out:
+- [Simple React Mock.js Demo](https://github.com/ruoduan-hub/React-Mock-Demo.git)
+- https://github.com/ruoduan-hub/React-Mock-Demo.git
+
+### Start
+
+#### 1. Install Packages
+
+`yarn add mockjs`
+`yarn add axios` (used here for testing; you can also use plain `XMLHttpRequest`, `fetch`, etc.)
+
+#### 2. Create a `mock` Directory Under `src` to Store Mock Definitions
+
+#### 3. Write Mock Data
+
+- Create a file named `data2.js` with the following contents:
+
+```js
+// Using Mock.js
+import Mock from "mockjs"
+
+export default Mock.mock("/postdata1", "post", {
+  success: true,
+  message: "@cparagraph",
+  // The list property is an array containing 1 to 5 items
+  "list|1-5": [
+    {
+      // sid is an auto-incrementing number starting at 1, increasing by 1 each item
+      "sid|+1": 1,
+      // userId is a 5-character random string
+      "userId|5": "",
+    },
+  ],
+})
+```
+
+#### 4. Mount the Mock Files
+
+- Once the mock rules are defined, import them in `app.js` so Mock.js registers its request interceptors:
+
+```js
+import React from "react"
+import Mock from "./components/Mock"
+// Mount Mock rules
+import "./mock/data1.js"
+import "./mock/data2.js"
+```
+
+#### 5. Try It Out in a Component
+
+- Now write a component to trigger the requests and render the returned mock data:
+
+```js
+import React from "react"
+import axios from "axios"
+
+class Mock extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = {
+      gData: null,
+      pData: null,
+    }
+  }
+
+  getDate1 = () => {
+    axios
+      .get("/getdata1", {
+        params: {
+          id: "123",
+        },
+      })
+      .then(res => {
+        console.log(res.data)
+        this.setState({
+          gData: res.data.message,
+        })
+      })
+      .catch(err => {
+        console.log(err)
+      })
+  }
+
+  getDate2 = () => {
+    axios
+      .post("/postdata1", {
+        params: {
+          name: "jack",
+        },
+      })
+      .then(res => {
+        console.log(res.data)
+        this.setState({
+          pData: res.data.message,
+        })
+      })
+      .catch(err => {
+        console.log(err)
+      })
+  }
+
+  render() {
+    return (
+      <React.Fragment>
+        <h3>Data Display</h3>
+        <p>get: {this.state.gData == null ? "None" : this.state.gData}</p>
+        <p>post: {this.state.pData == null ? "None" : this.state.pData} </p>
+
+        <button onClick={this.getDate1}>Click to fetch (GET) Mock data</button>
+        <br />
+        <br />
+        <button onClick={this.getDate2}>Click to fetch (POST) Mock data</button>
+      </React.Fragment>
+    )
+  }
+}
+
+export default Mock
+```
+
+#### 6. Demo Result
+
+![Mockjs](/static/blog/React中使用Mockjs进行接口数据模拟/morkGif.gif)

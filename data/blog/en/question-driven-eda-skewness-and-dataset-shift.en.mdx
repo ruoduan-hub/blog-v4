@@ -1,0 +1,224 @@
+---
+title: 'Question-Driven Exploratory Data Analysis (EDA): Skewness Robustness, Sentinel Audits, and Dataset Shift Early Warnings'
+date: '2026-08-07'
+lang: en
+tags:
+  - Data-Science
+  - R
+  - Tidyverse
+categories:
+  - Data Science
+draft: false
+images:
+  - /static/images/blog/ai-stat-distributions.png
+summary: >-
+  A systematic guide to the four-step iterative EDA loop and five core questions, comparing the finite-sample breakdown points of mean/SD versus median/IQR mathematically and numerically; details diagnostics for right-skewed, left-skewed, and multimodal hidden subgroups, sentinel outlier audits, and how Dataset Shift (Quiñonero-Candela et al., 2009) silently degrades production models.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - High-quality EDA is not running `summary()` mechanically over every column; it is executing an `Inspect -> Summarise -> Visualise -> Ask again` iterative loop focused on distribution shape, center, spread, anomalies, and hidden subgroups.
+> - Mean and standard deviation have a 0% breakdown point, so a single extreme value skews them completely: adding just one `40` to `c(4, 5, 5, 6, 6, 7)` catapults the mean from `5.50` to `10.43`, while the median shifts gently from `5.5` to `6.0`.
+> - Distribution shape directly guides downstream modeling: right-skewed distributions exhibit $\text{mean} > \text{median}$, left-skewed distributions exhibit $\text{mean} < \text{median}$, and multimodal shapes almost always reveal unsplit heterogeneous subgroups.
+> - Two datasets with identical means and standard deviations can have radically different shapes; when **Dataset Shift** emerges between training and production periods, models without distribution checks fail silently.
+
+I have watched many data projects spend weeks tuning hyperparameters only to collapse in production, and tracing back the root cause almost always lands in EDA: either the team looked solely at means and standard deviations without catching severe right skew and `Rainfall = 99999` sentinel values, or training and serving splits came from different seasons whose distributions drifted dramatically while coincidentally keeping similar averages. John Tukey (1977) framed exploratory data analysis as "detective work" precisely because summary tables only answer questions you already thought to ask, whereas disciplined distributional visualization exposes unexpected structure. This note consolidates the question-driven EDA loop, robust statistic breakdown points, multimodal and sentinel audits, and early-warning checks for Dataset Shift.
+
+## Why Running `summary()` Is Not EDA: The Four-Step Loop and Five Core Questions
+
+Throwing a table into an automated summary function and glancing at min/max values is merely a data preview, not exploratory data analysis. Effective EDA runs as a question-driven closed loop: **Inspect (structure and granularity) -> Summarise (classical and robust metrics side by side) -> Visualise (multi-scale distributions and stratified plots) -> Ask again (formulate new hypotheses from unexpected shapes and drill down)**.
+
+![Question-driven EDA loop and dataset shift early-warning workflow](/static/images/blog/svg-ds-02-eda-shift.svg)
+
+Before writing a single line of modeling code on a new dataset, I force myself to run every core variable through five questions:
+
+1. **Distribution**: Is the variable symmetric and unimodal, long-tailed and skewed, bimodal, or zero-inflated discrete?
+2. **Centre**: Where does a typical observation sit, and how wide is the gap between mean and median?
+3. **Spread**: Are observations tightly clustered or widely dispersed? Do Range, SD, and IQR tell a consistent story?
+4. **Unusual Values**: Are extreme records sensor faults/sentinel codes, or legitimate high-value business events?
+5. **Groups & Patterns**: When sliced by time, region, device, or category, is the overall distribution actually a mixture of distinct sub-distributions?
+
+These five questions interlock tightly. Whenever the mean far exceeds the median, suspect right skew or high outliers immediately; whenever a histogram reveals two peaks, search for a categorical stratifier rather than feeding the mixture into a unimodal Gaussian algorithm.
+
+## Why a Single Outlier Breaks the Mean: Mathematical Robustness of Center and Spread
+
+In statistics, an estimator's resistance to corrupted data is measured by its **finite-sample breakdown point**: the smallest fraction of contaminated observations needed to push the estimate to $+\infty$ or $-\infty$. Both the sample mean $\bar{x} = \frac{1}{n}\sum_{i=1}^n x_i$ and sample standard deviation $s = \sqrt{\frac{1}{n-1}\sum_{i=1}^n (x_i - \bar{x})^2}$ have breakdown point $1/n \to 0$, meaning **one** corrupted record can ruin the entire estimate.
+
+A minimal numerical example shows the damage clearly. Suppose six API request latencies (in ms) are `c(4, 5, 5, 6, 6, 7)`, which is perfectly symmetric:
+- Mean $\bar{x} = (4 + 5 + 5 + 6 + 6 + 7) / 6 = 5.50$
+- Median $= (5 + 6) / 2 = 5.50$
+- Standard deviation $s \approx 1.05$, interquartile range $\text{IQR} = Q_3 - Q_1 = 6.0 - 5.0 = 1.0$
+
+Now suppose a seventh request hits a garbage-collection pause of `40` ms, giving `c(4, 5, 5, 6, 6, 7, 40)`:
+- The mean jumps to $\bar{x} = 73 / 7 \approx 10.43$ (nearly doubling, higher than the maximum `7` of the first six requests!).
+- The standard deviation explodes from `1.05` to `13.07` (a 12x blow-up!).
+- Meanwhile, robust statistics stay anchored: the median moves only from `5.5` to `6.0`, and IQR shifts modestly from `1.0` to `1.5`.
+
+This is why the median (50% breakdown point) and $\text{IQR} = Q_3 - Q_1$ (25% breakdown point) are indispensable on skewed or noisy data. In reports, always pair center and spread consistently (never pair a median with a standard deviation):
+
+| Distribution & Variable Type | Recommended Center | Recommended Spread | Breakdown Point | Scope & Failure Boundaries |
+| :--- | :--- | :--- | :---: | :--- |
+| Roughly symmetric, outlier-free (numeric) | Mean $\bar{x}$ | SD $s$ / Variance $s^2$ | 0% | Highest statistical efficiency; aligns with parametric tests and linear models |
+| Skewed, long-tailed, or noisy (numeric) | Median | $\text{IQR} = Q_3 - Q_1$ / MAD | 25%-50% | Faithfully reflects a "typical" observation, but insensitive to total tail volume |
+| Tail-risk and SLA bounds (numeric) | Mean + P95/P99 | Range (Max - Min) | 0% | Ops SLAs or flood risk must monitor extreme tails explicitly, never median alone |
+| Nominal categorical | Mode | Cardinality, Shannon entropy, Top-k share | N/A | Watch for multimodality or zero inflation; always include full frequency tables |
+
+## Diagnosing Skewness, Multimodality, and Sentinel Values
+
+Visualizations and summary statistics must cross-check each other. For continuous variables, skewness $g_1$ quantifies asymmetry direction:
+
+$$g_1 = \frac{\frac{1}{n}\sum_{i=1}^n (x_i - \bar{x})^3}{\left(\frac{1}{n}\sum_{i=1}^n (x_i - \bar{x})^2\right)^{3/2}}$$
+
+- **Symmetric ($g_1 \approx 0$)**: $\text{mean} \approx \text{median}$, typical of adult height or calibrated measurement noise.
+- **Right-skewed / positively skewed ($g_1 > 0$)**: A long tail stretches right, pulling the mean upward so $\text{mean} > \text{median}$. Personal income, housing prices, API latencies, and rainfall are almost always right-skewed.
+- **Left-skewed / negatively skewed ($g_1 < 0$)**: A long tail stretches left, pulling the mean down so $\text{mean} < \text{median}$. Common in easy exam scores clustered near 100, retirement ages, or normal hardware lifetimes.
+
+![Visual comparison of symmetric, skewed, and multimodal subgroup distributions](/static/images/blog/ai-stat-distributions.png)
+
+Even easier to miss than skewness is **multimodality**. When a histogram or kernel density plot shows two or more distinct peaks, your dataset almost certainly mixes two or more subpopulations governed by different mechanisms (e.g., male and female heights, weekday versus weekend traffic, or multiple biological species). The global mean of a bimodal mixture can fall straight into the empty valley between the two peaks, representing neither group! The right response to multimodality is not a log transform, but immediate **stratified EDA** across candidate categorical variables.
+
+Another frequent distortion comes from **sentinel values**. Suppose daily station rainfall normally spans `0` to `150 mm`, except a few records contain `Rainfall = 99999`. Plotting a histogram produces a telltale "needle histogram": a thin spike pinned against zero on the left, a vast empty span in the middle, and an almost invisible speck way out at `99999`.
+
+The Tidyverse script below runs a complete pass covering classical vs. robust summaries, sentinel isolation audits, and bimodal subgroup decomposition:
+
+```r
+library(tidyverse)
+
+set.seed(2026)
+
+# Simulate weather/latency data with right-skewed observations, 99999 sentinels, and bimodal groups
+weather_eda <- tibble(
+  station_zone = rep(c("Coastal", "Inland"), each = 200),
+  rainfall_mm = c(
+    rgamma(198, shape = 2.2, scale = 12), 99999, 99999,
+    rgamma(200, shape = 1.5, scale = 4)
+  ),
+  temp_c = c(
+    rnorm(200, mean = 18, sd = 2.5),
+    rnorm(200, mean = 29, sd = 2.8)
+  )
+)
+
+# 1. Demonstrate single-outlier breakdown on mean/SD vs median/IQR
+demo_vec <- c(4, 5, 5, 6, 6, 7)
+demo_with_outlier <- c(demo_vec, 40)
+
+tibble(
+  dataset = c("Clean (n=6)", "With single 40 (n=7)"),
+  mean = c(mean(demo_vec), mean(demo_with_outlier)),
+  median = c(median(demo_vec), median(demo_with_outlier)),
+  sd = c(sd(demo_vec), sd(demo_with_outlier)),
+  iqr = c(IQR(demo_vec), IQR(demo_with_outlier))
+) |>
+  print()
+
+# 2. Sentinel value audit: isolate suspected codes and compare raw vs clean summaries
+rainfall_audit <- weather_eda |>
+  mutate(is_sentinel = rainfall_mm >= 9999) |>
+  summarise(
+    n_total = n(),
+    n_sentinel = sum(is_sentinel),
+    raw_mean = mean(rainfall_mm),
+    raw_median = median(rainfall_mm),
+    clean_mean = mean(rainfall_mm[!is_sentinel]),
+    clean_median = median(rainfall_mm[!is_sentinel]),
+    clean_iqr = IQR(rainfall_mm[!is_sentinel]),
+    .by = station_zone
+  )
+
+print(rainfall_audit)
+
+# 3. Compare global vs stratified temp_c summaries (revealing bimodal hidden subgroups)
+temp_global <- weather_eda |>
+  summarise(scope = "Global (Mixed)", mean_t = mean(temp_c), sd_t = sd(temp_c))
+
+temp_stratified <- weather_eda |>
+  summarise(mean_t = mean(temp_c), sd_t = sd(temp_c), .by = station_zone) |>
+  rename(scope = station_zone)
+
+bind_rows(temp_global, temp_stratified) |>
+  print()
+```
+
+After running Step 3, you will see a global `temp_c` mean near `23.5` C, even though both coastal stations (mean `18`) and inland stations (mean `29`) have very few observations anywhere near `23.5`.
+
+### Diagnostic Details: Binwidth, Excess Kurtosis, and Log Transforms
+
+When diagnosing shape via histograms, `binwidth` can dramatically alter visual conclusions. Two standard baselines are the **Freedman-Diaconis rule** ($h = 2 \cdot \text{IQR} \cdot n^{-1/3}$, highly robust to skew and outliers) and **Sturges' rule** ($k = \lceil \log_2 n + 1 \rceil$, suitable only for small symmetric Normal samples). My standard workflow checks macro skew with Freedman-Diaconis first, then shrinks `binwidth` to a third or fifth of that width: narrow bins immediately expose sensor range clipping, human rounding heaps (heaping at ages 20, 30, 40), and narrow twin peaks smoothed away by wide bins.
+
+Beyond third-moment skewness $g_1$, fourth-moment **excess kurtosis** $g_2 = \frac{m_4}{m_2^2} - 3$ probes tail risk. A Normal distribution has excess kurtosis `0`. If financial returns or system latency show excess kurtosis above `15` (heavy-tailed / leptokurtic), extreme events occur orders of magnitude more often than Gaussian intervals predict, so estimating 95% coverage with $\bar{x} \pm 2s$ severely understates tail risk. For strictly positive right-skewed metrics (such as per-capita spend or rainfall intensity), applying $x' = \ln(x)$ or $\ln(x + 1)$ turns multiplicative effects into additive ones and tames the right tail, provided your report clearly notes that the mean in log space corresponds to the geometric mean, not the arithmetic mean, on the original scale.
+
+## What Is Dataset Shift, and Why Does It Silently Destroy Models?
+
+In real-world ML and statistical deployments, the most dangerous assumption is that training data and future serving data share an identical joint distribution: $P_{\text{train}}(X, Y) = P_{\text{test}}(X, Y)$. Joaquin Quiñonero-Candela, Masashi Sugiyama, Anton Schwaighofer, and Neil Lawrence (2009) systematically analyzed in *Dataset Shift in Machine Learning* (MIT Press) how breaking this assumption collapses model performance without throwing a single runtime error.
+
+Dataset Shift manifests in three primary forms:
+- **Covariate Shift**: Marginal input distribution $P(X)$ shifts while the conditional mapping $P(Y \mid X)$ stays fixed. For example, a credit risk model trained on salaried professionals suddenly receives self-employed applicants, pushing predictions into sparse extrapolation zones with surging variance.
+- **Label / Prior Shift**: Target class prevalence $P(Y)$ changes while class-conditional feature distributions $P(X \mid Y)$ remain stable. For instance, an epidemic surge lifts disease prevalence from 1% to 25%, leaving previously calibrated posterior probabilities severely underestimating risk.
+- **Concept Drift**: The deadliest form, where the true input-to-output mapping $P(Y \mid X)$ itself evolves over time, such as shifting consumer preferences or adaptive fraud patterns where yesterday's benign signals become today's attack signatures.
+
+The subtlest EDA blind spot is that **training and test splits can share nearly identical means and standard deviations while having completely different distribution shapes** (for example, shifting from a unimodal Gaussian to a bimodal mixture, or developing heavy tails). Overlaying Train and Test feature density curves alongside a two-sample Kolmogorov-Smirnov (KS) test or Q-Q plot before modeling is an inexpensive, high-leverage safeguard.
+
+```r
+# Construct a hidden shift where Train and Test share nearly identical mean and SD
+set.seed(2026)
+n <- 500
+train_x <- rnorm(n, mean = 50, sd = 10)
+# Test is a two-peak mixture calibrated to mean ~50 and SD ~10
+test_x <- c(rnorm(n / 2, mean = 41, sd = 4.3), rnorm(n / 2, mean = 59, sd = 4.3))
+
+shift_df <- tibble(
+  split = rep(c("Train", "Test"), each = n),
+  feature_x = c(train_x, test_x)
+)
+
+# 1. Looking only at mean and SD shows almost zero difference!
+shift_df |>
+  summarise(
+    mean_x = mean(feature_x),
+    sd_x = sd(feature_x),
+    p10 = quantile(feature_x, 0.10),
+    p50 = quantile(feature_x, 0.50),
+    p90 = quantile(feature_x, 0.90),
+    .by = split
+  )
+
+# 2. Capture distributional shape shift quantitatively with two-sample KS test
+ks.test(train_x, test_x)
+
+# 3. Overlaid kernel density plot immediately exposes unimodal-to-bimodal shift
+ggplot(shift_df, aes(x = feature_x, fill = split, color = split)) +
+  geom_density(alpha = 0.30, linewidth = 0.9) +
+  scale_fill_manual(values = c("Train" = "#0072B2", "Test" = "#D55E00")) +
+  scale_color_manual(values = c("Train" = "#0072B2", "Test" = "#D55E00")) +
+  labs(
+    title = "Nearly Identical Mean and SD, Yet Test Exhibits Strong Bimodal Shift",
+    subtitle = "Monitoring only first/second moments misses structural drift; pair density overlays with KS tests",
+    x = "Feature X",
+    y = "Kernel Density Estimate"
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+Running this experiment is eye-opening: both splits sit right around mean `50` and SD `10`, so basic summary dashboards appear calm, yet the overlaid density curve and KS test ($p < 10^{-5}$) raise an immediate alarm.
+
+### Quantitative Drift Metrics for Production Monitoring
+
+Alongside the two-sample KS test (which measures the maximum vertical distance between two empirical CDFs, $D = \sup_x |F_{\text{train}}(x) - F_{\text{test}}(x)|$), production systems commonly track the **Population Stability Index (PSI)** and **Wasserstein distance** (Earth Mover's Distance). PSI bins a feature into $B$ buckets and compares training share $p_i$ against serving share $q_i$:
+
+$$\text{PSI} = \sum_{i=1}^{B} (q_i - p_i) \ln\left(\frac{q_i}{p_i}\right)$$
+
+As an operational rule of thumb, $\text{PSI} < 0.1$ indicates stability, $0.1 \le \text{PSI} < 0.25$ signals moderate drift requiring watchfulness, and $\text{PSI} \ge 0.25$ indicates major distributional drift requiring automated-decision pause, upstream ingestion checks, or retraining. Note that with massive sample sizes (millions of logs), KS p-values become hyper-sensitive to operationally trivial shifts, so production alerts should always threshold effect magnitude (the KS statistic $D$ or PSI value itself) rather than p-values alone.
+
+## Non-Negotiable EDA Guardrails in Practice
+
+How do you keep multi-round EDA from turning into aimless chart sprawl? Hold three ground rules: first, always check how varying `binwidth` alters histograms (narrow bins catch rounding heaps and twin peaks, wide bins reveal macro skew); second, never overwrite sentinels or outliers silently in raw tables, instead isolating them via explicit boolean flags and reporting exact counts; third, for any cross-time or cross-batch modeling task, make Train vs. Test feature density overlays a mandatory pre-training gate so Dataset Shift is caught before modeling begins.
+
+## References
+
+1. Tukey, J. W. (1977). *Exploratory Data Analysis*. Addison-Wesley. https://www.pearson.com/en-us/subject-catalog/p/exploratory-data-analysis/P200000006266
+2. Quiñonero-Candela, J., Sugiyama, M., Schwaighofer, A., & Lawrence, N. D. (Eds.). (2009). *Dataset Shift in Machine Learning*. MIT Press. https://mitpress.mit.edu/9780262170055/dataset-shift-in-machine-learning/
+3. Wickham, H., Çetinkaya-Rundel, M., & Grolemund, G. (2023). *R for Data Science (2nd ed.): Exploratory Data Analysis*. O'Reilly Media. https://r4ds.hadley.nz/eda.html
+4. Matejka, J., & Fitzmaurice, G. (2017). *Same Stats, Different Graphs: Generating Datasets with Varied Appearance and Identical Statistics through Simulated Annealing*. CHI '17, 1290-1294. https://doi.org/10.1145/3025453.3025912
+5. NIST/SEMATECH. *e-Handbook of Statistical Methods: Exploratory Data Analysis*. https://www.itl.nist.gov/div898/handbook/eda/eda.htm

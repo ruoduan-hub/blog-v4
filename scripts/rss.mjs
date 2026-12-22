@@ -9,55 +9,116 @@ import { sortPosts } from '../lib/content/core.mjs'
 
 const outputFolder = process.env.EXPORT ? 'out' : 'public'
 
-const generateRssItem = (config, post) => `
+const EN_FALLBACK_DESCRIPTION =
+  "Chad's personal tech lab focusing on AI Agent architecture, tool use, multi-agent orchestration, evaluation, and engineering practice."
+
+function getPostLocale(post) {
+  return post.locale === 'en' ? 'en' : 'zh'
+}
+
+function getTagBucket(data, locale) {
+  if (!data || typeof data !== 'object') return {}
+  if (data[locale] && typeof data[locale] === 'object') {
+    return data[locale]
+  }
+  if (locale === 'zh' && !data.zh && !data.en) {
+    return data
+  }
+  return {}
+}
+
+function getLocaleFeedConfig(config, locale) {
+  const localized = config.localized?.[locale]
+
+  if (locale === 'en') {
+    return {
+      blogBasePath: 'en/blog',
+      tagsBasePath: 'en/tags',
+      feedOutputDir: path.join(outputFolder, 'en'),
+      feedUrlPrefix: 'en/',
+      title: localized?.title || config.title,
+      language: localized?.language || 'en',
+      description: localized?.description || config.descriptionEn || EN_FALLBACK_DESCRIPTION,
+    }
+  }
+
+  return {
+    blogBasePath: 'blog',
+    tagsBasePath: 'tags',
+    feedOutputDir: outputFolder,
+    feedUrlPrefix: '',
+    title: localized?.title || config.title,
+    language: config.language,
+    description: localized?.description || config.description,
+  }
+}
+
+const generateRssItem = (config, post, blogBasePath) => `
   <item>
-    <guid>${config.siteUrl}/blog/${post.slug}</guid>
+    <guid>${config.siteUrl}/${blogBasePath}/${post.slug}</guid>
     <title>${escape(post.title)}</title>
-    <link>${config.siteUrl}/blog/${post.slug}</link>
-    ${post.summary && `<description>${escape(post.summary)}</description>`}
+    <link>${config.siteUrl}/${blogBasePath}/${post.slug}</link>
+    ${post.summary ? `<description>${escape(post.summary)}</description>` : ''}
     <pubDate>${new Date(post.date).toUTCString()}</pubDate>
     <author>${config.email} (${config.author})</author>
-    ${post.tags && post.tags.map((t) => `<category>${t}</category>`).join('')}
+    ${post.tags ? post.tags.map((t) => `<category>${escape(t)}</category>`).join('') : ''}
   </item>
 `
 
-const generateRss = (config, posts, page = 'feed.xml') => `
+const generateRss = (config, posts, page = 'feed.xml', localeConfig) => `
   <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
     <channel>
-      <title>${escape(config.title)}</title>
-      <link>${config.siteUrl}/blog</link>
-      <description>${escape(config.description)}</description>
-      <language>${config.language}</language>
+      <title>${escape(localeConfig.title)}</title>
+      <link>${config.siteUrl}/${localeConfig.blogBasePath}</link>
+      <description>${escape(localeConfig.description)}</description>
+      <language>${localeConfig.language}</language>
       <managingEditor>${config.email} (${config.author})</managingEditor>
       <webMaster>${config.email} (${config.author})</webMaster>
       <lastBuildDate>${new Date(posts[0].date).toUTCString()}</lastBuildDate>
       <atom:link href="${config.siteUrl}/${page}" rel="self" type="application/rss+xml"/>
-      ${posts.map((post) => generateRssItem(config, post)).join('')}
+      ${posts.map((post) => generateRssItem(config, post, localeConfig.blogBasePath)).join('')}
     </channel>
   </rss>
 `
 
-async function generateRSS(config, posts, page = 'feed.xml') {
-  const publishPosts = posts.filter((post) => post.draft !== true)
-  // RSS for blog post
-  if (publishPosts.length > 0) {
-    const rss = generateRss(config, sortPosts(publishPosts))
-    writeFileSync(`./${outputFolder}/${page}`, rss)
+async function generateLocaleRSS(config, posts, localeTags, locale, page = 'feed.xml') {
+  const publishPosts = sortPosts(
+    posts.filter((post) => getPostLocale(post) === locale && post.draft !== true)
+  )
+
+  if (publishPosts.length === 0) {
+    return
   }
 
-  if (publishPosts.length > 0) {
-    for (const tag of Object.keys(tagData)) {
-      const filteredPosts = posts.filter((post) => post.tags.map((t) => slug(t)).includes(tag))
-      const rss = generateRss(config, filteredPosts, `tags/${tag}/${page}`)
-      const rssPath = path.join(outputFolder, 'tags', tag)
-      mkdirSync(rssPath, { recursive: true })
-      writeFileSync(path.join(rssPath, page), rss)
-    }
+  const localeConfig = getLocaleFeedConfig(config, locale)
+
+  mkdirSync(localeConfig.feedOutputDir, { recursive: true })
+  const mainFeedPage = `${localeConfig.feedUrlPrefix}${page}`
+  const rss = generateRss(config, publishPosts, mainFeedPage, localeConfig)
+  writeFileSync(path.join(localeConfig.feedOutputDir, page), rss)
+
+  for (const tag of Object.keys(localeTags)) {
+    const filteredPosts = publishPosts.filter(
+      (post) => post.tags && post.tags.map((t) => slug(t)).includes(tag)
+    )
+    if (filteredPosts.length === 0) continue
+
+    const tagFeedPage = `${localeConfig.tagsBasePath}/${tag}/${page}`
+    const tagRss = generateRss(config, filteredPosts, tagFeedPage, localeConfig)
+    const rssPath = path.join(outputFolder, localeConfig.tagsBasePath, tag)
+    mkdirSync(rssPath, { recursive: true })
+    writeFileSync(path.join(rssPath, page), tagRss)
   }
 }
 
-const rss = () => {
-  generateRSS(siteMetadata, allBlogs)
+async function generateRSS(config, posts, page = 'feed.xml') {
+  await generateLocaleRSS(config, posts, getTagBucket(tagData, 'zh'), 'zh', page)
+  await generateLocaleRSS(config, posts, getTagBucket(tagData, 'en'), 'en', page)
+}
+
+const rss = async () => {
+  await generateRSS(siteMetadata, allBlogs)
   console.log('RSS feed generated...')
 }
+
 export default rss

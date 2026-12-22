@@ -1,0 +1,151 @@
+---
+title: 'Notes: Using forwardRef with react-redux connect'
+date: '2020-09-25'
+lang: en
+tags:
+  - React
+categories:
+  - React
+draft: false
+summary: >-
+  Troubleshooting how to forward refs through dvajs / react-redux connect() higher-order components using options.forwardRef (and withRef for legacy versions), plus the Umi 2 workaround using a custom refInstance prop and a quick reference for all four connect() parameters.
+authors:
+  - default
+---
+
+# Notes: Using `forwardRef` with `react-redux` `connect`
+
+> While working with `onRef` in `dvajs`, I needed to forward a `forwardRef` through a component wrapped in `connect`.
+
+Something like this:
+
+```js
+import React, { forwardRef, useImperativeHandle, useState, useEffect } from 'react';
+import { connect } from 'dva'
+
+const C2 = forwardRef((props, ref) => {
+
+  const h2 = () => {
+    alert('c2 method')
+    setText('onRef updated')
+  }
+
+  const [text, setText] = useState('C2')
+
+  useImperativeHandle(ref, () => ({
+    h2: h2,
+  }))
+
+  return <div >
+      {text}
+    </div>
+
+})
+
+export default connect((state) => {
+  return {
+    list: state.list,
+  }
+})(C2)
+```
+
+> The goal is to expose our own `h2` method on the forwarded ref.
+
+- Writing it directly like this does not work because `ref` gets intercepted by the `{connect}` higher-order component (HOC).
+
+- Error:
+  `Unhandled Rejection (Invariant Violation): You must pass a component to the function returned by connect. Instead received {}`
+
+---
+
+> Checking the `react-redux` `connect` docs, `connect` actually accepts four arguments:
+
+```js
+connect([mapStateToProps], [mapDispatchToProps], [mergeProps], [options])
+```
+
+Pass `forwardRef: true` in the fourth `options` argument:
+
+```js
+export default connect((state) => {
+  return {
+    list: state.list,
+  }
+}, null, null, { forwardRef: true })(C2)
+
+// Legacy react-redux versions below v4
+
+export default connect((state) => {
+  return {
+    list: state.list,
+  }
+}, null, null, { withRef: true })(C2)
+```
+
+- One gotcha: the configuration above works in `Umi 3`, whereas on `Umi 2` it may not take effect even when `react` / `react-redux` versions in `node_modules` look similar.
+
+- In `Umi 2`, pass the ref through a custom prop instead:
+
+```jsx
+import React, { forwardRef, useImperativeHandle, useState, useEffect } from 'react';
+import { connect } from 'dva'
+
+const C2 = (props) => {
+  const { refInstance } = props
+
+
+  const h2 = () => {
+    alert('c2 method')
+    setText('onRef updated')
+  }
+
+  const [text, setText] = useState('C2')
+
+  useImperativeHandle(refInstance, () => ({
+    h2: h2,
+  }))
+
+  return <div >
+      {text}
+    </div>
+
+}
+
+
+const Tc =  connect((state) => {
+  return {
+    list: state.list,
+  }
+})(C2)
+
+// Forward ref via a custom prop name (refInstance) rather than ref
+export default forwardRef((props, ref) => <Tc {...props} refInstance={ref} />);
+```
+
+## `connect` Parameters
+
+- `[mapStateToProps(state, [ownProps]): stateProps] (Function)`
+> Binds data from the Redux store to the component as props. Whenever the store updates, `mapStateToProps` is called and must return a plain object, which is merged into the component's props.
+
+- `[mapDispatchToProps(dispatch, [ownProps]): dispatchProps] (Object or Function)`
+> Binds action creators to the component as props.
+>
+> If you pass an object, each function defined on it is treated as a Redux action creator whose key becomes a prop name; each method is wrapped in a function that dispatches its return value to the store, and the resulting props are merged into the component.
+>
+> In short, `mapDispatchToProps` maps your component to `store.dispatch`. If passed as a function, it receives `(dispatch, ownProps)` so you can define exactly how the UI component dispatches actions.
+
+- `[mergeProps(stateProps, dispatchProps, ownProps): props] (Function)`
+> If specified, this callback receives the outputs of `mapStateToProps()`, `mapDispatchToProps()`, and the component's own props, and its returned object is passed to the wrapped component. You can use it to filter state slices using own props or bind specific props to action creators. If omitted, it defaults to `Object.assign({}, ownProps, stateProps, dispatchProps)`.
+
+- `[options] (Object)`
+> If specified, customizes the behavior of the connector.
+
+---
+
+> That initial error was triggered by the default behavior when `connect` wraps a `forwardRef` component without `forwardRef: true` enabled.
+
+### Related Links
+
+[React: Forwarding Refs](https://react.docschina.org/docs/forwarding-refs.html)
+
+[React-Redux: `connect` API](https://react-redux.js.org/api/connect)

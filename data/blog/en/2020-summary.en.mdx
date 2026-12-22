@@ -1,0 +1,159 @@
+---
+title: 2020-summary
+date: '2021-07-13'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  A delayed mid-2021 retrospective covering reflections on frontend technology trends (micro-frontends, Vite, Flutter/Dart, cross-device apps), society, personal finance, and daily life.
+authors:
+  - default
+---
+
+# Reflections
+
+> **The road ahead, survivors of the coming world**
+
+This post was supposed to be written at the start of 2021, yet somehow it waited all the way until mid-year.
+
+> [Original Link](https://www.ruoduan.cn/2020-summary)
+
+<br />
+
+<br />
+
+<br />
+
+<details>
+  <summary><mark><font color="darkred"><strong>Table of Contents</strong></font></mark></summary>
+  &lt;div>
+    <br />
+    &lt;div><strong># On Technology</strong>&lt;/div>
+    <br />
+		&lt;div><strong># On Society</strong>&lt;/div>
+    <br />
+  	&lt;div><strong># On Finance</strong>&lt;/div>
+    <br />
+    &lt;div><strong># On Life</strong>&lt;/div>
+  &lt;/div>
+</details>
+
+---
+
+## On Technology
+
+> Client-side development has exploded over the past few years, with frameworks, languages, and paradigms popping up nonstop. Broadly speaking, the trends fall into a few key areas 👇🏻
+
+- ### Frontend Microservices (Micro-Frontends):
+
+<img src="https://i.loli.net/2021/09/15/FoBOdzlLbrIuWHj.jpg" alt="qiankun" data-zoom="50" />
+
+- `Microservices` are hardly new; backend engineering has been running them for years. On the frontend, mature options include `single-spa`, `qiankun`, and others:
+
+  > - Technology-stack agnostic
+  > - Independent development and independent deployment
+  > - Incremental upgrades
+  > - Isolated runtime
+  - We also completed migrating our admin console to a `micro-frontend` architecture this year. Due to an org reshuffle, I did early research on it without joining the final implementation, and it genuinely solved several day-to-day pain points.
+
+For example, different teams have different preferences: one team's designers prefer `echarts`, another prefers `AntV`, and you cannot easily maintain two charting suites inside one monolithic admin app that is already heavy. The same goes for coding conventions and tooling workflows that are orthogonal to business logic yet still completely reasonable requests. `Micro-frontends` address this cleanly.
+
+- ### Next-Generation Build Tools Like Vite:
+
+- `Vite`, created by `Evan You`, leverages browser `native ES Module` imports. I spun up a demo and loading directly in the browser really is much faster. The ecosystem is still young and growing, though I already appreciate its config file philosophy: `simple and direct`, unlike webpack's endless layers of configuration and high mental overhead.
+
+  <img src="https://vitejs.dev/logo.svg" alt="vite" data-zoom="50" />
+
+- ### Cross-Platform Solutions:
+
+  <img src="https://i.loli.net/2021/09/15/hFwclX1bQKEkZoU.jpg" alt="flutter" data-zoom="50" />
+
+- It has been a wild year with Huawei releasing `HarmonyOS` and Google pushing `Flutter` and `Fuchsia`. The era of interconnected devices feels right around the corner.
+
+  - `HarmonyOS`: online debates are heated over whether it is `AOSP` or Huawei's microkernel. Leaving that debate to systems researchers, I skimmed the docs and noticed the developer workflow feels quite similar to `Mini Programs`: fast to ship, with similar trade-offs.
+  - `Flutter`: my hands-on experience was pleasantly smooth after running a demo and several open-source apps. Talking about `Flutter` means talking about `Dart`, a relatively modern strongly typed language with a neat compilation model supporting both `JIT` and `AOT` (`hybrid compilation`, something Android had already explored). My initial impressions:
+    - 1. Declarative UI has a React-like feel; overall ergonomics are pleasant with less mental friction than traditional `Objective-C` or `Java`.
+      2. `Dart` is interesting, borrowing flavors from C, TypeScript, JavaScript, Python, and Java with pleasant syntactic sugar. You can tell it was crafted with web developers in mind, mixing object-oriented and functional tastes, though it almost feels like it lacks one thing: a distinct personality of its own.
+
+- ### The Era of Universal Cross-Device Apps
+
+<img src="https://i.loli.net/2021/09/15/wtai8o1dCYcpXU2.jpg" alt="w11" data-zoom="50" />
+
+<br />
+
+> This year Microsoft unveiled Windows 11 with Android app support [Link](https://www.theverge.com/2021/6/24/22548428/microsoft-windows-11-android-apps-support-amazon-store)
+>
+> Apple launched M1 Macs capable of running iOS apps natively on desktop
+
+Mobile apps running directly on desktop! Ubiquitous cross-device computing is clearly the direction ahead: users get a consistent experience with zero missing features, and companies benefit in both quality and cost by building one strong engineering team instead of duplicating teams across every platform.
+
+---
+
+## On Society
+
+- ### Pandemic & Vaccines
+
+  > The pandemic caught everyone off guard, sending healthcare stocks soaring while dealing a heavy blow to traditional industries. From containment to vaccine rollout, the progress has been remarkable. I have received my first vaccine dose as well.
+
+  Living through the pandemic was genuinely tough, bringing career stress, mental strain, and financial pressure. Along the way, I also changed jobs.
+
+- ### GPUs & Crypto Mining
+
+  - Post-pandemic slowdowns tightened semiconductor supply, and the `mining boom` drove GPU prices through the roof. Some people made fortunes along the way. Several colleagues and friends mined or traded crypto and pulled in around `100k RMB` in a single month, which looked wildly tempting alongside 100x and 1000x leverage. I stayed conservative because I do not know blockchain deeply enough (`you can never keep money earned beyond your circle of understanding`).
+
+In my view, `stocks` and `funds` at least sit under national regulation, whereas crypto trading feels like a harvest field for big capital where whales play with cheat codes in both mechanics and execution. That is just my personal opinion; feel free to disagree without arguing.
+
+  <br />
+
+  <img src="https://i.loli.net/2021/09/15/LoWMvblX9cKxBDk.jpg" alt="GPU" data-zoom="67" />
+
+- ### Housing & Mortgages
+
+  - Housing prices in Hangzhou rival tier-one cities, and seeing peers buy apartments left me anxious too. On one side sits the traditional sense of `stability` a home represents; on the other sits a massive down payment and mortgage burden. For now, if it is not an urgent need, staying patient and waiting for the right opportunity feels wiser.
+- ### AI & Intelligent Systems
+
+> Working in software, AI feels neither completely mysterious nor simple; it sits in an intriguing middle ground.
+
+Technology is reshaping every industry. At a restaurant, I saw a checkout counter using `image recognition` to identify dishes and ring up the bill automatically. Major tech companies are racing to ship intelligent tools and research, from GitHub `Copilot` to Alibaba's low-code platform [Yida](https://www.aliwork.com/) and [imgcook](https://www.imgcook.com/).
+
+- ### New Energy Vehicles
+
+  - Tesla cut prices yet again, bringing to mind that classic sports commentary line: `time is running out for the home team`.
+  - Domestic automakers are surging too: EV startups like `NIO`, `XPeng`, `Xiaomi`, and `Li Auto`, alongside legacy makers like `BYD` and `Great Wall`, are growing fast as electric cars mature into everyday family life.
+
+    <br />
+
+<img src="https://sm.ms/image/1LMBAaHiPsZUIh6" alt="Tesla" data-zoom="67" />
+
+---
+
+## On Finance
+
+> This year I started learning about `securities` and reading finance books, putting a small amount in early, seeing modest returns, and steadily building financial literacy.
+
+- Build disciplined saving and budgeting habits, allocating income and expenses thoughtfully.
+
+---
+
+## On Life
+
+> I gained noticeable weight. I used to naively believe I could eat anything without putting on pounds; clearly I was wrong. Time to manage my weight sensibly.
+
+- Gaming too often: enjoy games in moderation and carve out room for `independent thinking` 🤔, `writing`, and `learning`.
+- Snacking: the biggest culprit behind the weight gain; need to rein it in.
+- Staying up too late: routinely sleeping around midnight, partly because work starts an hour later, so I still get 8 hours, yet going to bed earlier and exercising more would be much healthier.
+
+<br />
+
+<br />
+
+<br />
+
+🎧 🎧 🎧
+
+- Been enjoying `Liang Bo`'s music lately; sharing a track here 👇🏻
+
+<iframe frameBorder="no" border="0" width="330" height="86" src="https://music.163.com/outchain/player?type=2&id=28445721&auto=1&height=66"></iframe>

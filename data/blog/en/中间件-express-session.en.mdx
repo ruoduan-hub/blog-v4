@@ -1,0 +1,105 @@
+---
+title: 'Middleware: express-session'
+date: '2019-01-29'
+lang: en
+tags:
+  - Nodejs
+categories:
+  - Nodejs
+draft: false
+summary: >-
+  An overview of how server-side sessions work in Express using the express-session middleware, covering cookie-to-session flow, installation, configuration options, and usage examples.
+authors:
+  - default
+---
+
+## express-session
+
+[GitHub Repository](https://github.com/expressjs/session)
+
+### What Is a Session?
+
+- A session is another mechanism for tracking client state. Unlike cookies, which are stored in the client's browser, session data is stored on the server.
+
+- Common use cases for sessions:
+  - Because sessions run server-side, a client's login state can be saved on first authentication.
+    When the user visits other pages, the server checks their session state to guard routes or display prompts (acting as a login interceptor).
+    Sessions can also be paired with Redis or a database for persistence so user data (such as a shopping cart) survives server restarts.
+
+### How Sessions Work
+
+- When a browser sends its first request to the server, the server creates a session object with a key-value mapping and returns the session key (stored in a cookie) to the browser. On subsequent visits, the browser sends that cookie key back so the server can look up the matching session object where the client's state is stored.
+
+### Installation
+
+- `$ npm install express-session`
+
+### API
+
+- `var session = require('express-session')`
+
+### Configuration
+
+```js
+app.use(
+  session({
+    secret: "my key", // Secret string used to sign the session ID cookie and prevent client-side tampering
+    resave: false,
+    saveUninitialized: true, // Forces an uninitialized session to be saved to the store with a default key even before use
+  })
+)
+```
+
+![Session configuration diagram](/static/blog/中间件-express-session/session.png)
+
+### Usage
+
+- #### Official Example
+
+```js
+var express = require("express")
+var parseurl = require("parseurl")
+var session = require("express-session")
+
+var app = express()
+
+app.use(
+  session({
+    secret: "keyboard cat",
+    resave: false,
+    saveUninitialized: true,
+  })
+)
+
+app.use(function(req, res, next) {
+  if (!req.session.views) {
+    req.session.views = {}
+  }
+
+  // get the url pathname
+  var pathname = parseurl(req).pathname
+
+  // count the views
+  req.session.views[pathname] = (req.session.views[pathname] || 0) + 1
+
+  next()
+})
+
+app.get("/foo", function(req, res, next) {
+  res.send("you viewed this page " + req.session.views["/foo"] + " times")
+})
+
+app.get("/bar", function(req, res, next) {
+  res.send("you viewed this page " + req.session.views["/bar"] + " times")
+})
+```
+
+- #### Quick Read/Write
+
+```js
+req.session.foo = "bar" // Set
+
+req.session.foo // Get
+```
+
+Note: By default, sessions are stored in memory. In production, configure a persistent store backed by a database or Redis.

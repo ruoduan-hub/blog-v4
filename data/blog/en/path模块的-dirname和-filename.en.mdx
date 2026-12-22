@@ -1,0 +1,43 @@
+---
+title: '__dirname and __filename with Node.js path Module'
+date: '2019-01-26'
+lang: en
+tags:
+  - Nodejs
+categories:
+  - Nodejs
+draft: false
+summary: >-
+  How to combine Node.js __dirname and __filename with path.join() to construct reliable dynamic absolute paths for static assets and file operations across environments.
+authors:
+  - default
+---
+
+## Node.js: `__dirname` and `__filename` with the `path` Module
+
+- When working with Node.js, you often need to expose directories such as `node_modules` or `public`. Because `fs` and static middleware can behave unpredictably with relative paths when root directories vary across environments, use `path.join()` to resolve a dynamic absolute path.
+  <br />
+
+```js
+app.use("/public/", express.static(path.join(__dirname, "./public/")))
+app.use(
+  "/node_modules/",
+  express.static(path.join(__dirname, "./node_modules/"))
+)
+```
+
+- Here we expose both the `public` and `node_modules` directories.
+- `__dirname` and `__filename`:
+
+  - **Dynamically** obtain the absolute path of the current file or its containing directory.
+  - Solve relative-path fragility in file operations.
+  - Because relative paths in Node.js file operations resolve against the working directory where the `node` command was launched, not the script's own folder.
+  - To avoid path bugs, always convert relative file paths into **dynamic absolute paths**.
+  - Pattern: `path.join(__dirname, 'filename')`.
+
+- `__dirname` and `__filename` are built-in module-scoped variables:
+
+* `__dirname` is the absolute path of the current module's directory.
+* `__filename` is the absolute path of the current module file.
+
+- They are typically paired with `path.join()` to turn relative paths into portable, dynamic absolute paths.

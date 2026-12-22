@@ -1,0 +1,205 @@
+---
+title: ES2018 (ES9)
+date: '2019-08-29'
+lang: en
+tags:
+  - ECMA-JavaScript
+categories:
+  - ECMA JavaScript
+draft: false
+summary: >-
+  Overview of key ES2018 (ES9) features: asynchronous iteration (for-await-of), Promise.prototype.finally(), object rest/spread properties, RegExp named capture groups, lookbehind assertions, dotAll (s) mode, Unicode property escapes, and relaxed template literal escape sequences.
+authors:
+  - default
+---
+
+## ES2018
+
+> [Original reference](https://juejin.im/post/5b2a186cf265da596d04a648#heading-7)
+
+- ### Asynchronous Iteration
+  At some point when working with `async`/`await`, you may try calling an async function inside a synchronous loop, such as:
+
+```js
+async function process(array) {
+  for (let i of array) {
+    await doSomething(i)
+  }
+}
+```
+
+This does not work as expected when iterating over async sources: the loop itself remains synchronous and finishes invoking before internal async iterables resolve.
+
+ES2018 introduces **asynchronous iterators**, which behave like standard iterators except that `next()` returns a `Promise`. This allows `await` to be paired with `for...of` loops (`for await...of`) to run async operations sequentially:
+
+```js
+async function process(array) {
+  for await (let i of array) {
+    doSomething(i)
+  }
+}
+```
+
+- ### `Promise.finally()`
+  A `Promise` chain either resolves all the way to the last `.then()` or rejects into `.catch()`. Often you want to run the same cleanup code regardless of success or failure, such as clearing state, closing a dialog, or shutting down a database connection.
+
+`.finally()` lets you specify that final cleanup logic:
+
+```js
+function doSomething() {
+  doSomething1()
+    .then(doSomething2)
+    .then(doSomething3)
+    .catch(err => {
+      console.log(err)
+    })
+    .finally(() => {
+      // finish here!
+    })
+}
+```
+
+- ### Rest/Spread Properties
+  ES2015 introduced rest parameters and spread syntax (`...`) for arrays only. Rest parameter syntax collects an indefinite number of arguments into an array:
+
+```js
+restParam(1, 2, 3, 4, 5)
+
+function restParam(p1, p2, ...p3) {
+  // p1 = 1
+  // p2 = 2
+  // p3 = [3, 4, 5]
+}
+```
+
+The spread operator works in reverse, expanding an array into individual arguments passed to a function. For example, `Math.max()` returns the maximum of the given numbers:
+
+```js
+const values = [99, 100, -1, 48, 16]
+console.log(Math.max(...values)) // 100
+```
+
+**ES2018 extends the same rest destructuring and spread syntax to objects. Here is a simple example:**
+
+```js
+const myObject = {
+  a: 1,
+  b: 2,
+  c: 3,
+}
+
+const { a, ...x } = myObject
+// a = 1
+// x = { b: 2, c: 3 }
+```
+
+You can also use it in function parameter destructuring:
+
+```js
+restParam({
+  a: 1,
+  b: 2,
+  c: 3,
+})
+
+function restParam({ a, ...x }) {
+  // a = 1
+  // x = { b: 2, c: 3 }
+}
+```
+
+Just like with arrays, the rest property must appear at the end of the destructuring pattern. It also only applies to the top level of an object and does not descend into nested objects.
+
+Spread properties can be used inside object literals, for example:
+
+```js
+const obj1 = { a: 1, b: 2, c: 3 }
+const obj2 = { ...obj1, z: 26 }
+// obj2 is { a: 1, b: 2, c: 3, z: 26 }
+```
+
+You can clone an object with `obj2 = {...obj1}`, but keep in mind this is a **shallow copy**. If a property on object A references another object B, the cloned object's property still points to the same object B.
+
+- ### Regular Expression Named Capture Groups
+  JavaScript regular expressions return a match object, which is an array-like object containing matched strings. For example, parsing a date in `YYYY-MM-DD` format:
+
+```js
+const reDate = /([0-9]{4})-([0-9]{2})-([0-9]{2})/,
+  match = reDate.exec("2018-04-30"),
+  year = match[1], // 2018
+  month = match[2], // 04
+  day = match[3] // 30
+```
+
+Code like this is hard to read, and changing the regex structure shifts the numeric group indices.
+
+ES2018 introduces named capture groups using `?<name>` immediately after the opening capturing parenthesis `(`, as shown below:
+
+```js
+const reDate = /(?<year>[0-9]{4})-(?<month>[0-9]{2})-(?<day>[0-9]{2})/,
+  match = reDate.exec("2018-04-30"),
+  year = match.groups.year, // 2018
+  month = match.groups.month, // 04
+  day = match.groups.day // 30
+```
+
+Any named group that fails to match evaluates to `undefined`.
+Named captures also work inside `replace()`, for instance converting a date into US `MM-DD-YYYY` format:
+
+```js
+const reDate = /(?<year>[0-9]{4})-(?<month>[0-9]{2})-(?<day>[0-9]{2})/,
+  d = "2018-04-30",
+  usDate = d.replace(reDate, "$<month>-$<day>-$<year>")
+```
+
+- ### Regular Expression Lookbehind Assertions
+
+JavaScript previously supported lookahead assertions in regular expressions: a match is checked without capturing or including the asserted part in the result. For example, matching the currency symbol preceding a price:
+
+```js
+const reLookahead = /\D(?=\d+)/,
+  match = reLookahead.exec("$123.89")
+
+console.log(match[0]) // $
+```
+
+ES2018 adds **lookbehind assertions**, which work the same way in reverse, letting us skip the currency symbol and match only the numeric price:
+
+```js
+const reLookbehind = /(?<=\D)\d+/,
+  match = reLookbehind.exec("$123.89")
+
+console.log(match[0]) // 123.89
+```
+
+That is a positive lookbehind assertion, requiring a non-digit `\D` before the match. There is also a negative lookbehind assertion, asserting that a pattern must not precede the match:
+
+```js
+const reLookbehindNeg = /(?<!\D)\d+/,
+  match = reLookbehind.exec("$123.89")
+
+console.log(match[0]) // null
+```
+
+## Regular Expression `dotAll` Mode
+
+Normally, the dot `.` in a regular expression matches any single character except line terminators. The `s` flag changes this behavior so `.` matches line terminators as well:
+
+```js
+;/hello.world/.test("hello\nworld") // false
+;/hello.world/s.test("hello\nworld") // true
+```
+
+## Regular Expression Unicode Property Escapes
+
+Previously, accessing native Unicode character properties inside JavaScript regular expressions was not possible. ES2018 adds Unicode property escapes in the form `\p{...}` and `\P{...}` when the `u` (unicode) flag is set. Inside `\p{...}`, you can match characters by property key-value pairs rather than listing explicit characters:
+
+```js
+const reGreekSymbol = /\p{Script=Greek}/u
+reGreekSymbol.test("π") // true
+```
+
+## Lifting Template Literal Escape Restrictions
+
+Finally, ES2018 relaxes the syntax restrictions on escape sequences inside tagged template literals.
+Previously, `\u` started a Unicode escape, `\x` started a hexadecimal escape, and `\` followed by a digit started an octal escape, making it impossible to write certain raw strings like Windows paths (`C:\uuu\xxx\111`) in tagged templates. See the MDN template literals documentation for further details.

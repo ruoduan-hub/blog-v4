@@ -1,0 +1,205 @@
+---
+title: 'Empirical Data Analysis and Bounded Reporting: Pre-Analysis Audits, Decision Threshold Cost Trade-Offs, and Outlier Quarantine Discipline'
+date: '2026-11-06'
+lang: en
+tags:
+  - Research-Methods
+  - Experimental-Design
+categories:
+  - Research Methods
+draft: false
+images:
+  - /static/images/blog/ai-stat-hypothesis-tails.png
+summary: >-
+  An applied walkthrough of empirical data analysis along the Question-to-Interpretation reasoning chain: pre-analysis audits for physical boundary violations and missing targets, skewed descriptive statistics and Welch t-test boundaries, GroupShuffleSplit with 0.50 vs. 0.35 asymmetric threshold cost code, Isolation Forest human-review rules, and bounded scientific reporting standards.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **Audit before modeling; never feed raw dirty tables straight into algorithms**: physical boundary violations (such as 112% area coverage), duplicate keys, and missing targets must move into an isolated quarantine table with audit logs before exploration or modeling, never dropped silently.
+> - **The default 0.50 probability cutoff is rarely the right business decision**: lowering the classification threshold from `0.50` to `0.35` cuts false negatives (FN) from `10` to `8` at the price of raising false positives (FP) from `26` to `30`; threshold choice is fundamentally a trade-off across asymmetric domain error costs.
+> - **Both significance tests and anomaly detectors have hard scope boundaries**: Welch's t-test characterizes mean differences under a sampling model without establishing causality or deployment readiness; Isolation Forest flags suspects for human inspection and must never auto-delete rows silently.
+> - **Bounded reporting carries more credibility than inflated claims**: state bias directions explicitly across `Results -> Discussion -> Limitations`, and ban overclaiming language such as "proves", "always works", or "ready for full deployment".
+
+Once a clean-looking CSV lands on disk after data collection, the temptation is to fire up `LogisticRegression().fit()` or `scipy.stats.ttest_ind()` within three minutes and start drafting conclusions as soon as `p < 0.05` or 80% accuracy appears. I got burned by that habit early on in IoT telemetry and vision-feature tabular analyses: a model looked rock-solid in aggregate metrics, yet inspecting misclassified rows uncovered a dozen sensor-fault records reading "112% coverage" alongside dozens of samples that had leaked across sites during global feature scaling.
+
+Rigorous data analysis is not package-calling for high scores; it marches step by step along **`Question -> Data -> Analysis -> Interpretation`**. This note packages pre-analysis auditing, skewed summary checks, leak-free baseline modeling, asymmetric threshold cost trade-offs, anomaly triage, and bounded reporting into a reusable engineering workflow.
+
+## Why Pre-Analysis Data Audits Must Precede Statistics and Modeling
+
+**Statistical formulas and machine learning models are completely blind to physical plausibility: feed them sensor-fault readings outside physical bounds, duplicate primary keys, or missing targets, and they will cheerfully return "valid" four-decimal outputs built on corrupted inputs.**
+
+![Empirical data analysis pipeline, threshold cost trade-offs, and anomaly quarantine gate](/static/images/blog/svg-rm-07-analysis-threshold.svg)
+
+Before plotting or fitting anything, my fixed Step 1 is a **Pre-Analysis Data Audit** checking five mandatory gates:
+
+1. **Shape and group-structure check**: inspect `df.shape`, column dtypes, and the count and balance of grouping keys (such as `site_id`) so an entire missing collection site does not go unnoticed.
+2. **Physical and domain bounds check**: percentage metrics must fall in `[0, 100]`; spotting `lesion_pct = 112.0` or negative latency signals a sensor or entry malfunction immediately.
+3. **Duplicate IDs and near-duplicate redundancy**: verify primary keys for duplicates so a single observation is neither double-counted (inflating effective sample size) nor leaked across train/test splits.
+4. **Missing target handling**: missing feature values can be imputed strictly inside the training fold, but **records missing the target label must never be guessed or imputed**; remove them from the supervised training pool and log their share.
+5. **Quarantine and logging**: route every failed record into a dedicated `quarantine_df` with an audit log (row counts, failure reasons, site distribution). Never paper over dirty data with a silent `df.dropna()`.
+
+## Skewed Descriptive Statistics and the Boundaries of Welch's t-Test
+
+**On heavy-tailed or skewed empirical data, reporting the mean alone distorts the center of the distribution; meanwhile, even a tiny p-value from Welch's t-test only speaks to mean differences under a sampling model and never proves causality or production viability.**
+
+A cheap, high-leverage descriptive habit is checking count, mean, median, and standard deviation side by side (for example, `df.groupby("condition")["severity"].agg(["count", "mean", "median", "std"])`). Whenever a group's mean pulls noticeably away from its median, skewness or extreme values are at play. Resist the reflex to delete every point beyond three standard deviations: distinguish **sensor/logging errors** from **genuine rare high-severity events** first. Scrubbing away real extreme failures makes offline metrics look tidy while leaving the deployed system blind to the worst real-world incidents.
+
+When comparing means across two continuous groups, Bernard L. Welch's (1947) **Welch t-test** in *Biometrika* (`scipy.stats.ttest_ind(..., equal_var=False)`) avoids strict equal-variance assumptions and behaves far more robustly than Student's t-test. Still, interpreting the output requires holding two firm lines:
+
+- **Significance does not equal causality**: seeing $p < 0.01$ between two sites can easily stem from shared confounders such as lighting, season, or hardware model;
+- **Significance does not equal deployment readiness**: as the American Statistical Association warned in its statement on p-values (Wasserstein & Lazar, 2016), p-values do not measure effect size or practical importance. Large samples turn tiny, practically irrelevant shifts into microscopic p-values, so decisions must integrate effect sizes, confidence intervals, and operational tolerances.
+
+![Illustration of hypothesis-testing tail probabilities, asymmetric error costs, and significance boundaries](/static/images/blog/ai-stat-hypothesis-tails.png)
+
+## Why You Should Not Default to a 0.50 Cutoff: Leak-Free Classification and Asymmetric Costs
+
+**Continuous probabilities from a classifier only rank risk. Hard-coding `0.50` as the binary split silently assumes that one false negative (FN) and one false positive (FP) carry identical real-world cost, an assumption that breaks down in almost every real engineering problem.**
+
+Take a concrete field-evaluation trade-off: on a held-out split for high-severity anomaly detection evaluated with a leak-free logistic regression pipeline, the default **`0.50`** threshold produces **10 false negatives (FN)** and **26 false positives (FP)**. Lowering the alert cutoff to **`0.35`** cuts **FN from `10` down to `8`** (catching 2 additional high-risk misses that could escalate), at the cost of raising **FP from `26` to `30`** (4 extra manual checks or false alerts).
+
+Choosing `0.50` vs. `0.35` is not a purely mathematical question; it is an **asymmetric domain cost decision**. If each missed severe failure costs tens of thousands while a manual false-alarm check takes five minutes, `0.35` clearly wins. Conversely, if a false alarm halts expensive machinery or triggers harmful chemical spraying, you must tighten the cutoff or introduce an abstain/human-review band.
+
+The standalone Python script below chains **pre-analysis auditing, group-aware leak-free splitting (`GroupShuffleSplit`), a `DummyClassifier` floor, a fold-contained `make_pipeline` balanced logistic regression, multi-threshold FN/FP cost comparison, and Isolation Forest human-review flagging** into one runnable template:
+
+```python
+import numpy as np
+import pandas as pd
+from scipy import stats
+from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import IsolationForest
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import confusion_matrix, f1_score, recall_score
+from sklearn.model_selection import GroupShuffleSplit
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+
+def build_synthetic_field_data(seed: int = 42) -> pd.DataFrame:
+    """Build synthetic data with site grouping, skewed noise, and injected boundary violations."""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for site in range(1, 13):
+        site_shift = rng.normal(0, 0.35)
+        for idx in range(25):
+            severity = float(np.clip(rng.gamma(shape=2.2, scale=12.0) + site_shift * 8, 0, 98))
+            humidity = float(np.clip(rng.normal(62 + site_shift * 10, 12), 15, 99))
+            logit = -2.1 + 0.055 * severity + 0.012 * humidity + rng.normal(0, 0.6)
+            y = int(rng.random() < (1.0 / (1.0 + np.exp(-logit))))
+            rows.append({
+                "record_id": f"S{site:02d}_{idx:03d}",
+                "site_id": f"SITE_{site:02d}",
+                "lesion_pct": severity,
+                "humidity_pct": humidity,
+                "target": y,
+            })
+    df = pd.DataFrame(rows)
+    # Inject 2 physical boundary violations and 1 missing target to verify quarantine auditing
+    df.loc[5, "lesion_pct"] = 112.0
+    df.loc[18, "lesion_pct"] = -4.5
+    df.loc[40, "target"] = np.nan
+    return df
+
+
+df_raw = build_synthetic_field_data()
+
+# 1. Pre-analysis audit and quarantine
+invalid = (
+    df_raw["target"].isna()
+    | (df_raw["lesion_pct"] < 0)
+    | (df_raw["lesion_pct"] > 100)
+    | df_raw["record_id"].duplicated()
+)
+quarantine_df = df_raw[invalid].copy()
+clean_df = df_raw[~invalid].copy()
+clean_df["target"] = clean_df["target"].astype(int)
+print(f"[Audit] raw={len(df_raw)}, quarantined={len(quarantine_df)}, retained={len(clean_df)}")
+
+# 2. Skewed descriptive statistics and Welch's t-test (no equal-variance assumption)
+print(clean_df.groupby("target")["lesion_pct"].agg(["count", "mean", "median", "std"]).round(2))
+g0 = clean_df.loc[clean_df["target"] == 0, "lesion_pct"]
+g1 = clean_df.loc[clean_df["target"] == 1, "lesion_pct"]
+t_stat, p_val = stats.ttest_ind(g1, g0, equal_var=False)
+print(f"[Welch t-test] t = {t_stat:.3f}, p = {p_val:.4e} (sampling difference only, not causal proof)")
+
+# 3. Group-aware leak-free split + Dummy floor + Pipeline balanced logistic regression
+features = ["lesion_pct", "humidity_pct"]
+gss = GroupShuffleSplit(n_splits=1, test_size=0.4, random_state=42)
+tr_idx, te_idx = next(gss.split(clean_df, clean_df["target"], groups=clean_df["site_id"]))
+X_tr, y_tr = clean_df.iloc[tr_idx][features], clean_df.iloc[tr_idx]["target"]
+X_te, y_te = clean_df.iloc[te_idx][features], clean_df.iloc[te_idx]["target"]
+
+dummy = DummyClassifier(strategy="most_frequent").fit(X_tr, y_tr)
+print(f"[Dummy baseline] Macro-F1 = {f1_score(y_te, dummy.predict(X_te), average='macro'):.3f}")
+
+pipe = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", random_state=42))
+pipe.fit(X_tr, y_tr)
+probs = pipe.predict_proba(X_te)[:, 1]
+
+# 4. Asymmetric error cost comparison across probability thresholds (0.50 vs 0.35)
+for th in (0.50, 0.35):
+    preds = (probs >= th).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y_te, preds).ravel()
+    rec = recall_score(y_te, preds)
+    f1_m = f1_score(y_te, preds, average="macro")
+    print(f"[Threshold {th:.2f}] FN={fn}, FP={fp}, Recall={rec:.3f}, Macro-F1={f1_m:.3f}")
+
+# 5. Isolation Forest flags suspects for human inspection only; never silently delete rows
+iso = IsolationForest(contamination=0.05, random_state=42).fit(X_tr)
+te_flags = iso.predict(X_te) == -1
+print(f"[Isolation Forest] test records flagged for human review: {int(te_flags.sum())}")
+```
+
+Pay close attention to the role of **Isolation Forest** (Liu, Ting & Zhou, 2008) in Step 5: unsupervised anomaly detection excels at surfacing low-density outliers in high-dimensional telemetry or feature tables to prioritize a **Human Inspection Queue**, yet **must never be wired to auto-delete `-1` predictions silently**, or you risk quietly erasing your rarest, most valuable real failure cases.
+
+Elevating threshold selection to Bayesian Decision Theory yields a crisp closed-form formula. Let $C_{\text{FN}}$ be the real-world cost of a false negative and $C_{\text{FP}}$ the cost of a false positive. Given a well-calibrated positive posterior probability $\hat{p} = P(Y=1 \mid x)$:
+
+- Predicting positive (triggering intervention) carries expected error cost $(1 - \hat{p}) \cdot C_{\text{FP}}$;
+- Predicting negative (no intervention) carries expected error cost $\hat{p} \cdot C_{\text{FN}}$.
+
+Equating the two solves for the **theoretically optimal probability threshold** $\tau^*$ minimizing total expected cost:
+
+$$\tau^* = \frac{C_{\text{FP}}}{C_{\text{FP}} + C_{\text{FN}}}$$
+
+Plugging in numbers makes the engineering meaning immediate: $\tau^*$ equals the default `0.50` only when $C_{\text{FP}} = C_{\text{FN}}$. Whenever missing a field disease or hardware fault costs roughly twice as much as reviewing a false alarm ($C_{\text{FN}} \approx 2 C_{\text{FP}}$), the optimal threshold drops naturally to $\tau^* = 1 / (1 + 2) \approx 0.333$, explaining why shifting from `0.50` to `0.35` matches high-miss-cost operations.
+
+Watch out for one frequently overlooked prerequisite: that closed-form equation depends heavily on **Probability Calibration**. Logistic regression often produces reasonably calibrated probabilities when log-odds are roughly linear, whereas deep neural networks, random forests, and gradient-boosted trees frequently emit systematically overconfident raw scores (reporting 95% when true empirical frequency is 70%). Before setting $\tau^*$ from asymmetric costs, inspect a Reliability Diagram on an independent validation split and compute the Brier Score or Expected Calibration Error (ECE); apply Platt Scaling or Isotonic Regression on validation data if needed rather than thresholding uncalibrated scores directly.
+
+Writing out the **Welch t-test** statistic builds the same mathematical intuition:
+
+$$t = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}}}$$
+
+Because the denominator shrinks as $\sqrt{n}$ when sample sizes $n_1, n_2$ grow, even a negligible true mean difference of 0.1 units produces a massive $t$-statistic and a near-zero p-value once sensor logs reach 100,000 rows. Bundling **Welch's p-value, a 95% confidence interval for the mean difference, and a standardized effect size (Cohen's $d$ or Hedges' $g$)** together is the professional antidote to large-sample significance illusions.
+
+## Three Traditions of Qualitative Analysis and Bounded Scientific Reporting Standards
+
+**Beyond quantitative tables, many applied studies collect interviews and open-ended feedback. Confusing qualitative traditions (such as passing off word counts as thematic analysis) or overstating claims at the end of a report undermines the entire study's credibility immediately.**
+
+In qualitative text analysis, keep three common approaches distinct:
+
+- **Thematic Analysis**: associated with Braun & Clarke (2006), focused on iterative coding of raw text to distill deeper cross-participant patterns of meaning (Themes). Remember the core rule: **Word frequency $\neq$ Justified theme**. A phrase spoken only three times that exposes a critical safety flaw can outweigh a polite filler word repeated fifty times.
+- **Content Analysis**: oriented toward systematic, countable categorization and frequency distributions, typically requiring a formal codebook and inter-coder reliability metrics.
+- **Narrative Analysis**: examines how individuals recount full experiences and turning points chronologically, making it ideal for understanding dynamic user decisions across complex workflows.
+
+Finally, structure every empirical write-up along **`Results (objective findings) -> Discussion (mechanisms and literature context) -> Limitations (explicit boundaries and bias directions)`**. Before finalizing any report, I run a mandatory sweep against this overclaiming checklist:
+
+| Dangerous Overclaim (Avoid) | Why It Crosses the Line | Bounded, Accurate Scientific Rewrite |
+| :--- | :--- | :--- |
+| "The results **prove** Model B outperforms Model A" | Finite empirical samples never provide mathematical proof | "On the current 6 held-out sites, Model B achieved higher recall than the baseline, subject to confidence-interval uncertainty" |
+| "The algorithm **always works** in the field" | Ignores domain shift, extreme lighting, and unrepresented subgroups | "Performance remained stable across the mild-to-moderate lighting conditions sampled here; generalization to severe conditions remains untested" |
+| "85% accuracy shows it is **ready for full deployment**" | Conflates offline metrics with deployment safety gates, error costs, and human review | "Offline metrics met the preliminary threshold for a gated pilot; controlled field trials with abstention and human review should follow" |
+
+Turning pre-analysis audits, threshold cost reasoning, and bounded reporting into muscle memory shifts empirical work from package-tuning guesswork into an evidence chain that stands up to peer review.
+
+Before delivering any report, I run one more **Sensitivity Analysis** to test how fragile the conclusions are. Exclude the physically impossible records (like `112%`), then run two parallel analyses on the genuine heavy-tailed extremes: one keeping all valid rows and one using trimmed/robust checks, while comparing threshold curves across multiple group-split seeds. If direction, effect magnitude, and operational recommendations hold steady across both sets, the findings are resilient; if dropping just three extreme observations flips a headline result, the finding is fragile and must be disclosed honestly in Discussion rather than presented as a settled law.
+
+For probability threshold reviews, do not paste only two isolated points (`0.50` and `0.35`) into a slide deck. Plot a **cost curve** with threshold $\tau$ on the horizontal axis and total weighted error cost $L(\tau) = C_{\text{FN}} \cdot \text{FN}(\tau) + C_{\text{FP}} \cdot \text{FP}(\tau)$ on the vertical axis. Stakeholders and domain experts do not need to know log-odds or logistic gradients to see how the optimal operating point shifts smoothly as the miss-to-false-alarm cost ratio moves from `2:1` to `5:1`. That turns a hidden magic number (`0.50`) buried in code into an explicit, shared engineering decision that withstands scrutiny from both business owners and scientific reviewers.
+
+## References
+
+1. Welch, B. L. (1947). The generalization of 'Student's' problem when several different population variances are involved. *Biometrika*, 34(1-2), 28-35. https://doi.org/10.1093/biomet/34.1-2.28
+2. Wasserstein, R. L., & Lazar, N. A. (2016). The ASA Statement on p-Values: Context, Process, and Purpose. *The American Statistician*, 70(2), 129-133. https://doi.org/10.1080/00031305.2016.1154108
+3. Liu, F. T., Ting, K. M., & Zhou, Z.-H. (2008). Isolation Forest. In *Proceedings of the 2008 Eighth IEEE International Conference on Data Mining (ICDM '08)*, 413-422. https://doi.org/10.1109/ICDM.2008.17
+4. Braun, V., & Clarke, V. (2006). Using thematic analysis in psychology. *Qualitative Research in Psychology*, 3(2), 77-101. https://doi.org/10.1191/1478088706qp063oa
+5. Scikit-learn Developers. (2025). *GroupShuffleSplit: scikit-learn API Documentation*. https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GroupShuffleSplit.html

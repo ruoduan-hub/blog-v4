@@ -1,0 +1,171 @@
+---
+title: 'Quantitative, Qualitative, and Mixed Methods in AI Research: Domain Shift Lessons from 99.35% to 31.40%'
+date: '2026-07-23'
+lang: en
+tags:
+  - Research-Methods
+  - Experimental-Design
+  - Academic-Writing
+categories:
+  - Research Methods
+draft: false
+images:
+  - /static/images/blog/ai-rm-research-cycle.png
+summary: >-
+  A practical breakdown of selecting quantitative, qualitative, and mixed methodologies in AI research and avoiding three classic misconceptions, examining Mohanty et al. (2016) where accuracy plunged from 99.35% to 31.40% under domain shift, Coggins et al. (2022) on 15 deployment pain points, and Adla et al. (2025) on mixed-methods integration, complete with an executable rigour audit script.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **Methodology must serve the research question**: quantitative methods answer "how much" and "how different", qualitative methods answer "why" and "how it is used", and mixed methods add value only when both evidence streams actively interrogate and integrate with one another.
+> - **Watch out for three classic misconceptions**: having numbers does not equal a controlled experiment; qualitative research is not subjective guesswork; mixed methods are not automatically superior to a single method, and poorly integrated combinations dilute depth on both sides.
+> - **The stark lesson of 99.35% dropping to 31.40%**: Mohanty et al. (2016) showed that near-perfect performance on controlled lab holdout sets can collapse instantly in external field settings, proving that evaluation context can overturn research conclusions.
+> - **Real-world deployment often stalls outside the algorithm**: empirical work by Coggins et al. (2022) and Adla et al. (2025) demonstrates that language barriers, offline reliability, trust deficits, and UX friction matter just as much as model accuracy.
+
+Coming from an algorithm engineering background, I naturally felt safest around numbers. At the start of every project, my reflex was to grab a public dataset, wire up an evaluation script, and plot accuracy, F1, and latency into crisp bar charts. That changed a couple of years ago when I helped replicate an outdoor field image-classification assistant: offline benchmark metrics looked stellar, yet two weeks after releasing it to frontline users, backend telemetry showed daily active usage near zero. Staring at confusion matrices told me nothing about why: was the model misfiring in natural daylight, timing out over weak cellular links, or simply losing trust because it popped up black-box recommendations?
+
+That experience overturned my bias about research methods. In AI research and engineering evaluation, quantitative, qualitative, and mixed methods are not tiers of "rigorous" versus "soft"; they are spotlights illuminating different facets of a sociotechnical system. Drawing on three landmark journal studies, this note maps out the selection boundaries, recurring pitfalls, and concrete rigour gates for all three methodologies.
+
+## Why Picking the Wrong Methodology Undermines High-Scoring Experiments
+
+**Research methodology dictates what claims you can legitimately defend; when the underlying problem is behavioral adoption or failure mechanisms, forcing a purely quantitative benchmark merely answers the wrong question with high precision.** In *Research Design*, John W. Creswell and J. David Creswell (2018) emphasize that quantitative, qualitative, and mixed methods are not competing ideologies, but strategies along a continuum anchored solely by the Research Question (RQ).
+
+![Decision matrix for selecting quantitative, qualitative, and mixed research methodologies](/static/images/blog/svg-rm-02-methodology-matrix.svg)
+
+When reading papers and drafting proposals, three methodology misconceptions show up repeatedly and must be cleared before project kickoff:
+
+1. **Misconception 1: Numerical $\neq$ Experimental**. Computing averages from historical logs, plotting correlation heatmaps, or training a classifier to report accuracy is descriptive or observational quantitative analysis, not a controlled experiment. Without fair baselines, control groups, and isolation of confounders, floating-point precision cannot establish causality.
+2. **Misconception 2: Qualitative $\neq$ Unscientific**. Sloppy qualitative write-ups read like casual chat summaries, but rigorous qualitative research enforces strict procedures: purposive sampling, pilot-tested semi-structured interview guides, transparent auditable codebooks, inter-coder agreement checks, and researcher reflexivity statements.
+3. **Misconception 3: Mixed $\neq$ Automatically Better**. Many reports run a regression in the first half and paste three unrelated user quotes in the second half while both halves ignore each other. That is a "parallel collage", not mixed methods. Genuine mixed methods require explicit **Integration**, such as using interviews to explain an outlier subgroup in quantitative metrics, or using regression to validate behavioral drivers surfaced during qualitative fieldwork.
+
+Putting all three approaches side by side clarifies the selection logic:
+
+| Comparison Dimension | Quantitative Methods | Qualitative Methods | Mixed Methods |
+| :--- | :--- | :--- | :--- |
+| **Core Question Mode** | How much? Is the difference significant? How steep is generalization decay? | Why does this happen? How do users interpret and work around it? Where are the barriers? | How do performance and adoption shift, and what real mechanisms explain them? |
+| **Typical Evidence Form** | Benchmark metrics, confusion matrices, statistical tests, regression coefficients | Interview transcripts, field observation logs, coded thematic networks | Joint displays integrating quantitative metrics with qualitative themes |
+| **Primary Rigour Safeguards** | Fair baselines, independent external test sets, leakage prevention, uncertainty intervals | Purposive sampling, transparent codebook, multi-source triangulation, reflexivity | Explicit integration timing (explanatory sequential / exploratory / convergent) and conflict resolution |
+| **Biggest Failure Risk** | Overfitting controlled lab splits, confusing correlation with causation, ignoring subgroup collapse | Convenience sampling bias, cherry-picking quotes that flatter hypotheses | Disconnected parallel sections with no integration; overstretching compute and fieldwork budgets |
+
+## Quantitative Case Study: What Mohanty et al. (2016) Plunging from 99.35% to 31.40% Teaches Us
+
+**Even with over 50,000 cleanly labeled images and 99.35% accuracy on a standard holdout test set, domain shift between training distributions and real deployment settings can trigger an immediate collapse.** The landmark *Frontiers in Plant Science* paper by Sharada P. Mohanty, David P. Hughes, and Marcel Salathé (2016) is a textbook study every computer vision and empirical AI engineer should examine closely.
+
+Look closely at the two contrasting figures in that study:
+
+- **Controlled lab benchmark**: the authors assembled 54,306 plant leaf images (spanning 14 crops and 26 disease/healthy states across 38 classes) and trained deep convolutional networks including AlexNet and GoogLeNet. On a random held-out test split from the same source dataset, accuracy reached **99.35%**. Had the paper stopped there, most readers would have assumed the problem was completely solved by deep learning.
+- **External real-world stress test**: crucially, the authors went further and collected **121 external images** online captured in real fields with cluttered backgrounds, uncontrolled lighting, and varied angles, running the exact same 99.35% model on them. Accuracy plunged to **31.40%** (above the 2.6% random baseline for 38 classes, yet nowhere near practical usability).
+
+That drop from 99.35% to 31.40% sounds three alarms for quantitative AI research:
+
+1. **Internal holdout scores do not prove external validity**: lab datasets often share uniform gray backgrounds, centered framing, and even lighting. Deep neural networks readily latch onto these **Shortcut Features**, so random in-domain splits measure how well the model memorized lab studio conditions rather than true pathological generalization.
+2. **Evaluation context defines whether a conclusion holds**: reporting an accuracy figure detached from acquisition conditions (lighting, camera hardware, background, season, geography) is scientifically hollow. Independent external validation on unseen domains belongs at the center of quantitative evidence, not in an optional appendix.
+3. **Single aggregate metrics hide systemic fragility**: without those 121 external field images, countless engineering teams might have shipped similar models straight to production, incurring severe misdiagnosis costs.
+
+![Research-question-driven loop linking quantitative metrics with real-world deployment validation](/static/images/blog/ai-rm-research-cycle.png)
+
+## Qualitative Case Study: How Coggins et al. (2022) Uncovered 15 Non-Algorithmic Deployment Barriers
+
+**When a high-accuracy AI tool goes unused in the real world, spending another three months squeezing 1.5% more F1 often changes nothing, because the real bottlenecks sit in sociotechnical context and human-computer friction.** The cross-regional qualitative study by Sam Coggins et al. (2022) in *Global Food Security* demonstrates how disciplined qualitative methods uncover truths that quantitative telemetry can never capture.
+
+Rather than running deep learning benchmarks, the researchers went directly to deployment contexts, interviewing **40 digital agricultural extension developers across 21 countries** alongside voices from **101 frontline end users**. Through systematic qualitative coding and cross-group comparison, they cataloged **15 distinct deployment pain points**, many completely outside an algorithm team's blind spots:
+
+- **Infrastructure and access friction**: unstable network coverage, sensitivity to mobile data costs, and tight storage/compute budgets on entry-level smartphones meant cloud-heavy photo uploads and bloated frontends failed to load.
+- **Language and digital literacy barriers**: interfaces packed with technical English jargon ignored local dialects, voice interaction, and low-literacy workflows, causing users to stall during onboarding or camera focus steps.
+- **Trust deficits and context mismatch**: generic recommendations ignored local climate, budgets, or existing practices. One or two out-of-touch suggestions permanently eroded trust, pushing users back toward peer networks (such as dropping photos into messaging groups to ask experienced peers).
+
+Notably, the study also documented user **Appropriation**: frontline users rarely follow a developer's intended button flow step by step, instead dismantling and weaving tools into their existing communication habits. None of these insights can be inferred from watching loss curves in a lab; they illustrate why qualitative research is indispensable for understanding **why systems fail** and **how tools are actually used**.
+
+## Mixed-Methods Case Study: Quantitative Regression Plus Qualitative Integration in Adla et al. (2025)
+
+**High-caliber mixed-methods research does not staple a regression table next to interview quotes; it aligns both evidence chains so they calibrate one another and drive concrete product iteration.** The study by Soham Adla et al. (2025) in the *Journal of Environmental Management* provides a textbook loop of quantitative driver identification plus qualitative field depth feeding directly into system redesign.
+
+In building and evaluating a mobile decision-support advisory app, the team ran two tightly coupled tracks:
+
+1. **Quantitative track (macro adoption drivers)**: structured surveys of **1,354 target users** paired with statistical regression quantified the behavioral and socioeconomic determinants of adoption intention (perceived usefulness, trust, social norms, self-efficacy). This quickly pinpointed which cohorts resisted most and which structural variables carried the heaviest weight, preventing vocal anecdotes from skewing design priorities.
+2. **Qualitative track (evolving micro-level friction)**: across **1 year of participatory fieldwork**, the team continuously gathered open-ended user feedback, workflow barriers, and localization needs, uncovering the concrete "why" behind each regression coefficient.
+3. **Substantive integration**: where both tracks intersected, findings translated directly into concrete engineering and UX changes, including multilingual localization, replacing dense text blocks with audio-visual guidance, and offering tiered actionable recommendations matched to user budgets instead of a single high-cost optimum.
+
+Compared with "pseudo-mixed" studies, Adla et al. (2025) succeeded because the **Point of Integration** was crystal clear: quantitative evidence mapped the distribution and weight of problems, while qualitative evidence supplied the exact design levers to fix them.
+
+## Practical Tooling: An Auditable Methodology Selection and Rigour Gate Script
+
+**To avoid picking methods by gut feel or skipping essential rigour checks in my own projects, I encode non-negotiable methodology gates into a lightweight executable script and run it before proposal reviews or experiments begin.** Simple as the Python script below is, it converts the fatal blind spots of quantitative, qualitative, and mixed designs into explicit validation rules (requiring external validation and fair baselines for quantitative work, and explicit integration design for mixed studies):
+
+```python
+from dataclasses import dataclass, field
+from typing import List, Literal
+
+MethodologyType = Literal["quantitative", "qualitative", "mixed"]
+
+
+@dataclass
+class StudyMethodologySpec:
+    research_question: str
+    methodology: MethodologyType
+    # Quantitative rigour fields
+    baselines: List[str] = field(default_factory=list)
+    external_validation_plan: str = ""
+    leakage_prevention: str = ""
+    # Qualitative rigour fields
+    sampling_strategy: str = ""
+    codebook_transparency: bool = False
+    reflexivity_statement: str = ""
+    # Mixed-methods integration field
+    integration_design: str = ""  # e.g. "explanatory_sequential" / "convergent_triangulation"
+
+
+def audit_methodology_rigour(spec: StudyMethodologySpec) -> List[str]:
+    """Check non-negotiable rigour gates for the chosen methodology and return missing items."""
+    issues: List[str] = []
+
+    if spec.methodology in ("quantitative", "mixed"):
+        if len(spec.baselines) == 0:
+            issues.append("[Quantitative Gate] Missing fair comparison baselines (include both simple and strong baselines).")
+        if not spec.external_validation_plan.strip():
+            issues.append("[Quantitative Gate] No independent external validation plan declared; vulnerable to Mohanty (2016) domain shift.")
+        if not spec.leakage_prevention.strip():
+            issues.append("[Quantitative Gate] Train/test leakage prevention not specified (e.g., grouped splits and in-fold scaling).")
+
+    if spec.methodology in ("qualitative", "mixed"):
+        if not spec.sampling_strategy.strip():
+            issues.append("[Qualitative Gate] Sampling strategy not specified (e.g., purposive sampling criteria and boundaries).")
+        if not spec.codebook_transparency:
+            issues.append("[Qualitative Gate] Missing transparent auditable codebook and inter-coder consistency plan.")
+        if not spec.reflexivity_statement.strip():
+            issues.append("[Qualitative Gate] Missing researcher reflexivity statement addressing potential bias and leading risks.")
+
+    if spec.methodology == "mixed":
+        if not spec.integration_design.strip():
+            issues.append("[Mixed Gate] No explicit integration mechanism defined between quantitative and qualitative strands.")
+
+    return issues
+
+
+if __name__ == "__main__":
+    # Example: audit an incomplete mixed-methods study proposal
+    draft = StudyMethodologySpec(
+        research_question="What are the recall decay and user adoption barriers for an offline visual assistant under weak connectivity?",
+        methodology="mixed",
+        baselines=["DummyClassifier", "MobileNetV3-Baseline"],
+        external_validation_plan="Holdout test across 6 unseen external sites (240 natural-light field photos)",
+        leakage_prevention="GroupShuffleSplit by site_id with scalers fitted strictly inside Pipeline",
+        sampling_strategy="Stratified purposive sampling of 24 users across low/high bandwidth and usage frequency",
+        codebook_transparency=True,
+        reflexivity_statement="Core developers do not moderate user interviews to reduce social desirability bias",
+        integration_design="",  # Intentionally left empty to trigger the mixed-methods gate warning
+    )
+
+    findings = audit_methodology_rigour(draft)
+    print("Audit passed!" if not findings else "Methodology gaps found:\n- " + "\n- ".join(findings))
+```
+
+Once quantitative, qualitative, and mixed methodologies click, the way you read technical papers changes permanently: a quantitative paper boasting 99% internal test accuracy with zero mention of external domain validation immediately raises a red flag, and a qualitative report quoting glowing user reviews without documenting sampling or coding procedures stands out just as clearly. Choosing the right methodology is not academic ceremony; it ensures every hour of compute and fieldwork compounds into evidence that actually holds up.
+
+## References
+
+1. Mohanty, S. P., Hughes, D. P., & Salathé, M. (2016). Using Deep Learning for Image-Based Plant Disease Detection. *Frontiers in Plant Science*, 7, 1419. https://doi.org/10.3389/fpls.2016.01419
+2. Coggins, S., McCampbell, M., Sharma, A., Sharma, R., Haefele, S. M., Karki, E., Hetherington, J., Smith, J., & Brown, B. (2022). How have smallholder farmers used digital extension tools? Developer and user voices from Sub-Saharan Africa, South Asia and Southeast Asia. *Global Food Security*, 32, 100577. https://doi.org/10.1016/j.gfs.2021.100577
+3. Adla, S., Bruckmaier, K., Arias-Hidalgo, M., Tripathi, S., Disse, M., & Pande, S. (2025). Participatory development of mobile agricultural advisory driven by behavioural determinants of adoption. *Journal of Environmental Management*, 376, 124140. https://doi.org/10.1016/j.jenvman.2025.124140
+4. Creswell, J. W., & Creswell, J. D. (2018). *Research Design: Qualitative, Quantitative, and Mixed Methods Approaches* (5th ed.). SAGE Publications. https://us.sagepub.com/en-us/nam/research-design/book255675

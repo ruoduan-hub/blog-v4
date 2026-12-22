@@ -1,0 +1,246 @@
+---
+title: "Missing Data Mechanisms, MICE Multiple Imputation, and Outlier Governance: From Rubin's Rules to Time-Series Interpolation"
+date: '2026-09-09'
+lang: en
+tags:
+  - Data-Science
+  - R
+  - Statistics
+categories:
+  - Data Science
+draft: false
+images:
+  - /static/images/blog/mice-imputation-uncertainty.gif
+summary: >-
+  A systematic breakdown of missing data amounts, patterns, and Rubin's (1976) three mechanisms. Using the airquality dataset, this guide compares a 6-level imputation ladder (listwise deletion, global mean/median, group median, zoo time-series interpolation, regression imputation, and MICE multiple imputation), derives Rubin's pooling rules, and provides a 4-step outlier governance framework with robust MAD detection in R.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - Never jump straight into `drop_na()` or global mean filling when facing missing values. A complete diagnosis must cover three dimensions: **missingness amount**, **co-missingness pattern**, and **generating mechanism**, while strictly separating the semantic boundaries of `NA`, `0`, and `""`.
+> - Donald Rubin (1976) formally defined missingness mechanisms as MCAR, MAR, and MNAR. In technical writing, stay disciplined: observed data can only show that missingness correlates with observed covariates; it can never mathematically prove MAR or rule out MNAR from observed values alone.
+> - Every single-imputation method (mean, median, deterministic regression) shares the same fatal flaw: treating guesses as true observations, artificially shrinking variance and understating standard errors. Stef van Buuren's (2011, 2018) MICE multiple imputation (`mice` + `with` + `pool`) combines within-imputation and between-imputation variance via Rubin's rules to restore honest statistical uncertainty.
+> - Outlier governance should follow the four-step loop `Detect -> Inspect -> Understand -> Decide`: flag candidates with $1.5 \times \text{IQR}$ and robust MAD, then inspect full-row multivariate context to distinguish entry errors, physically impossible values, legitimate extremes, and influential points.
+
+When reviewing statistical modeling notes, I notice that the preprocessing step people treat most casually is handling missing values and outliers. Many scripts open with two lines of "universal boilerplate": fill missing values with the median, drop anything beyond three standard deviations, and then run regressions and significance tests with a clear conscience. The result is suspiciously narrow confidence intervals and tiny p-values that are nothing more than artifacts of artificially compressed variance. Using the classic New York `airquality` dataset, this note starts from Rubin's (1976) missing data theory, compares a 6-level imputation ladder side by side, derives Rubin's pooling formulas for MICE multiple imputation, and lays out a practical four-step outlier governance workflow.
+
+## Why Must You Run a "Three-Dimensional Diagnosis" Before Handling Missing Values?
+
+Mutating missing data without diagnosing it first is like operating without taking an X-ray. Any responsible missing-value strategy starts by answering three diagnostic questions:
+
+1. **Amount**: How many values are missing in each column, and what percentage of the sample do they represent? Missing 1% versus missing 35% demands completely different engineering strategies.
+2. **Pattern**: Are missing entries scattered independently within a single variable, or do multiple variables drop out together in blocks (for instance, a multi-sensor weather station loses power so ozone, solar radiation, and wind speed all go offline on the same day)? Do gaps cluster in specific months or subgroups?
+3. **Semantic Audit (`NA` vs `0` vs `""`)**: Genuine missingness must be encoded as R's `NA`. `0` represents a measured zero, and `""` is an empty string. Mixing these three silently breaks every missing-data summary function.
+
+In the R ecosystem, the `naniar` package by Nicholas Tierney and Di Cook integrates missing-pattern diagnostics directly into the Tidyverse. Below is a standard three-dimensional checkup script on the 1973 New York `airquality` dataset (153 rows tracking daily `Ozone`, solar radiation `Solar.R`, wind speed `Wind`, and temperature `Temp`):
+
+```r
+library(tidyverse)
+library(naniar)
+
+# 1. Summarize missing counts and missing percentages per column
+airquality |>
+  summarise(across(everything(), ~ mean(is.na(.x)) * 100)) |>
+  pivot_longer(everything(), names_to = "variable", values_to = "pct_missing") |>
+  arrange(desc(pct_missing))
+
+# 2. Visualize the missingness matrix (spot block co-missingness at a glance)
+vis_miss(airquality)
+
+# 3. Inspect Ozone missingness by month (check correlation with observed covariates)
+airquality |>
+  summarise(
+    n_days = n(),
+    n_missing_ozone = sum(is.na(Ozone)),
+    pct_missing = round(mean(is.na(Ozone)) * 100, 1),
+    mean_temp = mean(Temp, na.rm = TRUE),
+    .by = Month
+  )
+```
+
+Running step 3 immediately surfaces a critical pattern: `Ozone` has an overall missing rate of `24.2%` (37/153), but those gaps are far from uniform. June (`Month == 6`) is missing `70.0%` of its days (21 out of 30), whereas August is missing only `16.1%`. That observation leads straight into the formal theory of missingness mechanisms.
+
+## What Are the Strict Semantic Boundaries of Rubin's (1976) Three Missingness Mechanisms?
+
+In his landmark *Biometrika* paper *Inference and Missing Data*, Donald Rubin (1976) partitions the complete data matrix into $Y = (Y_{\text{obs}}, Y_{\text{mis}})$ and defines a binary missingness indicator matrix $M$ ($M_{ij}=1$ when an entry is missing). The three missingness mechanisms are defined strictly through the conditional distribution $P(M \mid Y_{\text{obs}}, Y_{\text{mis}}, \psi)$:
+
+- **MCAR (Missing Completely at Random)**:
+  $$P(M \mid Y_{\text{obs}}, Y_{\text{mis}}, \psi) = P(M \mid \psi)$$
+  The probability of missingness is completely independent of both observed and unobserved values, like losing sensor readings by a fair lottery. Only under MCAR does listwise deletion (Complete-case Analysis) avoid introducing bias into point estimates.
+- **MAR (Missing at Random)**:
+  $$P(M \mid Y_{\text{obs}}, Y_{\text{mis}}, \psi) = P(M \mid Y_{\text{obs}}, \psi)$$
+  The probability of missingness depends only on **other observed variables** $Y_{\text{obs}}$. Once you condition on those observed covariates, missingness no longer depends on the missing values $Y_{\text{mis}}$ themselves. For example, seeing in `airquality` that June has a much higher ozone missingness rate shows that missingness correlates strongly with the observed variable `Month`.
+- **MNAR (Missing Not at Random)**:
+  The probability of missingness depends directly on the **unobserved missing values themselves** $Y_{\text{mis}}$ (for example, ozone spikes past a sensor's upper range and drops the reading, or top-income respondents refuse to report their earnings).
+
+![Overview of missing data mechanisms, the 6-level imputation ladder, and the 4-step outlier governance workflow](/static/images/blog/svg-ds-04-missing-mice-outliers.svg)
+
+Here is a strict wording boundary you must hold in graduate-level scientific writing: **never claim that "the data proves MAR."** Because $Y_{\text{mis}}$ is unobserved by definition, no statistical test on observed data can rule out MNAR. The accurate scientific phrasing is: "Diagnostics show that `Ozone` missingness is strongly associated with the observed variable `Month` (arguing against MCAR); we therefore apply multiple imputation under an MAR assumption and discuss potential MNAR sensitivity in the limitations."
+
+## From Listwise Deletion to MICE: The 6-Level Imputation Ladder and Derivation of Rubin's Rules
+
+Since `airquality` ozone missingness clearly violates MCAR, how do different imputation methods differ in their statistical properties? Let us arrange the six strategies most common in engineering and statistics into a single ladder, from simplest to most principled:
+
+| Level | Method | Core Mechanism & R Implementation | Effect on Mean / Trend | Effect on Variance & Standard Errors | Appropriate Scope |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| L1 | Listwise Deletion | `drop_na()` | Unbiased only under MCAR; selection bias under MAR/MNAR | Loses sample size, inflates sampling SE | Very low missingness (e.g., `< 5%`) and plausibly MCAR |
+| L2 | Global Mean / Median Imputation | `replace_na(median(...))` | Roughly preserves global center | Creates an artificial spike at the center, severely compresses variance and attenuates correlations | Minimal baseline only; never use for statistical inference |
+| L3 | Group Median Imputation | `.by = Month` grouped fill | Preserves between-month mean differences | Within-group variance is still artificially compressed; still single imputation | Light exploration or quick engineering prototypes |
+| L4 | Ordered Time-Series Interpolation | `zoo::na.approx(x, x = date, na.rm = FALSE)` | Linearly bridges adjacent timestamps, matching continuous physical processes | Ignores local high-frequency noise; `na.rm = FALSE` prevents reckless edge extrapolation | Regularly spaced or timestamped continuous sensor/weather series |
+| L5 | Deterministic Regression Imputation | Predict fills via `lm(Ozone ~ Temp + Wind)` | Preserves conditional mean trend cleanly | Imputed points sit dead-on the regression line, over-smoothing and understating residual variance | Point prediction of means only, when SEs and p-values are not needed |
+| L6 | **MICE Multiple Imputation** | `mice(..., method = "pmm") -> with() -> pool()` | Preserves unbiased point estimates and covariance structure under MAR | **Restores imputation uncertainty via Rubin's rules with proper confidence interval coverage** | Default choice for rigorous statistical inference, regression modeling, and research reports |
+
+Why does **MICE (Multivariate Imputation by Chained Equations)** cure the variance-compression defect shared by L2 through L5? The core idea articulated by van Buuren and Groothuis-Oudshoorn (2011) in *Journal of Statistical Software* and *Flexible Imputation of Missing Data* (2018) is remarkably clean: **because missing values are genuinely uncertain, do not fill in a single "exact answer." Instead, use chained equations with Predictive Mean Matching (PMM) to generate $m$ plausible, slightly different completed datasets (such as $m=5$ or $20$).**
+
+![Animated illustration of MICE multiple imputation preserving distributional and regression uncertainty across imputed copies](/static/images/blog/mice-imputation-uncertainty.gif)
+
+Once you have $m$ completed datasets, you fit your target statistical model (such as linear regression) separately on each dataset $l \in \{1, \dots, m\}$, obtaining a point estimate $\hat{Q}_l$ and its within-imputation variance $U_l$. You then combine them into a single final inference using **Rubin's Rules**:
+
+1. **Pooled Point Estimate**: the arithmetic average across the $m$ estimates:
+   $$\bar{Q} = \frac{1}{m}\sum_{l=1}^{m} \hat{Q}_l$$
+2. **Within-Imputation Variance**: captures ordinary sampling variability:
+   $$\bar{U} = \frac{1}{m}\sum_{l=1}^{m} U_l$$
+3. **Between-Imputation Variance**: quantifies the extra uncertainty caused by not knowing the true missing values:
+   $$B = \frac{1}{m - 1}\sum_{l=1}^{m} (\hat{Q}_l - \bar{Q})^2$$
+4. **Total Variance**: sums both variance components (with the finite-$m$ simulation correction factor $1/m$):
+   $$T = \bar{U} + \left(1 + \frac{1}{m}\right) B$$
+
+Pause on that final equation. Single imputation produces deceptively narrow confidence intervals and inflated false positives precisely because it forces $B = 0$, pretending guessed numbers are as certain as real measurements. MICE honestly adds the missingness uncertainty $(1 + 1/m)B$ back into the total variance $T$.
+
+The complete runnable R script below demonstrates the variance-compression effect across L1 listwise deletion, L2 global median, L3 group median, and L4 `zoo::na.approx()` time-series interpolation (with `na.rm = FALSE` edge protection), followed by the full `mice` + `with` + `pool` multiple imputation pipeline on `airquality`:
+
+```r
+library(tidyverse)
+library(zoo)
+library(mice)
+
+aq <- as_tibble(airquality) |>
+  mutate(date = as.Date(sprintf("1973-%02d-%02d", Month, Day)))
+
+# 1. Compare impact on Ozone SD across L1 complete-case, L2 global median, L3 month median, and L4 time-series approx
+aq_compare <- aq |>
+  mutate(
+    ozone_med_global = if_else(is.na(Ozone), median(Ozone, na.rm = TRUE), Ozone),
+    ozone_med_month  = if_else(is.na(Ozone), median(Ozone, na.rm = TRUE), Ozone),
+    .by = Month
+  ) |>
+  arrange(date) |>
+  mutate(
+    # na.rm = FALSE is critical: preserve leading/trailing NAs instead of blindly extrapolating
+    ozone_ts_approx = zoo::na.approx(Ozone, x = date, na.rm = FALSE)
+  )
+
+tibble(
+  method = c("Complete-case (Raw)", "Global Median", "Month Median", "Time-Series Linear Approx"),
+  mean_ozone = c(
+    mean(aq_compare$Ozone, na.rm = TRUE),
+    mean(aq_compare$ozone_med_global),
+    mean(aq_compare$ozone_med_month),
+    mean(aq_compare$ozone_ts_approx, na.rm = TRUE)
+  ),
+  sd_ozone = c(
+    sd(aq_compare$Ozone, na.rm = TRUE),
+    sd(aq_compare$ozone_med_global),
+    sd(aq_compare$ozone_med_month),
+    sd(aq_compare$ozone_ts_approx, na.rm = TRUE)
+  )
+) |>
+  print()
+
+# 2. L6 MICE multiple imputation (PMM keeps all imputed values inside the observed domain, preventing negative ozone)
+mi_data <- aq |> select(Ozone, Solar.R, Wind, Temp, Month)
+imp <- mice(mi_data, m = 10, method = "pmm", maxit = 10, seed = 123, printFlag = FALSE)
+
+# Fit linear regression on each of the 10 completed datasets and pool via Rubin's rules
+fit_mi <- with(imp, lm(Ozone ~ Solar.R + Wind + Temp))
+pooled_res <- pool(fit_mi)
+
+summary(pooled_res, conf.int = TRUE)
+```
+
+Notice how `mice(..., method = "pmm")` (Predictive Mean Matching) works: instead of plugging raw linear regression predictions directly into missing cells (which could generate physically impossible negative ozone concentrations), PMM randomly draws an actual observed value from the donor pool whose predicted values are closest. That naturally preserves non-negativity, skewness, and discrete granularity.
+
+### MICE Convergence Diagnostics, Number of Imputations $m$, and Auxiliary Variables
+
+In serious empirical work, never run `mice()` and immediately hand in `pool()`. Always complete three quality checks:
+1. **Iteration Convergence Diagnostics (Trace Lines)**: MICE runs a Gibbs-sampling style Markov chain iteration under the hood. Calling `plot(imp)` inspects the mean and standard deviation trajectories of multiple chains across iterations (`maxit`). Healthy convergence looks like well-mixed, tangled yarn with no monotonic upward or downward drift. If chains have not stabilized, raise `maxit` from the default 5 to 20 or 40.
+2. **Distributional Plausibility (Density / Strip Plot)**: Calling `densityplot(imp)` overlays the kernel density of observed values (blue) against the $m$ imputed densities (red). Under MAR, reasonable shifts in peak location are expected (for instance, if hot June days are missing more often, imputed ozone values will naturally average slightly higher than the overall observed mean), but there should be no absurd bimodal splits or spikes outside physical bounds.
+3. **Choosing $m$ and Auxiliary Variables**: Older tutorials often use `m = 5`, but van Buuren (2018) recommends setting $m$ roughly on the order of the percentage of incomplete rows to keep Monte Carlo error small (for example, if 25% of rows have missing entries, use `m = 20` to `30`). Furthermore, even if certain variables (like humidity or wind direction) will not enter the final analysis regression, including them as **auxiliary variables** in the `mice` predictor matrix whenever they correlate with missingness or the target variable brings the MAR assumption much closer to reality and cuts bias substantially.
+
+## The Four-Step Outlier Governance Framework: Why You Must Not Delete Extremes on Sight
+
+Just like missing values, outlier handling should never be a blunt one-size-fits-all filter. Many tutorials compute $Z = (x - \bar{x})/s$ and immediately drop every row with $|Z| > 3$. On real data, that mechanical rule fails in two ways. First, the mean and standard deviation are themselves pulled toward extreme values, causing the **masking effect**. Second, outliers fall into at least four distinct domain categories that require opposite actions:
+
+1. **Data Entry or Transmission Error**: such as `Temp = 999` or a misplaced decimal point. Verify against raw logs, then correct or recode as `NA`.
+2. **Physically Impossible Value**: such as wind speed `Wind = -5` or relative humidity `120%`. Force to `NA` and trace the upstream sensor failure.
+3. **Legitimate Extreme**: such as sky-high ozone during a severe heatwave or peak revenue during a major holiday sale. These carry the highest-signal risk or domain information; deleting them is self-deception.
+4. **Influential Point**: not necessarily the most extreme value along a single variable, but carrying high leverage in multivariate regression space so that removing it violently swings the fitted slope.
+
+For this reason, I enforce a four-step outlier governance loop: **Detect (robust flagging) -> Inspect (pull full-row multivariate context) -> Understand (diagnose via domain physics) -> Decide (correct, retain, transform, or report dual sensitivity analyses)**.
+
+For detection, alongside Tukey's classic $1.5 \times \text{IQR}$ fences ($[Q_1 - 1.5\text{IQR}, Q_3 + 1.5\text{IQR}]$), I strongly recommend pairing **robust MAD (Median Absolute Deviation) modified Z-scores**. MAD is defined as:
+
+$$\text{MAD} = \text{median}(|x_i - \text{median}(x)|), \qquad M_i = \frac{x_i - \text{median}(x)}{1.4826 \times \text{MAD}}$$
+
+Because both the median and MAD have a 50% breakdown point, even if 20% of the column is corrupted by wild errors, the modified Z-score $M_i$ stays rock solid (typically using $|M_i| > 3.5$ as the high-priority candidate cutoff).
+
+```r
+# Four-step outlier governance: robust detection + full-row context inspection + sensitivity comparison
+flag_outliers_robust <- function(df, col_name, mad_cutoff = 3.5) {
+  x <- df[[col_name]]
+  q1 <- quantile(x, 0.25, na.rm = TRUE)
+  q3 <- quantile(x, 0.75, na.rm = TRUE)
+  iqr_val <- q3 - q1
+  med_val <- median(x, na.rm = TRUE)
+  mad_val <- mad(x, constant = 1.4826, na.rm = TRUE)
+
+  df |>
+    mutate(
+      iqr_flag = .data[[col_name]] < (q1 - 1.5 * iqr_val) |
+                 .data[[col_name]] > (q3 + 1.5 * iqr_val),
+      robust_z = (.data[[col_name]] - med_val) / mad_val,
+      mad_flag = abs(robust_z) > mad_cutoff
+    )
+}
+
+# 1. Detect & Inspect: pull Ozone outlier candidates with full daily weather context
+ozone_candidates <- flag_outliers_robust(aq, "Ozone") |>
+  filter(iqr_flag | mad_flag) |>
+  select(date, Ozone, Solar.R, Wind, Temp, robust_z, iqr_flag, mad_flag)
+
+print(ozone_candidates)
+
+# 2. Decide: sensitivity analysis comparing legitimate hot/high-ozone days kept vs dropped
+fit_all <- lm(Ozone ~ Temp + Wind, data = aq)
+fit_no_ext <- lm(
+  Ozone ~ Temp + Wind,
+  data = flag_outliers_robust(aq, "Ozone") |> filter(!iqr_flag | is.na(Ozone))
+)
+
+tibble(
+  model = c("With Legitimate Extremes", "Without IQR Outliers"),
+  temp_slope = c(coef(fit_all)["Temp"], coef(fit_no_ext)["Temp"]),
+  wind_slope = c(coef(fit_all)["Wind"], coef(fit_no_ext)["Wind"]),
+  adj_r2 = c(summary(fit_all)$adj.r.squared, summary(fit_no_ext)$adj.r.squared)
+) |>
+  print()
+```
+
+One glance at the full-row context printed in `ozone_candidates` makes the domain story unmistakable: those days where ozone exceeded 130 ppb also recorded temperatures (`Temp`) in the 80s to 90s Fahrenheit and very low wind speeds (`Wind`), meaning stagnant air unable to disperse pollutants. That matches the exact physics of photochemical smog formation. These are textbook legitimate extremes: do not blindly drop them; keep them and report a sensitivity check transparently.
+
+### Closing the Blind Spot for Multivariate Outliers and Influential Points: Mahalanobis Distance and Cook's Distance
+
+Univariate IQR and robust MAD only catch points that are extreme along one column at a time; they miss **multivariate outliers**. Consider a simple intuition: a height of `185 cm` is normal and a weight of `48 kg` is also plausible in the general population, yet seeing both together on the same person sits far outside the joint distribution. Before multivariate modeling, screen multi-dimensional anomalies with **Robust Mahalanobis Distance** (based on the Minimum Covariance Determinant, MCD, estimator). After fitting a regression, inspect **Cook's Distance** (which measures the aggregate shift across all fitted values when observation $i$ is removed, with a common rule-of-thumb flag at $D_i > 4/n$) to tell apart a harmless outlier far from the line from an influential point that actually hijacks the regression slope.
+
+## Engineering Boundary: Isolating Imputation Between Statistical Inference and Predictive Modeling
+
+One final boundary that is easy to blur in practice: if your goal is **statistical inference** (estimating variable effects with unbiased confidence intervals and p-values), use `mice` multiple imputation and combine results with `pool()`. If your goal is **supervised predictive modeling** (such as deploying an online risk-scoring or demand-forecasting service), never run `mice()` or any imputer on the full dataset before the `train/test` split, or test-set covariate distributions will leak into training through the imputation equations. In predictive workflows, use `tidymodels` `recipes::step_impute_*()` so every imputer is fit strictly inside each training fold and applied unchanged to validation folds and live production samples.
+
+## References
+
+1. Rubin, D. B. (1976). *Inference and Missing Data*. Biometrika, 63(3), 581-592. https://doi.org/10.1093/biomet/63.3.581
+2. van Buuren, S., & Groothuis-Oudshoorn, K. (2011). *mice: Multivariate Imputation by Chained Equations in R*. Journal of Statistical Software, 45(3), 1-67. https://doi.org/10.18637/jss.v045.i03
+3. van Buuren, S. (2018). *Flexible Imputation of Missing Data (2nd ed.)*. CRC Press. https://stefvanbuuren.name/fimd/
+4. Tierney, N., & Cook, D. *naniar: Data Structures, Summaries, and Visualisations for Missing Data*. https://naniar.njtierney.com/
+5. Zeileis, A., & Grothendieck, G. (2005). *zoo: S3 Infrastructure for Regular and Irregular Time Series*. Journal of Statistical Software, 14(6), 1-27. https://doi.org/10.18637/jss.v014.i06

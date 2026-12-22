@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import { Bad_Script } from 'next/font/google'
 import { Code2, ExternalLink, History, Mail, MapPin, Music2 } from 'lucide-react'
 import Comments from '@/components/Comments'
 import { SupportPanel } from '@/components/SupportPanel'
@@ -10,14 +11,15 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion'
 import { Badge } from '@/components/ui/badge'
-import { profile } from '@/data/profile'
+import { getProfile, type ProfileData } from '@/data/profile'
+import { defaultLocale, type Locale } from 'i18n/config'
+import { getDictionarySync, type Dictionary } from 'i18n/get-dictionary'
 
-const skillGroups = [
-  { code: 'SYS-01', title: 'AI Agent 与大模型', items: profile.skills.aiAgent },
-  { code: 'SYS-02', title: '编程语言与数据', items: profile.skills.languages },
-  { code: 'SYS-03', title: '全栈与工程基建', items: profile.skills.engineering },
-  { code: 'SYS-04', title: '机器学习与数据分析', items: profile.skills.dataAndMl },
-]
+const quoteFont = Bad_Script({
+  subsets: ['latin'],
+  weight: '400',
+  display: 'swap',
+})
 
 function SectionTitle({
   icon: Icon,
@@ -47,7 +49,7 @@ function SectionTitle({
   )
 }
 
-function ProfileHero() {
+function ProfileHero({ profile, dict }: { profile: ProfileData; dict: Dictionary }) {
   return (
     <section className="pt-8 pb-10 md:pt-12">
       <div className="grid gap-8 md:grid-cols-[1fr_220px] md:items-end">
@@ -57,7 +59,7 @@ function ProfileHero() {
               aria-hidden="true"
               className="bg-primary-500 dark:bg-primary-400 size-1.5 shrink-0"
             />
-            ABOUT / PROFILE
+            {dict.about.kicker}
           </p>
 
           <div className="mt-4 mb-5 flex flex-wrap gap-1.5">
@@ -81,9 +83,18 @@ function ProfileHero() {
           <p className="mt-5 max-w-[62ch] text-base leading-7 text-gray-700 dark:text-gray-300">
             {profile.intro}
           </p>
-          <blockquote className="border-primary-500 dark:border-primary-400 mt-6 border-l-2 pl-4 text-sm leading-7 text-gray-600 dark:text-gray-400">
-            {profile.quote}
-          </blockquote>
+          <figure className="border-primary-500 dark:border-primary-400 mt-6 max-w-[60ch] border-l-2 py-0.5 pl-5">
+            <blockquote
+              lang="en"
+              className={`${quoteFont.className} text-xl leading-[1.6] tracking-[0.01em] text-gray-900 sm:text-[1.4rem] dark:text-gray-100`}
+            >
+              “{profile.quoteOriginal}”
+            </blockquote>
+            <figcaption className="mt-2.5 space-y-0.5 font-mono text-xs text-gray-600 dark:text-gray-400">
+              <p>{`—— ${profile.quoteWork}`}</p>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">{profile.quoteAuthor}</p>
+            </figcaption>
+          </figure>
           <div className="mt-7 flex flex-wrap gap-2">
             {profile.socialLinks.map((link) => (
               <a
@@ -102,7 +113,7 @@ function ProfileHero() {
               className="hover:border-primary-600 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 inline-flex h-9 items-center gap-2 rounded-none border border-[#C5C6C0] bg-[#FDFDFC] px-3 text-sm font-medium text-gray-800 transition-colors active:scale-[0.98] dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-200"
             >
               <Mail className="size-3.5" aria-hidden="true" strokeWidth={1.75} />
-              邮箱
+              {dict.about.emailLabel}
             </a>
           </div>
         </div>
@@ -112,7 +123,7 @@ function ProfileHero() {
             <div className="relative size-36 overflow-hidden rounded-none border border-[#DFDFDA] bg-[#ECECE8] dark:border-[#23262D] dark:bg-[#0B0C0E]">
               <Image
                 src="/static/images/avatarImg.jpg"
-                alt={`${profile.name} 头像`}
+                alt={dict.about.avatarAltTemplate.replace('{name}', profile.name)}
                 fill
                 priority
                 sizes="144px"
@@ -149,13 +160,24 @@ function ProfileHero() {
   )
 }
 
-function SkillMatrix() {
+function SkillMatrix({ profile, dict }: { profile: ProfileData; dict: Dictionary }) {
+  const skillGroups = [
+    { code: 'SYS-01', title: dict.about.skillGroups.aiAgent, items: profile.skills.aiAgent },
+    { code: 'SYS-02', title: dict.about.skillGroups.languages, items: profile.skills.languages },
+    {
+      code: 'SYS-03',
+      title: dict.about.skillGroups.engineering,
+      items: profile.skills.engineering,
+    },
+    { code: 'SYS-04', title: dict.about.skillGroups.dataAndMl, items: profile.skills.dataAndMl },
+  ]
+
   return (
     <section className="py-10">
-      <SectionTitle icon={Code2} code="CAPABILITIES / 技术矩阵" title="技术栈" />
+      <SectionTitle icon={Code2} code={dict.about.skillsKicker} title={dict.about.skillsHeading} />
       <div className="grid gap-px overflow-hidden rounded-none border border-[#C5C6C0] bg-[#DFDFDA] md:grid-cols-2 dark:border-[#343842] dark:bg-[#23262D]">
         {skillGroups.map((group) => (
-          <div key={group.title} className="bg-[#FDFDFC] p-5 dark:bg-[#16181C]">
+          <div key={group.code} className="bg-[#FDFDFC] p-5 dark:bg-[#16181C]">
             <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#DFDFDA] pb-3 dark:border-[#23262D]">
               <div className="flex items-center gap-2">
                 <span className="text-primary-700 dark:text-primary-400 font-mono text-[11px] font-medium tabular-nums">
@@ -187,10 +209,14 @@ function SkillMatrix() {
   )
 }
 
-function SiteHistory() {
+function SiteHistory({ profile, dict }: { profile: ProfileData; dict: Dictionary }) {
   return (
     <section className="py-10">
-      <SectionTitle icon={History} code="CHANGELOG / 演进刻度" title="关于本站" />
+      <SectionTitle
+        icon={History}
+        code={dict.about.historyKicker}
+        title={dict.about.historyHeading}
+      />
       <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
         {/* Calibrated ruler ticks timeline */}
         <ol className="space-y-4 border-l border-[#C5C6C0] pl-6 dark:border-[#343842]">
@@ -242,7 +268,9 @@ function SiteHistory() {
   )
 }
 
-function MusicLibrary() {
+function MusicLibrary({ profile, dict }: { profile: ProfileData; dict: Dictionary }) {
+  const paddedTrackCount = String(profile.music.length).padStart(2, '0')
+
   return (
     <section className="py-10">
       <Accordion className="rounded-none border border-[#C5C6C0] bg-[#FDFDFC] dark:border-[#343842] dark:bg-[#16181C]">
@@ -254,10 +282,10 @@ function MusicLibrary() {
               </span>
               <div className="flex flex-wrap items-baseline gap-2.5">
                 <h2 className="text-lg font-semibold tracking-tight text-gray-950 dark:text-gray-50">
-                  一些小曲儿
+                  {dict.about.musicHeading}
                 </h2>
                 <span className="font-mono text-xs text-gray-600 uppercase tabular-nums dark:text-gray-400">
-                  {`AUDIO DECK / ${String(profile.music.length).padStart(2, '0')} TRACKS`}
+                  {dict.about.musicBadgeTemplate.replace('{count}', paddedTrackCount)}
                 </span>
               </div>
             </div>
@@ -280,7 +308,7 @@ function MusicLibrary() {
                       {track.description}
                     </p>
                   </div>
-                  {/* 个人翻唱音频，没有独立字幕文件 */}
+                  {/* Personal cover audio tracks do not have separate caption files */}
                   <audio controls preload="none" src={track.src} className="w-full" />
                 </article>
               ))}
@@ -292,32 +320,35 @@ function MusicLibrary() {
   )
 }
 
-export function AboutPage() {
+export function AboutPage({ locale = defaultLocale }: { locale?: Locale }) {
+  const dict = getDictionarySync(locale)
+  const profile = getProfile(locale)
+
   return (
     <div className="mx-auto max-w-5xl">
-      <ProfileHero />
+      <ProfileHero profile={profile} dict={dict} />
       <div aria-hidden="true" className="h-px bg-[#DFDFDA] dark:bg-[#23262D]" />
       <ScrollReveal>
-        <SkillMatrix />
+        <SkillMatrix profile={profile} dict={dict} />
       </ScrollReveal>
       <div aria-hidden="true" className="h-px bg-[#DFDFDA] dark:bg-[#23262D]" />
       <ScrollReveal>
-        <SiteHistory />
+        <SiteHistory profile={profile} dict={dict} />
       </ScrollReveal>
       <div aria-hidden="true" className="h-px bg-[#DFDFDA] dark:bg-[#23262D]" />
       <ScrollReveal>
-        <MusicLibrary />
+        <MusicLibrary profile={profile} dict={dict} />
       </ScrollReveal>
       <div aria-hidden="true" className="h-px bg-[#DFDFDA] dark:bg-[#23262D]" />
       <ScrollReveal>
-        <SupportPanel />
+        <SupportPanel locale={locale} />
       </ScrollReveal>
       <ScrollReveal>
         <section
           id="comment"
           className="border-t border-[#DFDFDA] py-10 text-center dark:border-[#23262D]"
         >
-          <Comments slug="about" title="关于我" />
+          <Comments slug="about" title={dict.about.title} locale={locale} />
         </section>
       </ScrollReveal>
     </div>

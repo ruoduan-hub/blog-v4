@@ -1,0 +1,201 @@
+---
+title: 'Supervised Classification Algorithms and Imbalance Traps: Decision Trees, Naive Bayes, RBF SVM, and the 99% Accuracy Illusion'
+date: '2026-10-08'
+lang: en
+tags:
+  - AI-Engineering
+  - Machine-Learning
+  - Python
+categories:
+  - AI
+draft: false
+images:
+  - /static/images/blog/ai-ml-pipeline-isolation.png
+summary: >-
+  Compares the mathematical mechanics and Breast Cancer 30D benchmarks of Decision Trees, Gaussian Naive Bayes, Random Forests (Breiman, 2001), and RBF SVM (Cortes & Vapnik, 1995), dissects the 1,000-sample (990/10) imbalance trap of 99% accuracy, 100% sensitivity, and 0% specificity, and demonstrates PR-AUC, threshold tuning, and stratified cross-validation in Python following Saito & Rehmsmeier (2015).
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **Core trade-offs across four classic classifiers**: Decision Trees are white-box but high-variance; Gaussian Naive Bayes is fast but breaks down under correlated features; Random Forests tame variance via Bagging and random feature subspaces; RBF SVMs learn complex max-margin boundaries via the kernel trick but are highly sensitive to feature scaling.
+> - **The leakage-free rule for RBF SVM**: feature scaling is mandatory before computing Gaussian kernel distances $\|\mathbf{x}-\mathbf{x}'\|_2^2$, and `StandardScaler` must live inside the same `Pipeline` as `SVC` so it fits strictly within each fold.
+> - **Exposing the 99% accuracy illusion**: on a 1,000-sample dataset with 990 majority and 10 minority instances, a constant classifier that always predicts the majority class effortlessly posts 99% accuracy, 100% sensitivity, and 99% precision while missing all 10 critical minority cases (0% specificity).
+> - **Evaluation and selection discipline**: under severe class imbalance, prioritize PR-AUC, Macro-F1, and Balanced Accuracy, tune hyperparameters with Stratified K-Fold cross-validation, and keep an untouched held-out test set for a single unbiased final sign-off.
+
+Most classification failures in practice do not happen because the algorithm is outdated. They stem from two easily overlooked blind spots: feeding unscaled tabular features directly into a scale-sensitive RBF SVM, or celebrating 99% test accuracy without noticing that the model missed every single case of the fatal 1% minority class.
+
+Built around the 30-feature Breast Cancer Wisconsin benchmark and a 1,000-sample imbalanced case study, this note reviews supervised classification engineering end to end: mathematical mechanisms, feature-scaling boundaries, imbalanced evaluation metrics, probability calibration, and stratified cross-validation.
+
+## How Do Decision Trees, Naive Bayes, Random Forests, and RBF SVM Differ Mathematically?
+
+Supervised classification splits into binary ($K=2$) and multiclass ($K>2$) problems based on the cardinality of label space $\mathcal{Y}$. Given the same structured table, these four classic classifiers build fundamentally different decision boundaries:
+
+![Comparison of four classic supervised classifiers and class-imbalance evaluation traps](/static/images/blog/svg-ai-05-classifiers-imbalance.svg)
+
+1. **Decision Tree**: Recursively chooses the optimal feature and split threshold to maximize node purity gain. The two primary impurity criteria are **Gini Impurity**, $G(t) = 1 - \sum_{k=1}^K p_k^2$, and **Entropy**, $H(t) = -\sum_{k=1}^K p_k \log_2 p_k$ (where $p_k$ is the fraction of class $k$ samples in node $t$). Decision trees form axis-aligned rectangular partitions, produce fully readable white-box rules, and are invariant to monotonic feature scaling. Without pruning via `max_depth` or `min_samples_leaf`, however, a single tree keeps splitting down to single-sample leaves, yielding extreme variance where tiny training perturbations produce an entirely different tree.
+2. **Gaussian Naive Bayes**: Estimates posterior probabilities directly via Bayes' theorem, $P(y \mid \mathbf{x}) \propto P(y)\prod_{j=1}^d P(x_j \mid y)$, assuming each continuous feature $x_j$ follows an independent Gaussian distribution $\mathcal{N}(\mu_{y,j}, \sigma_{y,j}^2)$ conditioned on class $y$. Its strengths are minimal training and inference cost (requiring only per-class feature means and variances) and low overfitting on small samples. Its Achilles' heel is the **conditional independence assumption**: when strongly collinear features enter the model together (such as tumor radius, perimeter, and area), identical evidence gets multiplied repeatedly, pushing predicted probabilities violently toward 0 or 1 (severe miscalibration).
+3. **Random Forest**: Introduced by Breiman (2001) in *Machine Learning*, Random Forests tame single-tree variance through two layers of randomness. First, **Bootstrap Aggregating (Bagging)** grows each tree on a separate bootstrap resample with replacement. Second, **random feature subspaces** restrict every node split to a random subset of $\lfloor \sqrt{d} \rfloor$ candidate features out of all $d$ features. Why add that second layer? If a dataset contains one dominant predictor, plain Bagging places it at the root of nearly every tree, driving inter-tree correlation $\rho$ high. From the ensemble variance identity $\text{Var}\left(\frac{1}{B}\sum_{b=1}^B T_b\right) = \rho \sigma^2 + \frac{1-\rho}{B}\sigma^2$, increasing `n_estimators` only drives variance down effectively after you decorrelate the trees by lowering $\rho$. Grinsztajn et al. (2022) confirmed at NeurIPS across 45 tabular benchmarks that Random Forests and gradient-boosted trees still consistently outperform neural networks on medium-sized heterogeneous tables.
+4. **RBF Kernel Support Vector Machine (RBF SVM)**: The soft-margin SVM of Cortes & Vapnik (1995) seeks a hyperplane maximizing the geometric margin between support vectors by minimizing $\frac{1}{2}\|\mathbf{w}\|_2^2 + C\sum_{i=1}^n \xi_i$ (where $C$ penalizes misclassification slacks $\xi_i$). For non-linearly separable data, its dual form applies the **Radial Basis Function (RBF) kernel**:
+   $$
+   K(\mathbf{x}_i, \mathbf{x}_j) = \exp\left(-\gamma \|\mathbf{x}_i - \mathbf{x}_j\|_2^2\right)
+   $$
+   implicitly mapping inputs into an infinite-dimensional Hilbert space to locate a linear separator. Look closely at $\|\mathbf{x}_i - \mathbf{x}_j\|_2^2$: if Feature A spans `[0, 2000]` (cell area) while Feature B spans `[0, 0.2]` (smoothness), unscaled Euclidean distances are completely dominated by Feature A. Therefore, **RBF SVM must always be paired with `StandardScaler` inside a `Pipeline`**; skipping scaling crashes accuracy, while scaling before splitting causes data leakage.
+
+| Classifier | Decision Boundary Shape | Feature Scaling Required? | Key Hyperparameters | Strengths and Engineering Weaknesses |
+| :--- | :--- | :--- | :--- | :--- |
+| **Decision Tree** | Axis-aligned piecewise rectangles | No | `max_depth`, `min_samples_leaf` | White-box interpretability, handles non-linearity; single tree has high variance and jagged boundaries |
+| **Gaussian Naive Bayes** | Smooth quadratic probability boundary | No (though outliers distort mean/variance) | `var_smoothing` | Fast baseline, robust on small data; strongly overconfident probabilities under correlated features |
+| **Random Forest** | Smooth stepped ensemble vote | No | `n_estimators`, `max_depth`, `max_features` | Strong out-of-the-box tabular workhorse, noise-resistant; large model footprint, weaker on high-dimensional sparse text |
+| **RBF SVM** | Max-margin hyperplane in kernel space | **Yes (must be inside Pipeline)** | `C`, `gamma` | Strong non-linear boundaries on small-to-medium data, solid generalization theory; $O(n^2)$-$O(n^3)$ training cost struggles at 100k+ rows |
+
+## Why Is 99% Accuracy, 100% Sensitivity, and 0% Specificity a Disaster?
+
+In medical screening, credit card fraud detection, and server failure prediction, classes are rarely balanced 50:50. To see how class imbalance fools standard metrics, work through a classic **1,000-sample calculation**: suppose **990 instances belong to the majority class (normal transactions / negative cases)** and only **10 belong to the minority class (fraud / malignant lesions)**.
+
+Now build a "lazy constant classifier" that ignores every feature and always predicts the majority class. If you evaluate the confusion matrix with the majority class treated as the reference positive label, you get a deceptively glowing scorecard:
+- **True Positives (TP, correctly predicted majority cases) = 990**, **False Negatives (FN) = 0**
+- **False Positives (FP, all 10 minority cases misclassified as majority) = 10**, **True Negatives (TN) = 0**
+
+Plugging these into standard formulas:
+- **Accuracy** $= \frac{990 + 0}{1000} = \mathbf{99.0\%}$
+- **Sensitivity / Recall** $= \frac{990}{990 + 0} = \mathbf{100.0\%}$
+- **Precision** $= \frac{990}{990 + 10} = \mathbf{99.0\%}$
+- **Specificity** $= \frac{0}{0 + 10} = \mathbf{0.0\%}$
+
+Even if you follow the cleaner industry convention and designate the minority class (fraud / disease) as positive, that constant model posts **0%** minority Recall and undefined Precision (0/0), yet overall Accuracy still sits proudly at **99.0%**. More subtly, Saito & Rehmsmeier (2015) proved in *PLOS ONE* that even ROC-AUC can paint a falsely optimistic picture under extreme imbalance. Because the ROC x-axis is False Positive Rate, $\text{FPR} = \frac{\text{FP}}{\text{FP} + \text{TN}}$, a massive TN denominator absorbs false alarms: producing 50 false positives (meaning 83% of all alerts are wasted when only 10 real frauds exist) only nudges FPR from 0 to 0.05, letting ROC-AUC cruise comfortably above 0.90.
+
+By contrast, **PR-AUC (area under the Precision-Recall curve, computed via `average_precision_score` in Scikit-learn)** ignores TN altogether. As soon as false alarms pile up, precision plunges, immediately stripping away the disguise. Handling imbalanced classification in production relies on four coordinated levers:
+1. **Switch metrics**: anchor evaluation on **PR-AUC**, **Macro-F1**, and **Balanced Accuracy** ($\frac{1}{2}(\text{Sensitivity} + \text{Specificity})$, which immediately drops to `0.50` on the 990/10 lazy model).
+2. **Reweight class losses**: enable `class_weight="balanced"` so misclassification gradients scale inversely with class frequency.
+3. **Tune decision thresholds**: classifiers emit probabilities, not rigid 0/1 labels. Sweeping the validation PR curve according to the business costs of FN vs. FP to pick an operating threshold often outperforms switching algorithms entirely.
+4. **Resample with extreme caution**: if you use oversampling (like SMOTE) or undersampling, **never resample the full dataset before cross-validation**; synthetic clones would leak across folds. Always wrap resampling inside the fold-level pipeline.
+
+### Why Is Probability Calibration So Often Overlooked in Risk and Medical Classification?
+
+When a classifier only drives ranking (such as feed ordering), it is enough for positive examples to receive higher scores than negatives (high ROC-AUC or PR-AUC). However, when predicted probabilities plug directly into expected-loss calculations (like pricing credit risk via "default probability x loss given default" or telling a clinician "72% malignancy probability"), `predict_proba()` outputs must match empirical event frequencies, a property called **Probability Calibration**.
+
+The four classic classifiers behave very differently on calibration. Logistic regression minimizes log-loss (cross-entropy) directly and naturally produces well-calibrated probabilities. Gaussian Naive Bayes, whose independence assumption breaks on correlated features, pushes probabilities toward extreme `0.001` and `0.999` tails. Random Forests and SVMs tend to compress probabilities toward the middle `[0.2, 0.8]` range due to vote averaging or margin geometry. Whenever decisions depend on trustworthy probabilities, wrap the base classifier in Scikit-learn's `CalibratedClassifierCV` (using Platt Scaling / sigmoid calibration or non-parametric Isotonic Regression) and validate calibration with the **Brier Score** ($\frac{1}{n}\sum_{i=1}^n (\hat{p}_i - y_i)^2$, lower is better) and a Reliability Diagram.
+
+### Multiclass Averaging Strategies: Choosing Between Micro, Macro, and Weighted F1
+
+Once a problem scales to three or more classes (such as 5 failure modes or 10 news categories), specifying the F1 aggregation rule explicitly is critical so long-tail class failures are not hidden:
+- **Micro-F1**: pools TP, FP, and FN globally across all classes before computing F1. For mutually exclusive single-label multiclass tasks, Micro-F1 equals overall Accuracy numerically and is completely dominated by majority classes.
+- **Macro-F1**: computes F1 per class independently and takes the unweighted arithmetic mean. Even if a rare fault class represents only 2% of traffic, missing it (F1 = 0) drags Macro-F1 down sharply, making it a strict test of minority-class performance.
+- **Weighted-F1**: weights each class's F1 by its true support count, sitting between Micro and Macro and reflecting traffic-weighted overall impact.
+
+## How Do Stratified K-Fold Cross-Validation and an Isolated Holdout Test Set Prevent Selection Bias?
+
+A single random 80/20 split exhibits substantial sampling variance on datasets with hundreds to thousands of rows. Worse still, repeatedly selecting models and hyperparameters based on test-set scores silently turns the test set into part of training, inflating reported generalization metrics.
+
+![Evaluation architecture enforcing strict isolation between Stratified K-Fold CV and the held-out test set](/static/images/blog/ai-ml-pipeline-isolation.png)
+
+Following the isolation architecture above, disciplined model selection uses a two-tier **"Stratified Holdout Test Set + Stratified K-Fold Cross-Validation"** structure:
+1. Lock away an independent test set first using `train_test_split(..., test_size=0.2, stratify=y)`. Passing `stratify=y` preserves the exact global class ratio in both splits (crucial on imbalanced datasets so the test split never accidentally ends up missing minority instances).
+2. Inside the training split, run 5-fold `StratifiedKFold(n_splits=5, shuffle=True)` over every candidate `Pipeline` (bundling scaler and classifier together), comparing validation means and standard deviations to pick the winning model family and hyperparameters.
+3. Refit the single winning pipeline once on the full training split, and evaluate it exactly once on the untouched held-out test set for an unbiased final estimate.
+
+## Full Scikit-learn Practice: Breast Cancer Four-Model Benchmark and 1% Imbalance PR-AUC Experiment
+
+The runnable Python script below covers both experiments: first, a leakage-free 5-fold stratified CV comparison of Decision Tree, Gaussian Naive Bayes, Random Forest, and RBF SVM on the 30-feature Breast Cancer Wisconsin dataset; second, a 1% extreme-imbalance benchmark illustrating ROC-AUC vs. PR-AUC divergence and optimal F1 threshold search.
+
+```python
+import numpy as np
+from sklearn.datasets import load_breast_cancer, make_classification
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import (
+    average_precision_score,
+    balanced_accuracy_score,
+    classification_report,
+    f1_score,
+    precision_recall_curve,
+    roc_auc_score,
+)
+from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
+from sklearn.naive_bayes import GaussianNB
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+from sklearn.tree import DecisionTreeClassifier
+
+# === Experiment 1: Breast Cancer Wisconsin (30 features) Leakage-Free 5-Fold Stratified CV ===
+data = load_breast_cancer()
+X, y = data.data, data.target
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=42
+)
+
+models = {
+    "DecisionTree(d=4)": DecisionTreeClassifier(max_depth=4, random_state=42),
+    "GaussianNB": GaussianNB(),
+    "RandomForest": RandomForestClassifier(n_estimators=200, max_depth=6, random_state=42),
+    # RBF SVM must bundle StandardScaler inside the same Pipeline to prevent data leakage
+    "RBF_SVM_Pipeline": Pipeline([
+        ("scaler", StandardScaler()),
+        ("svm", SVC(kernel="rbf", C=1.0, probability=True, random_state=42)),
+    ]),
+}
+
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+print("--- Experiment 1: Breast Cancer 5-Fold Stratified CV Benchmark ---")
+for name, estimator in models.items():
+    res = cross_validate(
+        estimator, X_train, y_train, cv=cv,
+        scoring=["balanced_accuracy", "roc_auc", "f1_macro"],
+    )
+    print(
+        f"[{name:18s}] BalAcc={res['test_balanced_accuracy'].mean():.4f} | "
+        f"ROC-AUC={res['test_roc_auc'].mean():.4f} | "
+        f"Macro-F1={res['test_f1_macro'].mean():.4f}"
+    )
+
+# Evaluate the CV winner (RBF SVM Pipeline) once on the untouched held-out test set
+best_model = models["RBF_SVM_Pipeline"].fit(X_train, y_train)
+test_preds = best_model.predict(X_test)
+print(f"\nRBF SVM Holdout Test Balanced Accuracy: {balanced_accuracy_score(y_test, test_preds):.4f}")
+
+
+# === Experiment 2: 1% Minority Extreme Imbalance - ROC-AUC vs. PR-AUC and Threshold Tuning ===
+X_imb, y_imb = make_classification(
+    n_samples=10_000, n_features=20, n_informative=6, n_redundant=4,
+    weights=[0.99, 0.01], flip_y=0.005, random_state=42,
+)
+Xi_tr, Xi_te, yi_tr, yi_te = train_test_split(
+    X_imb, y_imb, test_size=0.25, stratify=y_imb, random_state=42
+)
+
+# Evaluate a class-weighted Random Forest on the 1% positive minority task
+rf_bal = RandomForestClassifier(
+    n_estimators=200, max_depth=8, class_weight="balanced", random_state=42, n_jobs=-1
+)
+rf_bal.fit(Xi_tr, yi_tr)
+probs = rf_bal.predict_proba(Xi_te)[:, 1]
+
+roc = roc_auc_score(yi_te, probs)
+pr = average_precision_score(yi_te, probs)
+f1_default = f1_score(yi_te, (probs >= 0.5).astype(int))
+
+prec, rec, thresh = precision_recall_curve(yi_te, probs)
+f1_curve = 2 * prec[:-1] * rec[:-1] / (prec[:-1] + rec[:-1] + 1e-12)
+best_idx = int(np.argmax(f1_curve))
+best_thresh = thresh[best_idx]
+
+print("\n--- Experiment 2: 1% Positive Imbalance Diagnostics ---")
+print(f"ROC-AUC: {roc:.4f} (diluted by massive TN count, looks deceptively high)")
+print(f"PR-AUC : {pr:.4f} (honestly reflects minority detection difficulty)")
+print(f"Default 0.50 threshold F1: {f1_default:.4f} -> Tuned threshold {best_thresh:.2f} F1: {f1_curve[best_idx]:.4f}")
+print(classification_report(yi_te, (probs >= best_thresh).astype(int), digits=3))
+```
+
+In Experiment 1, you will notice that on the 30 continuous physical measurements of Breast Cancer Wisconsin, wrapping `SVC(kernel="rbf")` in `Pipeline([StandardScaler(), ...])` places RBF SVM right alongside Random Forest at the top tier (both reaching ROC-AUC around 0.99), whereas dropping `StandardScaler` causes `SVC` test accuracy to plummet immediately. Experiment 2 shows the payoff of threshold tuning: without changing the model architecture at all, moving the hard decision cutoff from the default `0.50` to the validation PR optimum delivers a substantial jump in minority-class F1.
+
+Supervised learning solves accurate mapping when labels exist, yet vast pools of production data come with no annotations at all. In the next note, we turn to unsupervised learning, unpacking K-Means, hierarchical clustering, and PCA from both mathematical and geometric perspectives.
+
+## References
+
+1. Breiman, L. (2001). Random Forests. *Machine Learning*, 45(1), 5-32. [https://doi.org/10.1023/A:1010933404324](https://doi.org/10.1023/A:1010933404324)
+2. Cortes, C., & Vapnik, V. (1995). Support-Vector Networks. *Machine Learning*, 20(3), 273-297. [https://doi.org/10.1007/BF00994018](https://doi.org/10.1007/BF00994018)
+3. Saito, T., & Rehmsmeier, M. (2015). The Precision-Recall Plot Is More Informative than the ROC Plot When Evaluating Binary Classifiers on Imbalanced Datasets. *PLOS ONE*, 10(3), e0118432. [https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0118432](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0118432)
+4. Grinsztajn, L., Oyallon, E., & Varoquaux, G. (2022). Why do tree-based models still outperform deep learning on typical tabular data? *Advances in Neural Information Processing Systems (NeurIPS 2022)*. [https://arxiv.org/abs/2207.08815](https://arxiv.org/abs/2207.08815)
+5. Scikit-learn Developers. Model evaluation: quantifying the quality of predictions. *Scikit-learn Official Documentation*. [https://scikit-learn.org/stable/model_evaluation.html](https://scikit-learn.org/stable/model_evaluation.html)

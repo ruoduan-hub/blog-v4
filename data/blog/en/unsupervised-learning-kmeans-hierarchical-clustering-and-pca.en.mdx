@@ -1,0 +1,187 @@
+---
+title: 'Unsupervised Learning Principles and Practice: K-Means Lloyd Convergence, Hierarchical Clustering Silhouette Scores, and PCA Eigendecomposition'
+date: '2026-11-01'
+lang: en
+tags:
+  - AI-Engineering
+  - Machine-Learning
+  - Python
+categories:
+  - AI
+draft: false
+images:
+  - /static/images/blog/kmeans-lloyd-convergence.gif
+summary: >-
+  Derives the three core unsupervised learning pillars: K-Means WCSS objective, Lloyd alternating convergence, K-Means++ (Arthur & Vassilvitskii, 2007) seeding, and non-convex manifold limits; Agglomerative Hierarchical Clustering linkage rules and Rousseeuw's (1987) silhouette score; and PCA covariance eigendecomposition, SVD equivalence, leakage-free scaling rules, and a Breast Cancer 30D reduction benchmark.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **K-Means converges to local minima**: Lloyd's alternating updates monotonically non-increase Within-Cluster Sum of Squares (WCSS) over finite partitions, guaranteeing termination, yet outcomes remain sensitive to initial centroids. Always enable `K-Means++` with multiple restarts (`n_init=10`), and switch to DBSCAN for non-convex moons or noisy outliers.
+> - **Hierarchical clustering trade-offs**: no need to pre-specify $K$ and dendrograms expose multi-scale nested structure, but $O(n^2)$-$O(n^3)$ cost limits scale; Ward linkage favors compact spheres while Single linkage suffers from the chaining effect.
+> - **Linear algebra core of PCA**: eigendecomposition of the centered covariance matrix (implemented numerically via SVD) yields orthogonal maximum-variance axes, but `StandardScaler` must be fit strictly on training data beforehand to avoid large-scale columns hijacking PC1 or leaking statistics.
+> - **Label-free evaluation discipline**: combine the elbow curve (WCSS bend), Silhouette Coefficient $s(i)$, and domain interpretability to choose cluster counts, keeping in mind that Silhouette naturally favors spherical clusters and can mislead on non-convex manifolds.
+
+What can machine learning do when no human labels exist? In real systems, vast streams of user interaction logs, sensor snapshots, and clinical measurements arrive unannotated, and manual labeling is prohibitively expensive. Unsupervised learning discovers latent groupings and low-dimensional structure directly from the feature matrix $\mathbf{X}$ using geometric distances, local density, or covariance structure without any target $y$.
+
+This note works through the three pillars of unsupervised learning: first deriving K-Means's objective and Lloyd convergence, next contrasting the four linkage criteria of agglomerative hierarchical clustering alongside the silhouette formula, and finally unpacking PCA through eigendecomposition and SVD with a leakage-free 30D-to-2D Breast Cancer benchmark.
+
+## Why Does K-Means Lloyd Alternating Optimization Always Converge Yet Get Stuck in Local Optima?
+
+K-Means is the workhorse partitional clustering algorithm in industry. Mathematically, it partitions $n$ samples into $K$ mutually exclusive clusters $C_1, \dots, C_K$ to minimize **Within-Cluster Sum of Squares (WCSS, exposed as `inertia_` in Scikit-learn)**:
+
+$$
+\min_{C_1, \dots, C_K} \sum_{k=1}^{K} \sum_{\mathbf{x}_i \in C_k} \|\mathbf{x}_i - \boldsymbol{\mu}_k\|_2^2, \qquad \boldsymbol{\mu}_k = \frac{1}{|C_k|}\sum_{\mathbf{x}_i \in C_k} \mathbf{x}_i
+$$
+
+Finding the global optimum is NP-hard, so practical implementations use **Lloyd's iterative algorithm** for alternating coordinate descent:
+1. **Assignment step**: Holding the $K$ centroids $\boldsymbol{\mu}_k$ fixed, assign each sample $\mathbf{x}_i$ to its nearest centroid under Euclidean distance. Because every sample picks the minimum distance, WCSS is guaranteed not to increase.
+2. **Update step**: Holding cluster assignments fixed, update each centroid to the arithmetic mean of its assigned points. From the first-order optimality condition $\frac{\partial}{\partial \boldsymbol{\mu}}\sum_{\mathbf{x}_i \in C_k} \|\mathbf{x}_i - \boldsymbol{\mu}\|_2^2 = \mathbf{0}$, the sample mean uniquely minimizes summed squared distances, again guaranteeing that WCSS cannot increase.
+
+![Animated K-Means Lloyd alternating centroid updates and Voronoi boundary convergence](/static/images/blog/kmeans-lloyd-convergence.gif)
+
+As shown in the animation above, there are only finitely many ways to assign $n$ points to $K$ clusters (at most $K^n$), and WCSS is bounded below by 0 and monotonically non-increasing at every step, so Lloyd's algorithm must terminate in finite iterations. However, the objective is highly non-convex: if random seeding drops two initial centroids into the same dense cluster, the algorithm traps itself in a poor local minimum.
+
+To counter initialization fragility, Arthur & Vassilvitskii (2007) introduced **K-Means++** at SODA: pick the first centroid uniformly at random, then draw each subsequent centroid with probability proportional to $D(\mathbf{x})^2$, the squared distance to the closest already-chosen centroid. This spreads initial seeds across natural clusters and achieves a provable $O(\log K)$ expected WCSS approximation ratio. In Scikit-learn, pairing `init="k-means++"` with multiple independent restarts (`n_init=10`, keeping the lowest-WCSS run) should be your default baseline.
+
+### Two Geometric Blind Spots of K-Means and the DBSCAN Alternative
+
+Even with ideal seeding, K-Means enforces strong geometric assumptions: assigning points by Euclidean distance to centroids creates strictly linear **Voronoi polygon** boundaries, excelling only on **convex, roughly spherical clusters** of similar size and density. Faced with crescent moons, concentric rings, or extreme outliers (which drag mean centroids off-center), K-Means slices natural clusters right through the middle.
+
+For non-convex shapes and noisy datasets, **DBSCAN** (Ester et al., 1996, KDD) is the classic alternative: any point with at least `min_samples` neighbors within radius `eps` becomes a core point, clusters expand along density-reachable chains without requiring a pre-set $K$, and isolated low-density points are flagged automatically as noise (`-1`).
+
+![Overview comparing K-Means, hierarchical clustering, DBSCAN, and PCA unsupervised methods](/static/images/blog/svg-ai-06-clustering-pca.svg)
+
+## How Do the Four Agglomerative Linkage Rules and Silhouette Coefficient Work?
+
+When you do not know the cluster count up front, or want to inspect nested taxonomies from coarse macro-groups down to fine sub-clusters (such as gene expression profiles or document topic trees), **Agglomerative Hierarchical Clustering** offers far richer insight than K-Means.
+
+It operates bottom-up greedily: start with each of the $n$ samples as its own singleton cluster, compute all pairwise inter-cluster distances, and merge the closest pair repeatedly until everything unites in a single **Dendrogram**. Variants differ strictly in how they define the distance between two clusters $A$ and $B$ (the Linkage criterion):
+
+| Linkage Criterion | Inter-Cluster Distance Definition | Preferred Cluster Geometry | Practical Pros, Cons, and Suitability |
+| :--- | :--- | :--- | :--- |
+| **Single** | $\min_{a \in A, b \in B} d(a, b)$ | Elongated chains or non-convex bands | Highly sensitive to noise and bridge points; prone to the **Chaining Effect** merging distant clusters |
+| **Complete** | $\max_{a \in A, b \in B} d(a, b)$ | Compact spheres with bounded diameter | Resists chaining well; a single extreme outlier can inflate distances and fracture large clusters |
+| **Average** | $\frac{1}{\lvert A \rvert \lvert B \rvert}\sum_{a \in A, b \in B} d(a, b)$ | Balanced compromise geometry | Robust middle ground between Single and Complete; supports non-Euclidean metrics such as cosine distance |
+| **Ward** | Increase in Within-Cluster Sum of Squares (WCSS) upon merging | Evenly sized, compact spherical clusters | Strongest default for Euclidean tabular data; aligns with K-Means objective while yielding a full hierarchy |
+
+Hierarchical clustering carries two clear engineering constraints. First, unlike K-Means, it optimizes no explicit global objective, and greedy early merges can never be undone. Second, storing and updating the full pairwise distance matrix demands $O(n^2)$ memory and $O(n^2)$-$O(n^3)$ time, becoming prohibitive beyond twenty to thirty thousand samples.
+
+### Quantifying Unsupervised Cluster Quality: Elbow Method and Silhouette Coefficient
+
+Without ground-truth labels, watching K-Means `inertia_` drop against $K$ (the Elbow Method) often fails on real datasets whose curves bend smoothly with no sharp knee. A more general internal metric is Rousseeuw's (1987) **Silhouette Coefficient**. For an individual sample $i$:
+
+$$
+s(i) = \frac{b(i) - a(i)}{\max\big(a(i), b(i)\big)} \in [-1, 1]
+$$
+
+Here $a(i)$ is the mean distance from sample $i$ to all other points in the same cluster (measuring **intra-cluster cohesion**), and $b(i)$ is the mean distance from sample $i$ to all points in the nearest neighboring cluster (measuring **inter-cluster separation**). Values near $+1$ indicate crisp separation; values near $0$ sit on cluster boundaries; negative values signal likely misassignment. Because Silhouette relies on Euclidean compactness, it inherently rewards convex spherical partitions and should never be used as the sole judge on non-convex shapes like moons.
+
+## How Are PCA Covariance Eigendecomposition and SVD Equivalent, and Why Is Leakage-Free Scaling Mandatory?
+
+As dimensionality grows to dozens or thousands of columns, data hits the **Curse of Dimensionality**: hypervolume expands exponentially, pairwise distances concentrate and lose contrast, distance-based clustering, k-NN, and kernel methods degrade simultaneously, and collinear redundant columns inject noise and compute overhead.
+
+As reviewed by Jolliffe & Cadima (2016) in *Philosophical Transactions of the Royal Society A*, **Principal Component Analysis (PCA)** finds an orthonormal basis of unit vectors $\mathbf{v}_1, \mathbf{v}_2, \dots, \mathbf{v}_k$ that linearly projects the centered data matrix $\mathbf{X}_c \in \mathbb{R}^{n \times d}$ into a lower-dimensional subspace maximizing total projected variance (equivalently minimizing low-rank reconstruction mean squared error).
+
+![Animated demonstration of PCA orthogonal projection maximizing variance and information retention](/static/images/blog/pca-projection-variance.gif)
+
+For the first principal component $\mathbf{v}_1$ (subject to $\|\mathbf{v}_1\|_2 = 1$), the projected sample variance is $\frac{1}{n-1}\|\mathbf{X}_c \mathbf{v}_1\|_2^2 = \mathbf{v}_1^T \mathbf{\Sigma} \mathbf{v}_1$, where $\mathbf{\Sigma} = \frac{1}{n-1}\mathbf{X}_c^T\mathbf{X}_c$ is the sample covariance matrix. Setting the gradient of the Lagrangian $\mathcal{L}(\mathbf{v}_1, \lambda) = \mathbf{v}_1^T \mathbf{\Sigma} \mathbf{v}_1 - \lambda(\mathbf{v}_1^T \mathbf{v}_1 - 1)$ with respect to $\mathbf{v}_1$ to zero yields the classic eigenvalue equation:
+
+$$
+\mathbf{\Sigma} \mathbf{v}_1 = \lambda_1 \mathbf{v}_1
+$$
+
+Thus the first principal axis is the unit eigenvector belonging to the largest eigenvalue $\lambda_1$ of $\mathbf{\Sigma}$, and the fraction of variance explained by component $j$ equals $\frac{\lambda_j}{\sum_{m=1}^d \lambda_m}$ exactly. Under the hood, Scikit-learn avoids forming $\mathbf{X}_c^T\mathbf{X}_c$ explicitly (which squares condition numbers and hurts numerical precision) and instead runs **Singular Value Decomposition (SVD)** directly on the centered matrix, $\mathbf{X}_c = \mathbf{U}\mathbf{S}\mathbf{V}^T$: the columns of right singular matrix $\mathbf{V}$ are the exact principal axes, with eigenvalues $\lambda_j = \frac{s_j^2}{n-1}$.
+
+Two engineering red lines apply whenever you run PCA:
+1. **Always apply `StandardScaler` before PCA**: PCA maximizes raw numerical variance. If "annual income" is measured in dollars (variance $10^{10}$) alongside "age" (variance $10^2$), unscaled PC1 aligns 99.9% with income alone, destroying multi-feature structure discovery.
+2. **Never scale and run PCA on the entire table before splitting**: when PCA precedes a supervised model, place both `StandardScaler` and `PCA` inside a `Pipeline` so means, standard deviations, and the projection matrix $\mathbf{V}_k$ are fit strictly on training data, then applied to validation and test splits.
+
+### Three Engineering Boundaries of PCA: When Not to Use It Blindly
+
+Despite its utility for denoising collinear features and plotting high-dimensional data, PCA is not a universal preprocessing default. Applying it blindly often backfires in three scenarios:
+1. **Domains demanding direct feature interpretability**: every principal component is a dense linear combination of all $d$ original variables (e.g., $\text{PC}_1 = 0.41 \times \text{radius} + 0.39 \times \text{perimeter} - 0.12 \times \text{symmetry} + \dots$). Replacing raw features with 10 PCs in credit underwriting or clinical triage makes it impossible to tell stakeholders which concrete measurement triggered an alert.
+2. **Strongly non-linear manifolds**: PCA performs a rigid linear rotation. On curved manifolds like a Swiss Roll or nested concentric circles, linear projection crushes distant clusters on top of each other. For 2D exploratory visualization on non-linear data, use neighborhood-preserving methods such as **t-SNE** or **UMAP**.
+3. **Variance directions orthogonal to the supervised target**: PCA is completely unsupervised; it maximizes variance in $\mathbf{X}$ without ever seeing $y$. In sensor or imaging data, the top two variance axes may simply capture ambient lighting or hardware batch drift, while the subtle defect signal separating good from faulty units sits down in PC15. Truncating blindly at 95% cumulative variance can slice away the exact signal you need. In supervised pipelines, always compare "raw features + regularization" against "PCA + classifier" via cross-validation and let empirical scores decide.
+
+## Full Scikit-learn Practice: Non-Convex Clustering, Hierarchical Silhouette Selection, and Breast Cancer 30D to 2D PCA
+
+The runnable Python script below covers all three topics in one pass: comparing K-Means vs. DBSCAN on non-convex moons, sweeping Ward hierarchical clustering with Silhouette scores, and demonstrating a leakage-free `StandardScaler + PCA` pipeline with explained-variance analysis on the 30D Breast Cancer dataset.
+
+```python
+import numpy as np
+from sklearn.cluster import AgglomerativeClustering, DBSCAN, KMeans
+from sklearn.datasets import load_breast_cancer, make_moons
+from sklearn.decomposition import PCA
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import adjusted_rand_score, silhouette_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+# === Experiment 1: Non-convex moons comparing K-Means (K-Means++) vs. DBSCAN ===
+X_moon, y_moon = make_moons(n_samples=600, noise=0.07, random_state=42)
+X_moon_s = StandardScaler().fit_transform(X_moon)
+
+km_labels = KMeans(n_clusters=2, init="k-means++", n_init=10, random_state=42).fit_predict(X_moon_s)
+db_labels = DBSCAN(eps=0.28, min_samples=6).fit_predict(X_moon_s)
+
+print("--- Experiment 1: Non-Convex Moons Clustering Comparison ---")
+print(f"K-Means -> Silhouette={silhouette_score(X_moon_s, km_labels):.3f}, ARI={adjusted_rand_score(y_moon, km_labels):.3f}")
+print(f"DBSCAN  -> Noise points={(db_labels == -1).sum()}, ARI={adjusted_rand_score(y_moon, db_labels):.3f}\n")
+
+
+# === Experiment 2: Breast Cancer 30D Ward Hierarchical Silhouette Sweep & PCA 30D -> 2D ===
+bc = load_breast_cancer()
+X_bc, y_bc = bc.data, bc.target
+
+# 1. Standardize before exploratory clustering and scan K=2..6 via Silhouette
+X_bc_scaled = StandardScaler().fit_transform(X_bc)
+print("--- Experiment 2: Ward Hierarchical Clustering Silhouette Sweep ---")
+for k in range(2, 7):
+    agg = AgglomerativeClustering(n_clusters=k, linkage="ward")
+    labels = agg.fit_predict(X_bc_scaled)
+    sil = silhouette_score(X_bc_scaled, labels)
+    print(f"K={k} | Silhouette={sil:.4f}")
+
+# 2. Supervised upstream PCA: split first, then fit StandardScaler + PCA strictly on training data
+X_tr, X_te, y_tr, y_te = train_test_split(
+    X_bc, y_bc, test_size=0.2, stratify=y_bc, random_state=42
+)
+
+pca_probe = Pipeline([
+    ("scaler", StandardScaler()),
+    ("pca", PCA(n_components=10, random_state=42)),
+]).fit(X_tr)
+
+evr = pca_probe.named_steps["pca"].explained_variance_ratio_
+cum_evr = np.cumsum(evr)
+print("\n--- Experiment 3: Breast Cancer 30D -> Low-D PCA Explained Variance (Train Only) ---")
+print(f"Top 2 PCs explained variance: PC1={evr[0]:.3f}, PC2={evr[1]:.3f}, Cumulative={cum_evr[1]:.3f}")
+print(f"Top 10 PCs cumulative explained variance: {cum_evr[-1]:.3f}")
+
+# Compare full 30D Logistic Regression vs. 95%-variance PCA compressed pipeline
+pipe_full = Pipeline([("scaler", StandardScaler()), ("clf", LogisticRegression(max_iter=1000))]).fit(X_tr, y_tr)
+pipe_pca95 = Pipeline([
+    ("scaler", StandardScaler()),
+    ("pca", PCA(n_components=0.95, random_state=42)),
+    ("clf", LogisticRegression(max_iter=1000)),
+]).fit(X_tr, y_tr)
+
+n_kept = pipe_pca95.named_steps["pca"].n_components_
+print(f"Full 30D Test Accuracy           : {pipe_full.score(X_te, y_te):.4f}")
+print(f"PCA 95% ({n_kept}D) Test Accuracy: {pipe_pca95.score(X_te, y_te):.4f}")
+```
+
+Running Experiment 3 highlights a neat engineering payoff: across the 30 heavily collinear cellular measurements in Breast Cancer Wisconsin, just the first 2 principal components capture roughly 63% of total variance (ideal for 2D separability plots), while retaining 95% of total variance requires only about 10 components, trimming two-thirds of the dimensions with virtually zero drop in downstream Logistic Regression test accuracy.
+
+Unsupervised clustering and PCA illuminate tabular geometry, but once we move to image pixel grids and long natural-language sequences, global Euclidean distances and linear orthogonal projections fall short. In the next two notes, we dive into spatial receptive field evolution in Convolutional Neural Networks (CNNs) and the modern NLP stack from TF-IDF to Transformer sentiment analysis.
+
+## References
+
+1. Arthur, D., & Vassilvitskii, S. (2007). k-means++: The Advantages of Careful Seeding. *Proceedings of the Eighteenth Annual ACM-SIAM Symposium on Discrete Algorithms (SODA 2007)*, 1027-1035. [https://api.semanticscholar.org/CorpusID:1782131](https://api.semanticscholar.org/CorpusID:1782131)
+2. Rousseeuw, P. J. (1987). Silhouettes: A graphical aid to the interpretation and validation of cluster analysis. *Journal of Computational and Applied Mathematics*, 20, 53-65. [https://doi.org/10.1016/0377-0427(87)90125-7](https://doi.org/10.1016/0377-0427(87)90125-7)
+3. Ester, M., Kriegel, H.-P., Sander, J., & Xu, X. (1996). A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise. *Proceedings of the Second International Conference on Knowledge Discovery and Data Mining (KDD-96)*, 226-231. [http://www.aaai.org/Library/KDD/1996/kdd96-037.php](http://www.aaai.org/Library/KDD/1996/kdd96-037.php)
+4. Jolliffe, I. T., & Cadima, J. (2016). Principal component analysis: a review and recent developments. *Philosophical Transactions of the Royal Society A*, 374(2065), 20150202. [https://doi.org/10.1098/rsta.2015.0202](https://doi.org/10.1098/rsta.2015.0202)
+5. Pedregosa, F., Varoquaux, G., Gramfort, A., et al. (2011). Scikit-learn: Machine Learning in Python. *Journal of Machine Learning Research*, 12(85), 2825-2830. [http://www.jmlr.org/papers/v12/pedregosa11a.html](http://www.jmlr.org/papers/v12/pedregosa11a.html)

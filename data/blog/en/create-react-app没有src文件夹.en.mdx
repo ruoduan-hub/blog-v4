@@ -1,0 +1,52 @@
+---
+title: 'Fixing Missing src Folder When Running create-react-app'
+date: '2020-02-13'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Troubleshooting why npx create-react-app generates a broken project missing the src folder and proper package.json: removing deprecated global create-react-app installs or bypassing them with npx --ignore-existing.
+authors:
+  - default
+---
+
+## Background
+
+When scaffolding a new project with `npx create-react-app xx-app`, the generated directory had no `src` folder, and `package.json` looked wrong as well.
+
+I checked `nodejs`, `npm`, and `yarn` and everything looked normal, which left me puzzled until I dug through GitHub issues.
+
+## Root Cause
+
+The React team deprecated global standalone installations of the `create-react-app` CLI. If an old global copy is still lingering on your machine, scaffolding breaks in exactly this way.
+
+## Fix
+
+Uninstall the global npm package:
+
+```
+npm uninstall -g create-react-app
+```
+
+And if you installed it via Yarn, remove it there too:
+
+```
+yarn global remove create-react-app
+```
+
+Next, check whether the old binary still exists by running `sudo create-react-app my-test`. If it still executes, a global binary is still around and needs to be removed.
+
+If it resolves to a path like `/usr/local/bin/create-react-app`, delete it manually with `rm -rf /usr/local/bin/create-react-app`.
+
+All set!
+
+## P.S.
+
+Another quick workaround is telling `npx` to ignore any locally installed CLI:
+
+```
+npx --ignore-existing create-react-app my-app
+```

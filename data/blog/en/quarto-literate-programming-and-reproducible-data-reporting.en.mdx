@@ -1,0 +1,207 @@
+---
+title: 'Quarto Literate Programming and Reproducible Data Reporting: Parameterized Batch Rendering, renv Environment Locking, and Question-Driven Narrative Architecture'
+date: '2026-12-18'
+lang: en
+tags:
+  - Data-Science
+  - R
+  - Quarto
+categories:
+  - Data Science
+draft: false
+images:
+  - /static/images/blog/ai-ds-quarto-reproducible.png
+summary: >-
+  Combining Knuth (1984) literate programming and Peng (2011) reproducibility spectrum, this guide builds an automated single-source pipeline from a .qmd file to HTML, PDF, and Revealjs using palmerpenguins. It breaks down YAML parameterized batch rendering, chunk execution controls, renv dependency locking, question-driven narrative architecture, and a systematic Quarto troubleshooting checklist.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - Taking manual screenshots of R plots and pasting them into Word or PowerPoint is the most fragile way to deliver data work: as soon as upstream cleaning logic shifts slightly, prose numbers, summary tables, and figures drift out of sync and lose auditability.
+> - Quarto (`.qmd`) brings Donald Knuth's (1984) Literate Programming into multilingual engineering workflows, binding analysis code and written conclusions into a single source of truth via three pillars: a YAML metadata header, Markdown narrative, and isolated fresh-session code chunks.
+> - Runnable code is only the starting point for reproducibility. Pairing `renv::init()`, `snapshot()`, and `restore()` to pin exact R package versions with Quarto's `params:` templates and `quarto render -P` lets CI batch-render multi-region or multi-period reports in one command, meeting the minimum verification bar of computational science (Peng, 2011).
+> - The golden rule of report structure is to **organize sections by research question rather than by R commands or chart types** (for example, replace `# Boxplot` with a concrete domain question), keeping every section on a tight `Question -> Evidence -> Interpretation -> Conclusion` rhythm.
+
+The last mile of a data science project breaks down far more often than complex modeling code. Early in my work, my reporting workflow was painfully manual: run scattered lines interactively in RStudio, right-click nice-looking charts to save them as PNGs, and transcribe means and p-values from `summary()` into Word tables by hand. Every time a stakeholder asked during a review, "If we drop those two missing records and recompute, does the conclusion change?", I had to dig through poorly named scripts, retake screenshots, and double-check a dozen numbers scattered across paragraphs. It was exhausting and error-prone. Moving fully to a single-source **Quarto + `renv`** pipeline finally showed me what it means to replay an entire study in one command. Using the `palmerpenguins` dataset, this note walks through the three pillars of Quarto literate programming, parameterized batch rendering, `renv` environment locking, question-driven narrative architecture, and a practical troubleshooting checklist.
+
+## Why Manual Copy-Paste Reporting Fails Reproducibility: From Knuth to Peng
+
+In 1984, computer scientist Donald Knuth (1984) introduced **Literate Programming** in *The Computer Journal*: programs should not be written only for compilers, they should be authored as coherent documents for human readers by weaving prose explanations and executable code inside one source file. Twenty-seven years later, statistician Roger Peng (2011) published *Reproducible Research in Computational Science* in *Science*, framing the **Reproducibility Spectrum**: publishing prose claims alone sits at the far left (unverifiable), full independent data collection and replication sits at the far right (Replication), and **linking published claims to raw data and executable code** forms the minimum "Reproducible" standard that modern computational science must uphold.
+
+The traditional "interactive R console exploration -> paste screenshots into Word" workflow breaks reproducibility for three structural reasons. First, an interactive console hides invisible **implicit global state** (for example, a temporary variable `df_tmp` created half an hour earlier that never appears in the script, causing the code to crash the moment RStudio restarts). Second, hand-typed numbers in prose decouple from code, guaranteeing mismatches whenever upstream data updates. Third, R packages evolve over time, so running the same script a year later on another machine can fail due to API changes.
+
+![Quarto literate programming, parameterized rendering, and renv reproducible pipeline architecture](/static/images/blog/svg-ds-09-quarto-repro.svg)
+
+Quarto (Posit's open-source next-generation scientific publishing system and the multilingual successor to R Markdown), combined with the `renv` dependency manager, closes all three gaps at the root. Every time `quarto render` executes, Quarto launches a **completely clean Fresh Session** and runs every code chunk strictly top to bottom, exposing any hidden reliance on leftover workspace state immediately.
+
+## How the Three Pillars of a Quarto `.qmd` File Enable Controlled Single-Source Execution
+
+A well-structured `.qmd` source file consists of three distinct components:
+
+1. **YAML Metadata Header**: Key-value configuration wrapped in `---` fences at the top of the file, declaring the title, author, table of contents (`toc: true`), code folding (`code-fold: true`), output formats, and runtime parameters (`params:`). YAML is strictly sensitive to **space indentation**; never mix tabs and spaces.
+2. **Markdown Narrative and Inline Code**: Body text is authored in standard Markdown, and computed metrics can be woven directly into sentences through inline expressions (for example, dynamically inserting sample size `nrow(penguins_clean)` or correlation estimates), eliminating manual transcription errors.
+3. **Isolated Code Chunks with Hashpipe Options (`#|`)**: Quarto recommends declaring chunk execution options inside the top of each code block with `#|` comments rather than cramming them into legacy `{r ...}` headers, making scripts far easier to read and maintain.
+
+In day-to-day engineering reports, five `#|` execution options appear in almost every document:
+- `#| label: setup` + `#| include: false`: An initialization chunk placed at the top of the document to load packages, ingest data, and configure global plot themes. It runs without printing code or output in the final report.
+- `#| message: false` and `#| warning: false`: Suppress package startup banners (such as `tidyverse` conflict messages) so technical noise does not clutter stakeholder-facing deliverables. Keep them enabled during debugging so real logic warnings are not hidden.
+- `#| echo: false`: Hide raw code and render only charts or tables (or set `code-fold: true` globally in YAML so code stays collapsed by default while technical reviewers can expand it on demand).
+- `#| fig-width: 7`, `#| fig-height: 5`, and `#| fig-cap: "..."`: Lock figure aspect ratios and generate numbered cross-referenceable captions automatically.
+- **Structured Table Output**: Never leave raw R console printouts in a finished report. Format summary tibbles into publication-ready tables with `knitr::kable(digits = 2, caption = "...")` or the `gt` package.
+
+![Conceptual illustration of Quarto literate programming and multi-format automated delivery](/static/images/blog/ai-ds-quarto-reproducible.png)
+
+## Hands-On: Parameterized `params:` Templates and `renv` for Single-Source Batch Delivery
+
+Suppose your analysis logic is finalized and you now need three standalone ecological monitoring HTML reports for the three Antarctic islands in `palmerpenguins` (`Biscoe`, `Dream`, and `Torgersen`). The worst approach is copying three `.qmd` files and editing filter conditions by hand. The clean engineering solution is writing a single **parameterized Quarto template (`island_report.qmd`)**.
+
+Here is a complete, runnable parameterized `.qmd` template:
+
+````markdown
+---
+title: "Palmer Archipelago Penguin Ecological Monitoring Report"
+author: "Data Science Engineering Notes"
+date: today
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+    theme: cosmo
+params:
+  island_name: "Biscoe"
+  min_mass_g: 2500
+---
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(palmerpenguins)
+library(knitr)
+
+# Filter strictly by YAML params to eliminate hard-coded island names
+island_df <- penguins |>
+  filter(island == params$island_name) |>
+  drop_na(bill_length_mm, bill_depth_mm, flipper_length_mm, body_mass_g, species) |>
+  filter(body_mass_g >= params$min_mass_g)
+
+n_obs <- nrow(island_df)
+n_species <- n_distinct(island_df$species)
+```
+
+## 1. What Are the Species Composition and Body Size Distributions on This Island?
+
+This monitoring run covers **`r params$island_name`** Island, including **`r n_obs`** complete observations (filtered to body mass of at least `r params$min_mass_g` g) across **`r n_species`** penguin species. The table below summarizes robust medians and interquartile ranges for core morphological traits by species.
+
+```{r}
+#| label: tbl-species-summary
+#| echo: false
+island_df |>
+  summarise(
+    sample_size = n(),
+    median_bill_length_mm = median(bill_length_mm),
+    median_flipper_length_mm = median(flipper_length_mm),
+    median_body_mass_g = median(body_mass_g),
+    iqr_body_mass_g = IQR(body_mass_g),
+    .by = species
+  ) |>
+  kable(digits = 1, caption = paste("Robust morphological summary by species on", params$island_name, "Island"))
+```
+
+## 2. Does Flipper Length Maintain a Consistent Positive Relationship with Body Mass Within Species?
+
+From the species-stratified scatter plot, flipper length and body mass exhibit a clear monotonic positive trend within each species, while different species occupy distinct ecological size ranges.
+
+```{r}
+#| label: fig-flipper-mass
+#| echo: false
+#| fig-width: 7
+#| fig-height: 4.6
+#| fig-cap: "Species-stratified scatter plot and linear trends of flipper length versus body mass"
+okabe_ito <- c("Adelie" = "#E69F00", "Chinstrap" = "#56B4E9", "Gentoo" = "#009E73")
+
+ggplot(island_df, aes(x = flipper_length_mm, y = body_mass_g, colour = species)) +
+  geom_point(alpha = 0.75, size = 2.4) +
+  geom_smooth(method = "lm", se = FALSE, linewidth = 0.85) +
+  scale_colour_manual(values = okabe_ito) +
+  labs(
+    title = paste("Flipper Length vs. Body Mass on", params$island_name, "Island"),
+    x = "Flipper Length (mm)", y = "Body Mass (g)", colour = "Species"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "top", panel.grid.minor = element_blank())
+```
+````
+
+With this template in place, combining `renv` dependency locking with CLI `-P` parameter overrides automates both environment management and multi-island batch delivery in three steps:
+
+```bash
+# Step 1: Initialize an isolated project R library and generate a pinned renv.lock file
+Rscript -e "renv::init(bare = TRUE); renv::install(c('tidyverse', 'palmerpenguins', 'knitr')); renv::snapshot()"
+
+# Step 2: Batch-render self-contained HTML reports for all three islands in a single loop
+for island in Biscoe Dream Torgersen; do
+  quarto render island_report.qmd \
+    -P island_name:${island} \
+    -P min_mass_g:2500 \
+    -o "report_${island}.html"
+done
+
+# Step 3: Restore the exact R package environment after cloning on a teammate's machine or CI runner
+Rscript -e "renv::restore(prompt = FALSE)"
+```
+
+Beyond HTML, changing only the YAML `format:` key compiles the exact same analysis source into multiple professional media formats:
+
+| Output Format | YAML `format` Setting | Best Delivery Scenario | Engineering Caveats |
+| :--- | :--- | :--- | :--- |
+| Interactive Single-File Web Page | `html` + `embed-resources: true` | Team weekly reports, technical reviews, auditable docs with folded code | Bundles assets into one portable file for sharing; cap large plot DPI to avoid bloated file sizes |
+| Publication-Grade Static Document | `pdf` (recommended: `pdf-engine: typst`) | Academic papers, compliance reports, archival printing | Typst compiles an order of magnitude faster than traditional LaTeX with lighter multilingual setup |
+| Presentation Slides | `revealjs` | Design reviews, tech talks, executive briefings | Reuses the exact same plotting code, removing manual copy-paste into slide decks |
+| Collaborative Review Document | `docx` + `reference-doc` | Business drafts requiring Word Track Changes from non-technical reviewers | Attach a pre-styled `.docx` reference template to apply consistent typography automatically |
+
+## Why Naming Sections After R Commands Ruins Reports: Question-Driven Narrative Architecture
+
+Even with strong tooling, a disorganized structure loses readers immediately. The most frequent anti-pattern in data reports is a **tool-driven outline** with headings such as `## Data Loading`, `## Summary Statistics`, `## Boxplot`, and `## T-test`. That dumps your internal coding log onto the reader without revealing what questions were asked or what patterns were uncovered.
+
+High-quality data science reports rely on a **Question-Driven Report Architecture**: every top-level or second-level heading corresponds directly to a concrete research question or finding, and each section follows a disciplined four-beat rhythm:
+
+1. **Question**: Define the business or scientific question this section tests in one or two crisp sentences.
+2. **Evidence**: Follow immediately with a high-information-density chart, a formatted summary table, and (only when inference is warranted) diagnostic-checked statistical test results.
+3. **Interpretation**: Explain what the numbers and visuals mean in domain terms, reporting effect sizes and subgroup differences instead of treating `p < 0.05` as a causal decree.
+4. **Conclusion & Limits**: State a direct answer, actionable next steps, and an honest accounting of missing data or sampling boundaries.
+
+## Common Pitfalls: A Systematic Quarto Rendering Troubleshooting Checklist
+
+One hard-won rule for authoring Quarto reports is **Render early, render often**. Never write 500 lines of code before clicking Render for the first time, or a dozen stacked errors will obscure the root cause. Render after finishing each section or key figure, and work top to bottom through this checklist whenever a build fails:
+
+| Common Error Fingerprint | Root Cause Diagnosis | Standard Fix |
+| :--- | :--- | :--- |
+| `Error: object 'df' not found` | Relied on leftover interactive RStudio state, or the object is undefined / ordered out of sequence in `.qmd` | Put data loading and cleaning inside the top `setup` chunk and keep chunks strictly ordered by dependency |
+| `could not find function "%>%"` or `ggplot` | Loaded packages manually in the console, but omitted `library(tidyverse)` inside the `.qmd` file | Declare every package dependency inside the top `setup` chunk and never rely on global session state |
+| `cannot open file 'data/raw.csv'` | Quarto renders with the `.qmd` file's folder as the default working directory rather than the project root | Construct portable project-root-relative paths consistently with `here::here("data", "raw.csv")` |
+| `YAML parse error / mapping values are not allowed` | Broken YAML indentation, mixed tabs, or unquoted title strings containing colons | Use 2-space indentation everywhere and wrap titles containing colons in double quotes |
+| Code chunk renders as plain text | Unclosed triple-backtick fences, or a nested `.qmd` example was not wrapped in four-backtick fences | Check every paired backtick fence and promote outer Markdown examples to four backticks |
+
+When tidy data cleaning, robust EDA, disciplined statistical inference, and honest visual storytelling all converge in a single-source pipeline guarded by Quarto and `renv`, every analytical deliverable stops being a fragile one-off craft and becomes an auditable, reproducible engineering asset.
+
+### Project-Level Directory Conventions, Freeze Caching, and CI Continuous Delivery
+
+As an analysis grows from a single `.qmd` file into a full engineering repository with multi-chapter reports, shared cleaning modules, and custom plotting utilities, adopt a clean separation of concerns:
+- `data/raw/`: Strictly read-only raw datasets; never mutate or overwrite files here in place.
+- `data/processed/`: Cleaned intermediate tables produced by standalone preprocessing scripts (prefer `.rds` or `.parquet` to preserve factor levels and timestamps) for fast loading inside `.qmd` files.
+- `R/`: Reusable domain helpers (such as colorblind-safe palettes, robust outlier checks, and a unified `theme_report()`), loaded at the top of `.qmd` via `source(here::here("R/utils.R"))`.
+- `reports/`: Parameterized `.qmd` report sources, tracked in Git alongside the root `_quarto.yml` and `renv.lock`.
+
+If a report runs expensive Monte Carlo simulations or MICE multiple imputation, enable `execute: freeze: auto` in `_quarto.yml`. Quarto caches computed results under `_freeze/`, letting prose edits rebuild in seconds and re-executing chunks only when their source code actually changes. Finally, wire `r-lib/actions/setup-renv@v2` and `quarto-dev/quarto-actions/render@v2` into GitHub Actions so every push or scheduled data refresh automatically restores `renv.lock`, reruns checks, and publishes fresh HTML or PDF artifacts, closing the last mile of reproducible data science.
+
+## References
+
+1. Knuth, D. E. (1984). *Literate Programming*. The Computer Journal, 27(2), 97-111. https://doi.org/10.1093/comjnl/27.2.97
+2. Peng, R. D. (2011). *Reproducible Research in Computational Science*. Science, 334(6060), 1226-1227. https://doi.org/10.1126/science.1213847
+3. Posit. *Quarto Documentation: Parameters in Computational Documents*. https://quarto.org/docs/computations/parameters.html
+4. Posit. *Quarto Documentation: Execution Options & Authoring*. https://quarto.org/docs/computations/execution-options.html
+5. Posit. *renv: Project Environments for R*. https://rstudio.github.io/renv/
+6. Wickham, H., Çetinkaya-Rundel, M., & Grolemund, G. (2023). *R for Data Science (2nd ed.): Quarto*. O'Reilly Media. https://r4ds.hadley.nz/quarto.html

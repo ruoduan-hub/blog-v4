@@ -1,0 +1,180 @@
+---
+title: 'Monorepo and Microservices'
+date: '2022-05-13'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  An overview comparing Monorepos, Microservices, and Micro-Frontends: their
+  definitions, benefits, trade-offs, iframe limitations versus modern
+  micro-frontend frameworks, and how Monorepo development practices complement
+  Microservice production architectures.
+authors:
+  - default
+---
+
+### Background
+
+> `Monorepo` and `MicroService` have been coming up constantly lately, so here is a structured summary.
+
+### What Are They?
+
+- Monorepo: a single repository
+
+  > A single repository in version control that contains code for multiple projects. The projects may be related, yet are typically logically independent and maintained by one or several teams.
+
+  The counterpart to a single repository is multiple repositories: `MultiRepos`.
+
+- MicroService: microservice architecture
+
+  > Splitting a large application into multiple independent service units, each owning distinct capabilities and modules while communicating with one another over well-defined connections.
+
+---
+
+### Monorepo
+
+[Monorepo Link](https://monorepo.tools/)
+
+![monorepo-multirepo](https://s2.loli.net/2022/05/13/2y8xtTGPKMLEDRF.png)
+
+Monorepos are nothing new; they have been used in software engineering for years, and many major open-source projects adopt a single repository:
+
+- Laravel: a PHP framework for web development.
+
+- Babel: a widely used JavaScript compiler whose single repository holds the core project along with all of its plugins.
+
+- React, Ember, Meteor, and other frontend frameworks all use monorepos.
+
+#### Advantages
+
+- **Visibility**: everyone can inspect everyone else's code, improving collaboration and cross-team contributions; developers on another team can even fix a bug in your package before you realize it exists.
+
+- **Simpler dependency management**: sharing internal dependencies is straightforward because all modules live in the same repository without needing separate package publishing cycles.
+
+- **Consistency**: keeping all codebases together makes enforcing code quality standards and a unified style much easier.
+
+- **Shared timeline**: breaking changes in APIs or shared libraries surface immediately, pushing teams to coordinate upfront and stay in sync.
+
+- **Atomic commits**: large-scale refactoring becomes far easier when developers can update multiple packages or projects in a single atomic commit.
+
+- **Implicit CI**: because all code is maintained in one place, continuous integration stays unified across packages.
+
+- **Unified CI/CD**: every project in the repository can share the same CI/CD deployment workflow.
+
+- **Unified build process**: every application in the repository can follow a consistent build pipeline.
+
+#### When Should You Use a Monorepo?
+
+1. Multiple teams maintain tightly related projects.
+2. Different modules within a project need to share components or utilities.
+   - In frontend engineering, this is commonly managed with `lerna` or `pnpm`.
+3. Developing a single module requires running and coordinating with the rest of the project.
+4. Teams want a unified CI/CD pipeline.
+5. Engineers frequently develop and debug across multiple modules or projects at once.
+
+> With all these advantages, what are the downsides of a Monorepo?
+
+- Granular per-project access control for specific contributors is difficult.
+- Versioning and branching across different projects can become messy.
+- Build and release orchestration is more challenging than building a single standalone project.
+
+---
+
+### MicroService
+
+> Microservices are a software architecture style that decomposes a large application into multiple independent components, each owning a distinct domain of responsibility.
+>
+> Its counterpart is **monolithic software** (monolithic architecture).
+
+<img src="https://s2.loli.net/2022/05/13/QdfNZiORE6S8eAb.jpg" alt="microservices architecture" data-zoom="67" />
+
+#### Monolithic Architecture: The Problems Microservices Solve
+
+- All features are tightly coupled, affecting one another and eventually becoming hard to maintain.
+
+- Even a one-line change forces rebuilding and redeploying the entire application at high cost.
+
+- Because the software ships as one unit, individual features cannot be developed and tested in isolation, pushing teams toward rigid waterfall workflows.
+
+> Microservices emerged to address these pain points through decoupling and modular boundaries.
+
+By breaking a large system into multiple unit services along module and functional boundaries, each service can be developed, tested, and deployed independently, running across machines and collaborating over the network to form a complete application:
+
+- Each service has a focused scope, acting like a small application that is easy to develop and test.
+
+- Independent execution simplifies architecture and improves reliability.
+
+- Encourages code reuse, letting a single service support multiple consumers.
+
+- Services can be developed, deployed, and upgraded independently.
+
+- Strong scalability: you can add machines or capacity selectively to handle high load.
+
+- Reduced single-point-of-failure risk: if one service fails, it does not take down the rest of the system.
+
+However, this architecture introduces its own challenges, for instance when two services on the same server depend on conflicting runtime versions without justifying provisioning another physical server.
+
+> [Docker](https://www.docker.com/) solved this problem cleanly. It runs applications inside containers, each with its own isolated runtime environment and minimal resource overhead. You no longer need separate servers for every service; even on a single host, running multiple containers enables a practical service-oriented architecture that was previously out of reach. This implementation pattern is what we call microservices.
+
+### Micro-Frontends
+
+> Sharing a similar design philosophy to microservices, micro-frontends bring the same principles to the browser, transforming a single monolithic web app into an aggregation of smaller frontend applications that can each be developed, run, and deployed independently.
+
+Advantages of micro-frontend architecture:
+
+- Tech-stack agnostic: the host shell does not restrict the frameworks used by sub-applications, giving each sub-app full autonomy.
+- Independent development and deployment: sub-apps live in independent repos with decoupled frontend/backend lifecycles, and the host reflects updates automatically after deployment.
+- Isolated runtime: each sub-app keeps its own runtime state without leaking globals into others.
+
+<img src="https://s2.loli.net/2022/05/14/tcLASQiBG8sexEl.jpg" alt="mfe-structure.4b7628a6" data-zoom="50" />
+
+Long before the term "micro-frontends" existed, there was already a similar mechanism: `iframe`.
+
+#### iframe Advantages
+
+- Complete CSS and JavaScript isolation, preventing style and script pollution across systems.
+- Sub-applications require no modifications; any web app can be embedded directly.
+
+#### iframe Drawbacks
+
+- Lost routing state: refreshing the page loses the iframe's internal URL state.
+- Severe DOM fragmentation: modals and overlays stay trapped inside the iframe and cannot cover the full viewport.
+- Awkward communication: cross-frame messaging is limited to serialized payloads via `postMessage`.
+- Slow blank-screen loading times, which are unacceptable for modern SPAs.
+
+These limitations led to dedicated micro-frontend frameworks:
+
+- [Mooa](https://link.juejin.cn?target=https%3A%2F%2Fwww.npmjs.com%2Fpackage%2Fmooa): an Angular-based micro-frontend framework.
+
+- [Single-Spa](https://link.juejin.cn?target=https%3A%2F%2Fwww.npmjs.com%2Fpackage%2Fsingle-spa): the earliest micro-frontend framework, supporting multiple frontend stacks.
+
+- [Qiankun](https://link.juejin.cn?target=https%3A%2F%2Fwww.npmjs.com%2Fpackage%2Fqiankun): an open-source micro-frontend framework from Alibaba built on Single-Spa.
+
+- [Icestark](https://link.juejin.cn?target=https%3A%2F%2Fwww.npmjs.com%2Fpackage%2Ficestark): Alibaba's Iceworks micro-frontend framework compatible with multiple frontend stacks.
+
+- [Ara Framework](https://link.juejin.cn?target=https%3A%2F%2Fwww.npmjs.com%2Fpackage%2Fhttps%3A%2F%2Fara-framework.github.io%2Fwebsite%2Fdocs%2Fquick-start): a micro-frontend framework extending server-side rendering.
+
+#### How Modern Micro-Frontend Frameworks Differ from iframes
+
+- HTML Entry integration rather than raw iframe embedding.
+- Style isolation so micro-apps do not clobber each other's CSS.
+- JavaScript sandboxing so global variables and event listeners do not collide across micro-apps.
+
+---
+
+### Summary
+
+**How are Monorepo and MicroService related?**
+
+> In theory, Monorepo and MicroService are orthogonal concepts, yet in practice they connect closely.
+
+> A Monorepo consolidates multiple projects into one repository, while MicroService splits one system into multiple standalone services.
+>
+> Wait, doesn't that sound contradictory? Not at all; they operate at completely different layers.
+
+Monorepo optimizes the **development phase**, while MicroService governs **production deployment and runtime architecture**.
+
+Because of that, Monorepo and MicroService coexist and complement each other well: MicroService decomposes a system into focused service units with clear responsibilities, while Monorepo centralizes management of those units to preserve consistency and clean dependency relationships.

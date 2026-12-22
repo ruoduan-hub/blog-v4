@@ -1,0 +1,193 @@
+---
+title: "Interview Notes: HTTP, Critical Rendering Path, and Frontend Fundamentals"
+date: '2018-11-17'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Interview recap covering what happens from typing a URL to page rendering (DNS resolution, TCP three-way handshake, HTTP request/response, reflow and repaint), the Critical Rendering Path, async vs. defer script loading, webpack build lifecycle, and browser storage comparisons.
+authors:
+  - default
+---
+
+# Interview Notes: HTTP
+
+The interview started with a brief self-introduction covering my work experience and core tech stack.
+
+## 1. Explain How a Browser Processes an HTTP Request
+
+> Right out of the gate with a heavy hitter. This question can go as shallow or as deep as you want, so I organized a structured answer below.
+
+### A Complete HTTP Request Lifecycle
+
+When we type `www.baidu.com` into a web browser's address bar and hit Enter, what actually happens?
+
+#### Overview of Steps
+
+1. Resolve `www.baidu.com` via DNS to obtain its corresponding IP address.
+
+2. Locate the target server using that IP and initiate the TCP three-way handshake.
+
+3. Once the TCP connection is established, send the HTTP request.
+
+4. The server responds to the HTTP request, and the browser receives the HTML code.
+
+5. The browser parses the HTML and requests referenced assets (such as JS, CSS, and images). It must obtain the HTML first before knowing which resources to fetch.
+
+6. The browser renders the page and displays it to the user.
+
+Notes:
+
+1. DNS resolution uses **recursive lookup**: check the DNS cache first -> if missing, query the root name server -> the root server directs queries down the hierarchy recursively until the IP is found and returned to the browser.
+
+2. Why is HTTP built on top of TCP? TCP is an end-to-end, reliable, connection-oriented transport protocol. Running HTTP over TCP frees the application layer from handling packet loss and transmission errors (TCP handles retransmission automatically).
+
+3. How does the browser render the page in the final step?
+
+   a: Parse the HTML to construct the DOM tree.
+
+   b: Parse the CSS to construct the render tree.
+
+   c: Parse and render incrementally.
+
+   d: JavaScript runs on a single thread and can mutate the DOM. Before a blocking script finishes executing, downloading subsequent resources may be pointless, so single-threaded JS execution blocks downstream parsing and resource fetches.
+
+## Now Let's Look Closer at Each Stage:
+
+##### 1. DNS Resolution
+
+a) First, the browser searches its own DNS cache (short TTL, roughly 1 minute, holding around 1,000 entries).
+
+b) If not found in browser cache, the browser checks the operating system's DNS cache.
+
+c) If still not found, it checks the local `hosts` file.
+
+d) If all three miss, it queries DNS servers recursively as illustrated below:
+
+![DNS resolution](/static/blog/面试-http/域名解析.png)
+
+##### 2. TCP Connection (Three-Way Handshake)
+
+After obtaining the IP address for the domain, the User-Agent (typically the browser) connects from a random ephemeral port (1024 &lt; port &lt; 65535) to port 80 of the server's web program (commonly `httpd` or `nginx`). The connection request (with the raw HTTP payload encapsulated layer by layer through the 4-layer TCP/IP model) travels across routers (outside a LAN), hits the server's NIC, enters the kernel's TCP/IP stack (which identifies the connection request and decapsulates layers one by one), may pass through the Netfilter firewall (a kernel module), and finally reaches the web server process to complete the TCP/IP connection.
+
+![tcpip](/static/blog/面试-http/tcpip.jpg)
+
+##### 3. Sending the HTTP Request Over the Established TCP Connection
+
+An HTTP request message has three parts: the request line, request headers, and request body.
+
+Request line: specifies the HTTP method, requested resource path, and HTTP protocol version (for example: `GET /books/java.html HTTP/1.1`).
+
+Request headers: describe the target host and client environment metadata.
+
+Note: worth highlighting is the `Connection` header. Setting **`Connection: keep-alive`** tells the server that the client does not want to tear down the TCP connection after this HTTP request, allowing subsequent HTTP requests to reuse the same TCP channel and save handshake overhead.
+
+Request body: used with methods such as `POST` and `PUT` to carry client data to the server (`GET` appends parameters to the URL query string instead).
+
+##### 4. Server Responds to HTTP Request and Browser Receives HTML
+
+An HTTP response also consists of three parts: status code, response headers, and response body (entity content).
+
+Status code: reports how the server handled the request.
+
+Common examples: `200` (OK), `302` (temporary redirect to another URL), `304` (use cached copy), `307` (temporary redirect / cache), `403` (resource exists, forbidden), `404` (resource not found on server), `500` (internal server error).
+
+Response headers: describe basic server metadata and instruct the client how to handle the payload.
+
+Entity body: the actual data returned by the server to the client.
+
+Note: static HTML files on disk are read by the web server (such as Nginx via file I/O) and then written into the HTTP response body.
+
+##### 5. Browser Parses HTML and Fetches Embedded Resources
+
+Once the browser receives the HTML file, it begins parsing the markup. Whenever it encounters static assets such as JS, CSS, or images, it issues requests to download them (using multiple concurrent connections, depending on the browser). Here `keep-alive` shines: a single TCP connection can fetch multiple assets. Requests are initiated in source order, though because assets vary in size and download concurrently, their completion and display order does not necessarily match source order.
+
+##### 6. Browser Renders the Page for the User
+
+Finally, the browser uses its internal rendering engine to combine the HTML and static assets into pixels on screen.
+
+Browsers **parse and render incrementally**. First the browser **parses HTML to build the DOM tree**, then **parses CSS to build the render tree**. Once the render tree is ready, the browser lays it out and paints it to the screen. Two key concepts come up here: **reflow** and **repaint**. Every DOM element exists as a box model whose position and dimensions must be computed, which is **reflow**. Once positions, sizes, colors, fonts, and other visual properties are determined, drawing the pixels is **repaint**. Initial page load inevitably triggers both reflow and repaint. Both operations are expensive, especially on mobile devices, and can cause jank and degrade UX, so we should minimize unnecessary reflows and repaints.
+
+JavaScript is parsed and executed by the browser's JS engine. Because JS is single-threaded and can alter DOM structure, executing synchronous JS blocks subsequent parsing and resource loading until it completes.
+
+##### With that, one full HTTP transaction is complete.
+
+#### Summary:
+
+**DNS Resolution --> TCP 3-Way Handshake --> Send HTTP Request Over TCP --> Server Responds with HTML --> Browser Parses HTML & Requests Assets (JS, CSS, Images) --> Browser Renders Page to User**
+
+> PS: I totally bombed this one in the interview, blanked on the low-level networking details, and went off-topic.
+
+### 2. What Happens During Page Loading, and Are `link` and `script` Tags Synchronous or Asynchronous?
+
+Between receiving an HTML document from the server and painting pixels onto the screen, the browser executes a sequence of steps known as the **Critical Rendering Path (CRP)**.
+
+Understanding `CRP` is directly actionable for optimizing web performance. `CRP` has 6 steps:
+
+1. Construct the DOM tree
+2. Construct the CSSOM tree
+3. Execute JavaScript
+4. Create the Render Tree
+5. Run Layout
+6. Paint the page
+
+![The 6 steps of the Critical Rendering Path](/static/blog/面试-http/CRP的6个步骤.webp)
+
+> For detailed steps, see &lt;https://www.jianshu.com/p/e53141edca6d>
+
+#### 2.1 Follow-Up: How Do You Make a `script` Tag Load Asynchronously?
+
+#### Key Takeaways:
+
+1. Putting `<script>` tags inside `<head>` means the browser must download, parse, and execute all of that JS before rendering page content. To avoid blocking first paint, scripts are conventionally placed at the end of `<body>`.
+
+2. `<script>` without `defer` or `async`: synchronous (blocking) mode. Both fetching and execution block HTML parsing, and scripts execute strictly in the order they appear.
+
+Synchronous mode (also called blocking mode) halts subsequent browser parsing until the current script finishes loading and running.
+
+3. `async` attribute: introduced in HTML5, applies only to external scripts, asynchronous loading.
+
+Scripts created dynamically via `document.createElement('script')` have `async` set to `true` by default.
+
+4. `defer` attribute: asynchronous loading for external scripts only. Execution is deferred until the entire HTML document has finished parsing; downloading does not block parsing, and multiple `defer` scripts preserve their document order of execution.
+
+Additional notes:
+
+Adding either `defer` or `async` tells the browser to download the external script asynchronously without pausing HTML parsing.
+
+The difference between `defer` and `async`: `defer` waits until the document has finished parsing (DOM fully built) before executing; `async` interrupts HTML parsing the moment the download finishes, executes immediately, and then resumes parsing. In short: `defer` means "execute after parsing," while `async` means "execute as soon as downloaded." Also, multiple `defer` scripts run in source order, whereas multiple `async` scripts have no guaranteed execution order.
+
+### 3. Explain Webpack's Execution Mechanism and Core Architecture
+
+- **Entry**: The starting point. Webpack begins building its dependency graph from the configured Entry (analogous to input).
+
+- **Module**: In webpack, everything is a module, with each module corresponding to a file. Starting from Entry, webpack recursively discovers every dependent module.
+
+- **Chunk**: A bundle of multiple modules combined together, used for code merging and code splitting.
+
+- **Loader**: A module transformer that converts raw module source into new output formats according to configured rules.
+
+- **Plugin**: Extensions that hook into specific lifecycle stages of webpack's build pipeline to alter build results or perform custom tasks.
+
+- **Output**: The final emitted bundle files produced after webpack finishes transforming and assembling chunks.
+
+> On startup, webpack begins at the module configured in Entry and recursively resolves every module it depends on. For each module found, webpack applies matching Loaders to transform its source and continues discovering nested dependencies. Modules are grouped by Entry, where an Entry plus all its transitive dependencies form a Chunk. Finally, webpack converts all Chunks into output files, invoking registered Plugins at the appropriate lifecycle hooks throughout the build.
+
+For full details, check the webpack documentation: &lt;https://webpack.docschina.org/>
+
+### 4. What Are the Differences Between `localStorage`, `sessionStorage`, and `cookies`?
+
+![cookies](/static/blog/面试-http/cookies.png)
+
+> Details: &lt;https://www.cnblogs.com/pengc/p/8714475.html>
+
+### 5. Pick One of Your Own Projects and Explain Why You Chose Library A Over Library B
+
+> Shared my personal perspective here; nothing trick-based, mostly a conversational check on engineering judgment and experience.
+
+### 6. Why Did I Start Learning TypeScript, and How Far Have I Gotten?
+
+> Talked through my motivation for picking up TypeScript, its industry trend, and my personal take. Since this is a study note, I won't expand on that discussion here.

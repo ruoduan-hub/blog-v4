@@ -1,0 +1,63 @@
+---
+title: "Click-Through Canvas Backgrounds Using CSS pointer-events"
+date: '2019-01-18'
+lang: en
+tags:
+  - Front-end
+categories:
+  - Frontend
+draft: false
+summary: >-
+  A quick CSS fix for when a full-screen background canvas intercepts clicks on links and buttons: add pointer-events: none, plus a reference summary of pointer-events syntax and a minimal HTML example.
+authors:
+  - default
+---
+
+## Background
+
+Recording a quick issue with an equally simple fix.
+
+When using a `<canvas>` element as a website's `body` background, if the `z-index` stacking order is not carefully configured, the canvas will intercept clicks on `<a>` links and buttons underneath it by default.
+
+Fix: add the CSS property `pointer-events: none` to the background canvas. You can apply it inline when creating the element or set it dynamically via JavaScript.
+
+## Syntax
+
+- `pointer-events: auto | none | visiblepainted | visiblefill | visiblestroke | visible | painted | fill | stroke | all`
+- Default value: `auto`
+- Values
+  - `auto`: Behaves the same as if `pointer-events` were unspecified. On SVG content, equivalent to `visiblepainted`.
+  - `none`: The element is never the target of pointer events. However, if a descendant element specifies another `pointer-events` value, pointer events can target that descendant, and event listeners on the parent will still fire during capture or bubbling.
+    All remaining values apply exclusively to SVG elements.
+
+> Notes:
+> Sets or retrieves under what circumstances an element can become the target of pointer events.
+> Using `pointer-events: none` to prevent an element from becoming the event target does not guarantee its event listeners will never run. If a child explicitly sets `pointer-events` to allow targeting, events targeting that child still propagate through the parent and trigger parent listeners accordingly. Mouse interactions over the parent outside any enabled child are ignored by both and pass straight through to whatever sits underneath.
+> The corresponding DOM script property is `pointerEvents`.
+
+## Quick Example
+
+```html
+<!DOCTYPE html>
+<html lang="zh-cmn-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <title>pointer-events CSS Reference Example</title>
+    <style>
+      a[href="http://example.com"] {
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <ul>
+      <li><a href="https://developer.mozilla.org/">MDN</a></li>
+      <li><a href="http://example.com">A link that cannot be clicked</a></li>
+    </ul>
+  </body>
+</html>
+```
+
+[Reference Link](https://www.css88.com/book/css/properties/user-interface/pointer-events.htm)
+
+## End

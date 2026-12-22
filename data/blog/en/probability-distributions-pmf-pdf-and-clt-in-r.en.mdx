@@ -1,0 +1,254 @@
+---
+title: 'Probability Distributions and Sampling Limit Theorems: PMF/PDF Derivations, Binomial-Poisson-Normal Families, and Monte Carlo Verification in R'
+date: '2026-07-28'
+lang: en
+tags:
+  - Statistics
+  - Probability
+  - R
+categories:
+  - Statistics
+images:
+  - /static/images/blog/clt-sampling-convergence.gif
+draft: false
+summary: >-
+  A systematic derivation of discrete PMF and continuous PDF axioms, expectation and variance of Binomial and Poisson distributions with time-window scaling, Normal Z-standardization, and R stats d/p/q/r interfaces alongside 1,000-run Monte Carlo simulations verifying the convergence boundaries of the Central Limit Theorem (CLT).
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **The fundamental divide between PMF and PDF**: For a discrete random variable, point probabilities $P(X=x)$ sum directly to 1 (including countably infinite sample spaces); for a continuous random variable, every point probability is identically 0, and probability must be computed via definite integration of the density function $f(x)$ over an interval.
+> - **Engineering intuition for Binomial and Poisson**: The Binomial distribution $B(n,p)$ models the count of successes across $n$ fixed independent trials, and computing "at least $k$ successes" strictly requires the complement $1 - P(X \le k-1)$; the Poisson distribution $\text{Pois}(\lambda)$ models rare events in a unit window, with variance equal to mean and $\lambda$ scaling linearly with the time or space window.
+> - **Normal standardization and scale invariance**: Mapping any Normal distribution to $N(0,1)$ via $Z = (X - \mu)/\sigma$ makes tail probabilities completely independent of original units (for example, the area below $\mu - \sigma$ is always about 15.87%).
+> - **The CLT transforms the sampling distribution, not the raw data**: Even when the underlying population is severely right-skewed, the distribution of the sample mean $\bar{X}_n$ narrows at rate $1/\sqrt{n}$ and converges toward Normal as $n$ grows, though it fails under tiny samples or infinite-variance heavy tails.
+
+When first learning probability theory, it is easy to blur "frequency histograms" and "probability density curves" together. I once ran `dnorm(0, mean = 0, sd = 0.1)` in R and stared at `3.989423` on the screen: how could a probability be greater than 1? Only after walking back through the derivations of Probability Mass Functions (PMF) and Probability Density Functions (PDF) from a measure-theoretic intuition did the entire pipeline click into place, from individual random variables to sampling distributions and the Central Limit Theorem (CLT).
+
+Starting from the probability axioms, this note connects the core derivations of discrete and continuous distribution families, R's unified `d/p/q/r` interface, Monte Carlo verification of the CLT, and stratified data exploration into one cohesive engineering map.
+
+## Discrete Random Variables and PMF Axioms: Finite vs. Countably Infinite
+
+A random variable is fundamentally a function mapping outcomes in a sample space onto the real line. When all possible values of $X$ form a finite or countably infinite set, $X$ is a **discrete random variable**. Its probability assignment is described by a Probability Mass Function (PMF) $P(X = x)$, which must satisfy two core axioms (Wasserman, 2004):
+
+$$0 \le P(X = x) \le 1 \quad \forall x, \qquad \sum_{x} P(X = x) = 1$$
+
+![Discrete and continuous probability distribution family selection and parameter map](/static/images/blog/svg-st-02-prob-distributions.svg)
+
+Note that a discrete sample space does not have to be finite. Consider flipping a fair coin repeatedly and counting the number of tails $k \in \{0, 1, 2, \dots\}$ before the first head appears. Its PMF follows a Geometric distribution $P(X = k) = \left(\frac{1}{2}\right)^{k+1}$. Although $k$ can be any arbitrarily large natural number, the geometric series sum still satisfies the normalization axiom exactly:
+
+$$\sum_{k=0}^{\infty} \left(\frac{1}{2}\right)^{k+1} = \frac{1/2}{1 - 1/2} = 1$$
+
+Once the PMF is specified, a discrete random variable's expectation (theoretical long-run mean) and variance (theoretical spread) are uniquely determined as weighted sums:
+
+$$E(X) = \mu = \sum_{x} x \, P(X = x), \qquad \text{Var}(X) = E\left[(X - \mu)^2\right] = \sum_{x} (x - \mu)^2 P(X = x) = E(X^2) - [E(X)]^2$$
+
+The final identity $\text{Var}(X) = E(X^2) - [E(X)]^2$ is convenient in analytical derivations, but in floating-point computation it can trigger catastrophic cancellation when the mean is very large relative to the variance. Numerical libraries therefore prefer Welford's online algorithm or centered two-pass formulas.
+
+## Binomial and Poisson Distributions: Deriving Moments and Avoiding Boundary Pitfalls
+
+Within the discrete family, the two workhorses in engineering practice are the Binomial and Poisson distributions. The first models success counts over a fixed number of trials; the second models rare event counts over an open time or space window.
+
+### Generative Conditions and the Complement Trap in $B(n, p)$
+
+When an experiment meets four conditions (fixed number of trials $n$, binary success/failure outcome per trial, independence across trials, and constant single-trial success probability $p$), the total success count $X \sim B(n, p)$ has PMF:
+
+$$P(X = x) = \binom{n}{x} p^x (1 - p)^{n - x}, \quad x \in \{0, 1, \dots, n\}$$
+
+Evaluating $\sum x \binom{n}{x} p^x (1-p)^{n-x}$ directly is tedious, but decomposing $X$ into indicator random variables makes the proof immediate: write $X = \sum_{i=1}^{n} I_i$, where each $I_i \sim \text{Bernoulli}(p)$ independently, with $E(I_i) = p$ and $\text{Var}(I_i) = p(1 - p)$. By linearity of expectation and additivity of variance for independent variables:
+
+$$E(X) = \sum_{i=1}^{n} E(I_i) = np, \qquad \text{Var}(X) = \sum_{i=1}^{n} \text{Var}(I_i) = np(1 - p)$$
+
+When computing "at least $k$ successes", i.e. $P(X \ge k)$, in R, a frequent beginner mistake is writing `1 - pbinom(k, n, p)` or `pbinom(k, n, p, lower.tail = FALSE)`. Because `pbinom(q, ...)` computes the inclusive probability $P(X \le q)$, its complement is strictly greater: $P(X > q)$. Since a discrete variable carries nonzero mass at $q = k$, the exact complement rule is:
+
+$$P(X \ge k) = 1 - P(X \le k - 1)$$
+
+The corresponding R call must be `pbinom(k - 1, size = n, prob = p, lower.tail = FALSE)`. Omitting that `- 1` creates a large error whenever $n$ is small or $k$ sits near the peak of the distribution.
+
+### Poisson Distribution $\text{Pois}(\lambda)$: From the Binomial Limit to Window Scaling
+
+When the trial count $n \to \infty$, single-trial probability $p \to 0$, and expected count $np = \lambda$ stays constant, the Binomial distribution converges in the limit to the Poisson distribution $\text{Pois}(\lambda)$. Walking through this limit shows directly why independent rare event counts follow a Poisson law.
+
+Substitute $p = \lambda / n$ into the Binomial PMF:
+
+$$P(X = r) = \frac{n(n-1)\cdots(n-r+1)}{r!} \left(\frac{\lambda}{n}\right)^r \left(1 - \frac{\lambda}{n}\right)^{n-r}$$
+
+Distribute $n^r$ across the $r$ factors in the numerator and split the exponent:
+
+$$P(X = r) = \frac{\lambda^r}{r!} \cdot \underbrace{1 \cdot \left(1 - \frac{1}{n}\right)\cdots\left(1 - \frac{r-1}{n}\right)}_{\to 1} \cdot \underbrace{\left(1 - \frac{\lambda}{n}\right)^n}_{\to e^{-\lambda}} \cdot \underbrace{\left(1 - \frac{\lambda}{n}\right)^{-r}}_{\to 1}$$
+
+Taking $n \to \infty$ immediately yields the Poisson PMF:
+
+$$P(X = r) = \frac{e^{-\lambda}\lambda^r}{r!}, \quad r = 0, 1, 2, \dots$$
+
+Next, consider the Poisson distribution's signature property: **expectation and variance are strictly equal**, $E(X) = \text{Var}(X) = \lambda$. Using the Taylor series $e^\lambda = \sum_{k=0}^\infty \frac{\lambda^k}{k!}$, we compute the expectation directly:
+
+$$E(X) = \sum_{r=1}^{\infty} r \frac{e^{-\lambda}\lambda^r}{r!} = \lambda e^{-\lambda} \sum_{r=1}^{\infty} \frac{\lambda^{r-1}}{(r-1)!} = \lambda e^{-\lambda} e^\lambda = \lambda$$
+
+Similarly, from the falling factorial moment $E[X(X-1)] = \lambda^2$, we immediately obtain $\text{Var}(X) = E[X(X-1)] + E(X) - [E(X)]^2 = \lambda^2 + \lambda - \lambda^2 = \lambda$. In empirical modeling, this equality serves as a fast diagnostic for Poisson regression: if sample variance greatly exceeds sample mean (for instance, user click counts or insurance claims with many zeros and heavy outliers), **overdispersion** is present. Forcing a Poisson model will severely underestimate standard errors, and you should switch to a Negative Binomial distribution instead.
+
+Another highly practical engineering property is **linear additivity and scaling of $\lambda$**: if a server triggers an average of $\lambda_1 = 2.4$ alerts per hour independently and uniformly over time (no burst clustering), then the total alerts over 5 consecutive hours follow $\text{Pois}(5 \times 2.4) = \text{Pois}(12)$. Conversely, if 6 requests arrive per 10 minutes on average, single-minute arrivals follow $\text{Pois}(0.6)$. Moreover, if two independent request streams follow $\text{Pois}(\lambda_A)$ and $\text{Pois}(\lambda_B)$, their merged stream strictly follows $\text{Pois}(\lambda_A + \lambda_B)$. This reproductive property makes the Poisson process the foundation of queueing theory and gateway capacity planning.
+
+### When Can a Normal Distribution Approximate a Binomial? Continuity Correction Explained
+
+Before modern computers, evaluating binomial coefficients for $n = 1000$ was painful, so statisticians routinely approximated $B(n, p)$ with $N(np, np(1-p))$. The approximation remains theoretically instructive, provided both empirical conditions hold: $np \ge 10$ and $n(1-p) \ge 10$ (ensuring the distribution is not pressed against $0$ or $n$ with heavy skew). When approximating discrete bars with a continuous curve, you also apply a **$\pm 0.5$ continuity correction**: to approximate $P(X \le k)$, evaluate $P(Y \le k + 0.5)$ under the Normal curve so that the entire unit-width bar $[k - 0.5, k + 0.5]$ centered at integer $k$ is captured. Of course, in R today `pbinom()` computes exact probabilities in milliseconds, so there is no reason to trade away exactness to save compute.
+
+## Continuous Random Variables, PDF Integral Axioms, and Normal Z-Standardization
+
+For continuous random variables (such as API latency, blood pressure, or component lifetime), the sample space is an uncountable real interval; assigning positive probability to every single point would cause the total probability to diverge. Continuous distributions therefore use a Probability Density Function (PDF) $f(x)$ to describe local probability concentration, satisfying:
+
+$$f(x) \ge 0 \quad \forall x \in \mathbb{R}, \qquad \int_{-\infty}^{\infty} f(x)\,dx = 1$$
+
+Interval probabilities are given by definite integral areas: $P(a \le X \le b) = \int_{a}^{b} f(x)\,dx$. Two counterintuitive corollaries follow immediately and must become second nature:
+
+1. **Point probabilities are always zero**: $P(X = c) = \int_{c}^{c} f(x)\,dx = 0$. Therefore, in continuous distributions $P(X \le c)$ and $P(X < c)$ are identical, with no `- 1` boundary adjustment required.
+2. **Density values $f(x)$ can exceed 1**: As long as the total area under the curve integrates to 1, density height over a very narrow interval can easily surpass 1 (such as `dnorm(0, 0, 0.1) = 3.989` from the opening example).
+
+Expectation and variance extend naturally from sums to Riemann integrals:
+
+$$E(X) = \int_{-\infty}^{\infty} x f(x)\,dx, \qquad \text{Var}(X) = \int_{-\infty}^{\infty} (x - \mu)^2 f(x)\,dx$$
+
+### Normal Distribution $N(\mu, \sigma^2)$ and Scale Invariance
+
+The Gaussian Normal distribution sits at the center of classical statistical inference, with PDF:
+
+$$f(x \mid \mu, \sigma^2) = \frac{1}{\sigma\sqrt{2\pi}} \exp\left(-\frac{(x - \mu)^2}{2\sigma^2}\right)$$
+
+It is strictly symmetric and unimodal around $\mu$, with both tails approaching 0 asymptotically as $x \to \pm\infty$ without ever touching the axis. Because the Normal PDF has no elementary antiderivative, computation maps any Normal variable to the **Standard Normal distribution** $Z \sim N(0, 1)$ via linear standardization:
+
+$$Z = \frac{X - \mu}{\sigma}$$
+
+This transformation yields clean **scale invariance**: whether the underlying metric is measured in millimeters, milliseconds, or dollars, any Normal variable places about 68.27% of its mass inside $[\mu - \sigma, \mu + \sigma]$, about 15.87% in the left tail below $\mu - \sigma$, and 95% inside $[\mu - 1.96\sigma, \mu + 1.96\sigma]$.
+
+Below is a quick-reference matrix of the core distribution families in R's `stats` package (R Core Team):
+
+| Distribution | Type | Mean $E(X)$ | Variance $\text{Var}(X)$ | R Function Quartet (`d/p/q/r`) |
+| :--- | :--- | :--- | :--- | :--- |
+| Binomial $B(n, p)$ | Discrete | $np$ | $np(1-p)$ | `dbinom`, `pbinom`, `qbinom`, `rbinom` |
+| Poisson $\text{Pois}(\lambda)$ | Discrete | $\lambda$ | $\lambda$ | `dpois`, `ppois`, `qpois`, `rpois` |
+| Exponential $\text{Exp}(\lambda)$ | Continuous | $1/\lambda$ | $1/\lambda^2$ | `dexp`, `pexp`, `qexp`, `rexp` |
+| Normal $N(\mu, \sigma^2)$ | Continuous | $\mu$ | $\sigma^2$ | `dnorm`, `pnorm`, `qnorm`, `rnorm` |
+| Student's t $t(\nu)$ | Continuous | $0$ ($\nu > 1$) | $\frac{\nu}{\nu - 2}$ ($\nu > 2$) | `dt`, `pt`, `qt`, `rt` |
+| Chi-Squared $\chi^2(\nu)$ | Continuous | $\nu$ | $2\nu$ | `dchisq`, `pchisq`, `qchisq`, `rchisq` |
+
+## How the Central Limit Theorem (CLT) Drives Skewed Sample Means to Normality
+
+Real-world metrics (income, page load times, order totals) are rarely Normal. Why, then, do confidence intervals and hypothesis tests rooted in the Normal distribution work so broadly? The mathematical foundation is the **Central Limit Theorem (CLT)**.
+
+Let $X_1, X_2, \dots, X_n$ be independent and identically distributed draws from any population with finite mean $\mu$ and finite variance $\sigma^2 > 0$. As $n$ grows sufficiently large, the standardized sample mean $\bar{X}_n = \frac{1}{n}\sum_{i=1}^{n} X_i$ converges in distribution to the Standard Normal (Wasserman, 2004; Çetinkaya-Rundel & Hardin, 2024):
+
+$$\frac{\bar{X}_n - \mu}{\sigma / \sqrt{n}} \xrightarrow{d} N(0, 1)$$
+
+Equivalently, $\bar{X}_n \approx N\left(\mu, \frac{\sigma^2}{n}\right)$, where the standard deviation of this sampling distribution is the **Standard Error**: $\text{SE} = \frac{\sigma}{\sqrt{n}}$.
+
+![Central Limit Theorem Monte Carlo sampling convergence animation](/static/images/blog/clt-sampling-convergence.gif)
+
+The animated simulation above highlights two core CLT behaviors:
+
+1. **The raw population shape never changes; the sampling distribution of $\bar{X}_n$ does**: Even when the underlying population is a heavily right-skewed Exponential or flat Uniform distribution, increasing sample size $n$ causes the histogram of repeated sample means $\bar{X}_n$ to straighten, symmetrize, and match the Normal bell curve.
+2. **Convergence follows the square-root law ($1/\sqrt{n}$)**: Cutting the standard error of an estimator in half does not require doubling the sample size; it requires **quadrupling** $n$! This is one of the most frequently underestimated cost laws in experiment budgeting.
+
+### Where Are the Failure Boundaries of the CLT?
+
+Blindly trusting the rule of thumb "$n \ge 30$ is always enough" breaks down quickly in production. Always verify three failure conditions:
+
+- **Slow convergence under extreme skew**: If population skewness exceeds 10 (such as heavily top-concentrated live-stream gifting amounts), the sampling distribution at $n = 30$ remains noticeably right-skewed and often needs $n > 200$ or even thousands to stabilize.
+- **Heavy-tailed distributions with infinite variance**: For the Cauchy distribution or Pareto distributions with tail index $\alpha \le 2$, the second moment diverges, the classical CLT completely fails, and the sample mean never converges.
+- **Non-independent observations**: Time-series autocorrelation or clustered sampling (one user generating many log events) violates independence, making the true standard error much larger than $\sigma / \sqrt{n}$.
+
+## Hands-On in R: `d/p/q/r` Calculations, CLT Simulation, and Stratified Exploration
+
+The complete R script below integrates three practical workflows: first, computing probabilities and plotting curves with `dbinom`/`pbinom`/`dpois`/`pnorm` and `curve()`; second, running a 1,000-replication Monte Carlo check of CLT convergence alongside a Law of Large Numbers cumulative mean trace (`cumsum()`); and third, applying `ggplot2` to the built-in `Titanic` dataset faceted by `Sex + Class` to demonstrate how discrete conditional probability translates directly into stratified EDA.
+
+```r
+# ============================================================
+# 1. R stats d/p/q/r probability calculations and curve plotting
+# ============================================================
+# (a) Binomial: 20 independent requests, timeout rate p = 0.1; exact 3 vs at least 3
+p_exact_3   <- dbinom(3, size = 20, prob = 0.1)
+p_atleast_3 <- pbinom(2, size = 20, prob = 0.1, lower.tail = FALSE)  # complement uses k-1 = 2
+c(exact_3 = round(p_exact_3, 4), atleast_3 = round(p_atleast_3, 4))
+
+# (b) Poisson: mean 1.5 faults/hour; probability of at most 4 faults in 4 hours (lambda = 6)
+ppois(4, lambda = 1.5 * 4)
+
+# (c) Normal & Z-standardization: verify P(X < mu - sigma) is always ~15.87%
+c(
+  standard_norm = pnorm(-1),
+  custom_norm   = pnorm(85, mean = 100, sd = 15)
+)
+
+# Plot Standard Normal PDF with curve() and mark 95% interval cutoffs +-1.96
+curve(dnorm(x), from = -4, to = 4, lwd = 2, col = "#2563eb",
+      main = "Standard Normal PDF N(0, 1)", xlab = "Z", ylab = "Density")
+abline(v = qnorm(c(0.025, 0.975)), col = "#dc2626", lty = 2, lwd = 1.5)
+
+# ============================================================
+# 2. Law of Large Numbers trace + 1,000-rep Monte Carlo CLT verification
+# ============================================================
+set.seed(2026)
+
+# Roll a fair die 2,000 times and watch cumsum() converge toward 3.5
+rolls <- sample(1:6, size = 2000, replace = TRUE)
+running_mean <- cumsum(rolls) / seq_along(rolls)
+tail(running_mean, 5)
+
+# Sample from heavily right-skewed Exp(rate = 1) for n = 5, 30, 100
+clt_check <- function(n, reps = 1000, rate = 1) {
+  means <- replicate(reps, mean(rexp(n, rate = rate)))
+  z <- (means - mean(means)) / sd(means)
+  c(
+    n = n,
+    mean_of_means  = mean(means),
+    empirical_se   = sd(means),
+    theoretical_se = (1 / rate) / sqrt(n),
+    skewness       = mean(z^3)
+  )
+}
+round(do.call(rbind, lapply(c(5, 30, 100), clt_check)), 4)
+
+# ============================================================
+# 3. Stratified conditional probability exploration: Titanic by Sex and Class
+# ============================================================
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  library(ggplot2)
+  titanic_df <- as.data.frame(Titanic)
+
+  ggplot(titanic_df, aes(x = Survived, y = Freq, fill = Survived)) +
+    geom_col(width = 0.65) +
+    facet_wrap(~ Sex + Class, scales = "free_y") +
+    scale_fill_manual(values = c("No" = "#64748b", "Yes" = "#0ea5e9")) +
+    labs(
+      title = "Stratified Survival Counts by Sex and Cabin Class",
+      subtitle = "Conditional distributions reveal stark structural differences hidden in global totals",
+      x = "Survival Outcome",
+      y = "Passenger Count"
+    ) +
+    theme_minimal(base_size = 11) +
+    theme(legend.position = "none")
+}
+```
+
+Inspecting the `clt_check` table from Part 2 shows the transition clearly: the theoretical skewness of an Exponential distribution is 2, yet the skewness of the sample mean drops to roughly 0.85 at $n = 5$, 0.35 at $n = 30$, and below 0.20 at $n = 100$, while empirical standard errors match $1/\sqrt{n}$ to three decimal places. In Part 3, faceting `Titanic` by `Sex + Class` immediately reveals dramatic differences in conditional survival probabilities across subgroups, showing how discrete probability thinking drives stratified data exploration.
+
+## Engineering Selection Guide: Mapping Business Metrics to the Right Distribution
+
+In applied modeling, the biggest obstacle is rarely forgetting a formula; it is looking at a business metric and picking the wrong probability family. Below is a quick diagnostic checklist covering the five most common engineering signals:
+
+| Observed Data Pattern | Candidate Distribution | Core Diagnostic Checks | Common Mismatch Pitfall |
+| :--- | :--- | :--- | :--- |
+| Success count in $n$ fixed trials (conversion rate, yield) | Binomial $B(n, p)$ | Trials are independent with constant $p$ | Repeated exposures for the same user break independence and understate variance |
+| Event count per unit time/space (errors, orders) | Poisson $\text{Pois}(\lambda)$ | Rare independent events with sample variance $\approx$ sample mean | Cascading burst failures yield variance >> mean (switch to Negative Binomial) |
+| Waiting time between two independent events | Exponential $\text{Exp}(\lambda)$ | Memoryless property, monotonically right-skewed | Hardware with wear-out aging should use the Weibull distribution instead |
+| Continuous measurement summing many small independent errors | Normal $N(\mu, \sigma^2)$ | Symmetric unimodal shape with no physical zero boundary | Fitting Normal to positive right-skewed latency yields negative lower bounds |
+| Multiplicative growth processes (salary, housing prices, latency) | Log-Normal (`lnorm`) | `log(x)` straightens tightly along the Q-Q reference line | Computing raw-scale mean and SD breaks alert thresholds |
+
+The core value of this mapping is forcing you to reason from the **Data Generating Process (DGP)**: ask first whether the number was counted, measured additively, or generated multiplicatively, then pick the family. Downstream parameter estimation and hypothesis testing will then fit together cleanly.
+
+## References
+
+1. Wasserman, L. (2004). *All of Statistics: A Concise Course in Statistical Inference*. Springer. https://doi.org/10.1007/978-0-387-21736-9
+2. Çetinkaya-Rundel, M., & Hardin, J. (2024). *Introduction to Modern Statistics* (2nd ed.). OpenIntro. https://openintro-ims.netlify.app/
+3. R Core Team. *Distributions in the stats package* (R Reference Manual). https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Distributions.html
+4. NIST/SEMATECH (2012). *e-Handbook of Statistical Methods*, Section 1.3.6: Probability Distributions. https://www.itl.nist.gov/div898/handbook/
+5. NIST/SEMATECH (2012). *e-Handbook of Statistical Methods*, Section 1.3.3.22: Probability Plot. https://www.itl.nist.gov/div898/handbook/eda/section3/eda3322.htm

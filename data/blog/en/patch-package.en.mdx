@@ -1,0 +1,99 @@
+---
+title: 'Patching npm Packages Cleanly with patch-package'
+date: '2022-10-20'
+lang: en
+tags:
+  - Front-end
+categories:
+  - Front-end
+draft: false
+summary: >-
+  How to safely customize third-party npm dependencies with patch-package when waiting for upstream PR reviews is too slow, covering Yarn's postinstall-postinstall caveat, generating patch diffs, version pinning, and alternative workarounds.
+authors:
+  - default
+---
+
+## Patching npm Packages Cleanly with `patch-package`
+
+![patch-package-png](https://s2.loli.net/2022/10/20/dpwK7A4IWeOm2Jv.png)
+
+## Background
+> Sometimes an `npm` package is missing a feature or has a bug you need fixed immediately.
+> While you can open an issue or submit a PR upstream, open-source review cycles can take a while. `patch-package` lets you ship the fix right away without waiting.
+
+- There are other ways to work around this, of course, but compared to the alternatives, `patch-package` is usually the cleanest choice.
+
+## Installation
+
+```shell
+    npm i patch-package -D
+    
+    or
+    
+    yarn add patch-package postinstall-postinstall  -D
+```
+
+> P.S. Watch out for one gotcha with Yarn: you also need `postinstall-postinstall`. See [Why use postinstall-postinstall with Yarn](https://github.com/ds300/patch-package#why-use-postinstall-postinstall-with-yarn).
+
+In short, `patch-package` applies diffs to dependency source files when packages are installed or removed. npm runs `postinstall` on both install and uninstall, whereas Yarn only runs it on install; adding `postinstall-postinstall` ensures patches stay consistent after `yarn remove` as well.
+
+## Building and Generating the Patch
+> Using `antd` as an example:
+
+First, fork the `antd` repository locally, make your source edits, and run the unit tests.
+
+- Wait for the build via `yarn build`
+
+![file-dev](https://s2.loli.net/2022/10/20/QxOihNqeA7Fy3YE.jpg)
+
+Copy the compiled module files into the corresponding package inside `node_modules`.
+
+- Generate the patch file:
+
+```
+yarn patch-package package-name (name of the modified package)
+
+or
+
+npx patch-package package-name (npm > 5.2)
+```
+
+A `patches/` directory will appear at the project root containing a git-diff-style patch file:
+
+![diff-png](https://s2.loli.net/2022/10/20/b1nPQUwGyhEWVS9.jpg)
+
+- Add a script in `package.json`:
+
+```
+    "patchinstall": "patch-package"
+```
+
+Now running `patchinstall` after installing dependencies automatically applies your diff onto the target package.
+
+Commit the `patches/` directory to Git as usual.
+
+> Going forward, teammates simply run `patchinstall` after installing dependencies to get the exact same fix.
+
+**Note:**
+
+> `patch-package` ties each patch to a specific package version, so pin the patched dependency to an exact version in `package.json`.
+
+### Alternatives
+> Other approaches worth knowing:
+
+1. Copying the entire package
+
+- Copy the package source directly into your project and import it locally.
+- Or copy the package and publish your custom build to a private npm registry.
+
+2. Overriding imports
+
+- Remap specific paths using `webpack alias`:
+
+```
+resolve: { alias: { 'antd-mobile/calendar': path.resolve(__dirname, './patched/calendar/*'), } }
+```
+
+---
+
+All of these achieve a similar outcome, with different maintenance trade-offs.

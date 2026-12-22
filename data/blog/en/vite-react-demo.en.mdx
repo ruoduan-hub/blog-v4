@@ -1,0 +1,232 @@
+---
+title: 'Notes: First Look at Vite 2 + React'
+date: '2021-03-23'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Hands-on notes exploring Vite 2 with the React TypeScript template: scaffolding with @vitejs/app, configuring Ant Design with Less and on-demand style imports, setting up path aliases in Vite and tsconfig, and wiring React Router with a basic Layout.
+authors:
+  - default
+---
+
+## This Is Vite
+> Vite serves source code over native ESM, effectively letting the browser take over part of the bundler's job: Vite only transforms and serves source modules on demand when the browser requests them. Code behind conditional dynamic imports is processed only if actually used on the current screen.
+
+[Original Post](https://www.ruoduan.cn/vite-react-demo/)
+
+[Vite Documentation](https://cn.vitejs.dev/)
+
+## Scaffolding as Usual
+
+```js
+yarn create @vitejs/app
+```
+
+- Follow the prompts. I chose the `react-ts` template here.
+
+```js
+Supported template presets include:
+
+vanilla
+vue
+vue-ts
+react
+react-ts
+preact
+preact-ts
+lit-element
+lit-element-ts
+svelte
+svelte-ts
+
+See @vitejs/create-app for more details on each template
+```
+
+- Once scaffolded, install dependencies with `yarn`.
+
+- Run `yarn dev`.
+
+- The starter demo is now up and running.
+
+## Configuration File
+> `vite.config.ts`
+
+- First, let's set up `less` and install `antd`:
+
+```shell
+yarn add antd
+
+```
+
+- Drop a component into `App.tsx` to verify:
+
+```js
+import { DatePicker } from ‘antd’;
+
+```
+
+### Automatic Component Style Import Plugin
+
+- Install `less`:
+
+```js
+yarn add -D less
+```
+
+- At this point styles are not loaded yet, so just like in `webpack`, we need to wire up style imports.
+
+- With Vite, a plugin handles it cleanly:
+
+`yarn add -D @vitejs/plugin-react-refresh`
+
+` import reactRefresh from '@vitejs/plugin-react-refresh' `
+
+- `vite.config.ts`:
+
+```js
+
+plugins: [
+    reactRefresh(),
+    vitePluginImp({
+      libList: [
+        {
+          libName: "antd",
+          style: (name) => `antd/lib/${name}/style/index.less`,
+        },
+      ],
+    })
+  ],
+  css: {
+    preprocessorOptions: {
+      less: {
+        // Enable inline JavaScript in Less
+        javascriptEnabled: true,
+      }
+    }
+  },
+
+```
+
+### Path Alias Configuration
+
+```js
+import path from 'path
+```
+
+```js
+resolve: {
+    alias: [
+      {
+        find: /^~/,
+        replacement: path.resolve(__dirname, "src"),
+      },
+    ],
+  },
+```
+
+### TypeScript Alias Configuration
+
+> Configure `baseUrl` and `paths`:
+
+```json
+{
+  "compilerOptions": {
+    "baseUrl": "./",
+    "paths": {
+      "~/*": ["src/*"]
+    },
+    
+   ...
+   
+  },
+  "include": ["./src"]
+}
+
+
+```
+
+- Now the Ant Design button on the page renders with its styles properly applied:
+
+<img src="https://i.loli.net/2021/09/15/aDgMb1OtRQFnm5W.jpg" alt="demo-app" data-zoom="50" />
+
+## Installing react-router
+> Next, let's install `react-router` and wire up a simple `Layout` to run a quick demo.
+
+```shell
+yarn add react-router-dom
+```
+
+### `touch index.tsx`
+
+```js
+import React from "react";
+import { BrowserRouter as Router, Switch, Route, Link } from "react-router-dom";
+
+import Layout from "./Layout/Layout";
+
+import App from "~/views/App";
+import Home from "~/views/Home";
+
+interface Props {}
+
+const Index: React.FC<Props> = () => {
+  return (
+    <Router>
+      <Layout>
+        <Switch>
+          <Route path="/app">
+            <App />
+          </Route>
+          <Route path="/home">
+            <Home />
+          </Route>
+        </Switch>
+      </Layout>
+    </Router>
+  );
+};
+
+export default Index;
+
+```
+
+### `touch Layout.tsx`
+
+```js
+import React from "react";
+import { Menu } from "antd";
+import { Link } from "react-router-dom";
+
+interface Props {}
+
+const Layout: React.FC<Props> = ({ children }) => {
+  console.log();
+  return (
+    <div>
+      <Menu mode="horizontal">
+        <Menu.Item key="App">
+          <Link to="/app">App</Link>
+        </Menu.Item>
+        <Menu.Item key="Home">
+          <Link to="/home">Home</Link>
+        </Menu.Item>
+      </Menu>
+
+      <div style={{ margin: "20px 0" }}>{children}</div>
+    </div>
+  );
+};
+
+export default Layout;
+
+```
+
+- With that, the demo is complete:
+
+<img src="https://i.loli.net/2021/09/15/MFIDozpZK4ShnYC.jpg" alt="demo" data-zoom="50" />
+
+> [Demo Source Code](https://github.com/Chad97/vite-react-demo)

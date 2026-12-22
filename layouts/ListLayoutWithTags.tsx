@@ -1,11 +1,19 @@
 import { slug } from 'github-slugger'
 import { formatDate } from '@/lib/content/format-date.mjs'
 import { normalizeTagParam } from '@/lib/content/tag-routes.mjs'
+import { getTagCountsByLocale } from '@/lib/content/locale-posts'
 import { CoreContent } from '@/lib/content/types'
 import type { Blog } from 'contentlayer/generated'
 import Link from '@/components/Link'
 import Tag from '@/components/Tag'
-import siteMetadata from '@/data/siteMetadata'
+import {
+  defaultLocale,
+  getIntlLocale,
+  localePath,
+  stripLocalePrefix,
+  type Locale,
+} from 'i18n/config'
+import { getDictionarySync } from 'i18n/get-dictionary'
 import tagData from 'app/tag-data.json'
 
 export interface PaginationProps {
@@ -20,20 +28,32 @@ export interface ListLayoutProps {
   currentPath: string
   currentTag?: string
   pagination?: PaginationProps
+  locale?: Locale
 }
 
-function Pagination({ totalPages, currentPage, basePath }: PaginationProps) {
+function Pagination({
+  totalPages,
+  currentPage,
+  basePath,
+  locale = defaultLocale,
+}: PaginationProps & { locale?: Locale }) {
+  const dict = getDictionarySync(locale)
   const cleanBasePath = basePath.replace(/^\/+|\/+$/g, '')
   const prevPage = currentPage - 1 > 0
   const nextPage = currentPage + 1 <= totalPages
 
-  const prevHref =
-    currentPage - 1 === 1 ? `/${cleanBasePath}` : `/${cleanBasePath}/page/${currentPage - 1}`
-  const nextHref = `/${cleanBasePath}/page/${currentPage + 1}`
+  const prevHref = localePath(
+    currentPage - 1 === 1 ? `/${cleanBasePath}` : `/${cleanBasePath}/page/${currentPage - 1}`,
+    locale
+  )
+  const nextHref = localePath(`/${cleanBasePath}/page/${currentPage + 1}`, locale)
+  const pageStatus = dict.blog.pageStatusTemplate
+    .replace('{current}', String(currentPage).padStart(2, '0'))
+    .replace('{total}', String(totalPages).padStart(2, '0'))
 
   return (
     <nav
-      aria-label="分页导航"
+      aria-label={dict.blog.paginationAriaLabel}
       className="mt-6 flex items-center justify-between border-t border-[#DFDFDA] pt-6 pb-8 text-sm dark:border-[#23262D]"
     >
       {prevPage ? (
@@ -42,19 +62,19 @@ function Pagination({ totalPages, currentPage, basePath }: PaginationProps) {
           rel="prev"
           className="hover:border-primary-600 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 inline-flex h-9 items-center rounded-none border border-[#C5C6C0] bg-[#FDFDFC] px-3.5 font-medium text-gray-900 transition-colors active:scale-[0.98] dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-100"
         >
-          ← 上一页
+          {dict.blog.prevPage}
         </Link>
       ) : (
         <span
           aria-disabled="true"
           className="inline-flex h-9 items-center rounded-none border border-[#DFDFDA] bg-[#ECECE8]/70 px-3.5 font-medium text-gray-500 select-none dark:border-[#23262D] dark:bg-[#0B0C0E]/70 dark:text-gray-500"
         >
-          ← 上一页
+          {dict.blog.prevPage}
         </span>
       )}
 
       <span className="font-mono text-xs font-medium tracking-wider text-gray-600 uppercase tabular-nums dark:text-gray-400">
-        {`PAGE ${String(currentPage).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')}`}
+        {pageStatus}
       </span>
 
       {nextPage ? (
@@ -63,14 +83,14 @@ function Pagination({ totalPages, currentPage, basePath }: PaginationProps) {
           rel="next"
           className="hover:border-primary-600 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 inline-flex h-9 items-center rounded-none border border-[#C5C6C0] bg-[#FDFDFC] px-3.5 font-medium text-gray-900 transition-colors active:scale-[0.98] dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-100"
         >
-          下一页 →
+          {dict.blog.nextPage}
         </Link>
       ) : (
         <span
           aria-disabled="true"
           className="inline-flex h-9 items-center rounded-none border border-[#DFDFDA] bg-[#ECECE8]/70 px-3.5 font-medium text-gray-500 select-none dark:border-[#23262D] dark:bg-[#0B0C0E]/70 dark:text-gray-500"
         >
-          下一页 →
+          {dict.blog.nextPage}
         </span>
       )}
     </nav>
@@ -83,12 +103,16 @@ export default function ListLayoutWithTags({
   currentPath,
   currentTag,
   pagination,
+  locale = defaultLocale,
 }: ListLayoutProps) {
-  const tagCounts = tagData as Record<string, number>
+  const dict = getDictionarySync(locale)
+  const intlLocale = getIntlLocale(locale)
+  const tagCounts = getTagCountsByLocale(tagData, locale)
   const tagKeys = Object.keys(tagCounts)
   const sortedTags = tagKeys.sort((a, b) => tagCounts[b] - tagCounts[a])
   const normalizedCurrentTag = normalizeTagParam(currentTag ?? '')
-  const isAllPostsActive = currentPath.startsWith('/blog') && !normalizedCurrentTag
+  const isAllPostsActive =
+    stripLocalePrefix(currentPath).startsWith('/blog') && !normalizedCurrentTag
 
   const mobileTopTags = sortedTags.slice(0, 10)
   if (normalizedCurrentTag && !mobileTopTags.some((t) => slug(t) === normalizedCurrentTag)) {
@@ -97,6 +121,13 @@ export default function ListLayoutWithTags({
       mobileTopTags.unshift(activeMatch)
     }
   }
+
+  const pageCountLabel = dict.blog.pageCountTemplate.replace(
+    '{count}',
+    String(posts.length).padStart(2, '0')
+  )
+  const blogHref = localePath('/blog', locale)
+  const tagsHref = localePath('/tags', locale)
 
   return (
     <div className="py-8 md:py-10">
@@ -107,24 +138,24 @@ export default function ListLayoutWithTags({
               aria-hidden="true"
               className="bg-primary-500 dark:bg-primary-400 size-1.5 shrink-0"
             />
-            {normalizedCurrentTag ? 'TAGS / 主题归档' : 'BLOG / 实验日志'}
+            {normalizedCurrentTag ? dict.blog.tagsArchiveKicker : dict.blog.blogKicker}
           </p>
           <h1 className="mt-2 text-balance text-3xl leading-tight font-semibold tracking-[-0.03em] text-gray-950 sm:text-4xl dark:text-gray-50">
             {title}
           </h1>
         </div>
         <div className="font-mono text-xs text-gray-600 tabular-nums dark:text-gray-400">
-          {`本页 ${String(posts.length).padStart(2, '0')} 篇`}
+          {pageCountLabel}
         </div>
       </header>
 
       {/* Mobile horizontal tag filter bar */}
       <nav
-        aria-label="标签筛选"
+        aria-label={dict.blog.tagFilterAriaLabel}
         className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pt-5 pb-2 sm:hidden"
       >
         <Link
-          href="/blog"
+          href={blogHref}
           aria-current={isAllPostsActive ? 'page' : undefined}
           className={`shrink-0 rounded-none border px-3 py-1.5 text-xs font-medium transition-colors ${
             isAllPostsActive
@@ -132,14 +163,14 @@ export default function ListLayoutWithTags({
               : 'hover:border-primary-600 dark:hover:border-primary-400 border-[#C5C6C0] bg-[#FDFDFC] text-gray-700 dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-300'
           }`}
         >
-          全部文章
+          {dict.blog.allPosts}
         </Link>
         {mobileTopTags.map((t) => {
           const isActive = normalizedCurrentTag === slug(t)
           return (
             <Link
               key={t}
-              href={`/tags/${slug(t)}`}
+              href={localePath(`/tags/${slug(t)}`, locale)}
               aria-current={isActive ? 'page' : undefined}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-none border px-2.5 py-1.5 font-mono text-xs font-medium transition-colors ${
                 isActive
@@ -153,22 +184,22 @@ export default function ListLayoutWithTags({
           )
         })}
         <Link
-          href="/tags"
+          href={tagsHref}
           className="text-primary-700 dark:text-primary-400 shrink-0 px-2 py-1 text-xs font-medium"
         >
-          更多标签 →
+          {dict.blog.moreTags}
         </Link>
       </nav>
 
       <div className="mt-8 flex items-start gap-8 lg:gap-12">
         {/* Desktop sticky blueprint Tag Index sidebar */}
         <aside
-          aria-label="标签索引"
+          aria-label={dict.blog.tagIndexAriaLabel}
           className="sticky top-6 hidden max-h-[calc(100vh-3rem)] w-[240px] shrink-0 overflow-y-auto rounded-none border border-[#C5C6C0] bg-[#FDFDFC] sm:block lg:w-[260px] dark:border-[#343842] dark:bg-[#16181C]"
         >
           <div className="flex items-center justify-between border-b border-[#DFDFDA] bg-[#ECECE8] px-4 py-2.5 dark:border-[#23262D] dark:bg-[#0B0C0E]">
             <span className="font-mono text-[11px] font-medium tracking-[0.12em] text-gray-700 uppercase dark:text-gray-300">
-              TAG INDEX
+              {dict.blog.tagIndexHeader}
             </span>
             <span className="font-mono text-[11px] text-gray-600 tabular-nums dark:text-gray-400">
               {String(sortedTags.length).padStart(2, '0')}
@@ -181,14 +212,14 @@ export default function ListLayoutWithTags({
                 aria-current="page"
                 className="border-primary-500 text-primary-700 dark:border-primary-400 dark:text-primary-400 block border-l-2 bg-[#ECECE8]/70 px-4 py-2.5 text-sm font-semibold dark:bg-[#1E2026]"
               >
-                全部文章
+                {dict.blog.allPosts}
               </span>
             ) : (
               <Link
-                href="/blog"
+                href={blogHref}
                 className="hover:text-primary-700 dark:hover:text-primary-400 block border-l-2 border-transparent px-4 py-2.5 text-sm font-semibold text-gray-900 transition-colors hover:bg-[#ECECE8]/50 dark:text-gray-100 dark:hover:bg-[#1E2026]/70"
               >
-                全部文章
+                {dict.blog.allPosts}
               </Link>
             )}
           </div>
@@ -208,9 +239,9 @@ export default function ListLayoutWithTags({
                     </span>
                   ) : (
                     <Link
-                      href={`/tags/${slug(t)}`}
+                      href={localePath(`/tags/${slug(t)}`, locale)}
                       className="hover:border-primary-500 hover:text-primary-700 dark:hover:border-primary-400 dark:hover:text-primary-400 flex items-center justify-between gap-2 border-l-2 border-transparent px-4 py-2 font-mono text-xs text-gray-700 transition-colors hover:bg-[#ECECE8]/45 dark:text-gray-300 dark:hover:bg-[#1E2026]/60"
-                      aria-label={`查看 ${t} 标签下的文章`}
+                      aria-label={dict.blog.viewTagAriaLabelTemplate.replace('{tag}', t)}
                     >
                       <span className="truncate">{t}</span>
                       <span className="shrink-0 text-gray-600 tabular-nums dark:text-gray-400">
@@ -228,7 +259,7 @@ export default function ListLayoutWithTags({
         <div className="min-w-0 flex-1">
           {posts.length === 0 ? (
             <div className="rounded-none border border-[#C5C6C0] bg-[#FDFDFC] p-8 text-sm text-gray-600 dark:border-[#343842] dark:bg-[#16181C] dark:text-gray-400">
-              该分类下暂无文章。
+              {dict.blog.emptyCategory}
             </div>
           ) : (
             <ul className="divide-y divide-[#DFDFDA] border-t border-b border-[#DFDFDA] dark:divide-[#23262D] dark:border-[#23262D]">
@@ -243,10 +274,10 @@ export default function ListLayoutWithTags({
                       />
                       <div className="flex items-center justify-between gap-3">
                         <dl>
-                          <dt className="sr-only">发布时间</dt>
+                          <dt className="sr-only">{dict.blog.publishedTimeSrOnly}</dt>
                           <dd className="font-mono text-xs leading-5 font-medium text-gray-600 tabular-nums dark:text-gray-400">
                             <time dateTime={date} suppressHydrationWarning>
-                              {formatDate(date, siteMetadata.locale)}
+                              {formatDate(date, intlLocale)}
                             </time>
                           </dd>
                         </dl>
@@ -260,7 +291,7 @@ export default function ListLayoutWithTags({
                       <div>
                         <h2 className="text-xl leading-7 font-semibold tracking-[-0.015em]">
                           <Link
-                            href={`/${path}`}
+                            href={localePath(`/${path}`, locale)}
                             className="group-hover:text-primary-700 dark:group-hover:text-primary-400 text-gray-950 transition-colors duration-150 dark:text-gray-50"
                           >
                             {postTitle}
@@ -269,7 +300,7 @@ export default function ListLayoutWithTags({
                         {tags && tags.length > 0 && (
                           <div className="mt-2.5 flex flex-wrap gap-1.5">
                             {tags.map((tag) => (
-                              <Tag key={tag} text={tag} />
+                              <Tag key={tag} text={tag} locale={locale} />
                             ))}
                           </div>
                         )}
@@ -291,6 +322,7 @@ export default function ListLayoutWithTags({
               basePath={pagination.basePath}
               currentPage={pagination.currentPage}
               totalPages={pagination.totalPages}
+              locale={locale}
             />
           )}
         </div>

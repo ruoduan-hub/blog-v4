@@ -1,16 +1,56 @@
 'use client'
 
 import { FormEvent, useRef, useState } from 'react'
+import type { Locale } from 'i18n/config'
+import { useLocale } from 'i18n/locale-context'
 
 type NewsletterFormProps = {
   title?: string
   apiUrl?: string
+  locale?: Locale
+}
+
+const NEWSLETTER_COPY: Record<
+  Locale,
+  {
+    title: string
+    emailSrOnly: string
+    placeholder: string
+    subscribedPlaceholder: string
+    submit: string
+    submitted: string
+    error: string
+  }
+> = {
+  zh: {
+    title: '订阅更新',
+    emailSrOnly: '电子邮箱',
+    placeholder: '输入你的邮箱',
+    subscribedPlaceholder: '已订阅',
+    submit: '订阅',
+    submitted: '感谢订阅',
+    error: '邮箱地址无效或已订阅。',
+  },
+  en: {
+    title: 'Subscribe to the newsletter',
+    emailSrOnly: 'Email address',
+    placeholder: 'Enter your email',
+    subscribedPlaceholder: "You're subscribed",
+    submit: 'Sign up',
+    submitted: 'Thank you!',
+    error: 'Your e-mail address is invalid or you are already subscribed.',
+  },
 }
 
 export default function NewsletterForm({
-  title = 'Subscribe to the newsletter',
+  title,
   apiUrl = '/api/newsletter',
+  locale,
 }: NewsletterFormProps) {
+  const contextLocale = useLocale()
+  const activeLocale = locale ?? contextLocale
+  const copy = NEWSLETTER_COPY[activeLocale]
+
   const inputEl = useRef<HTMLInputElement>(null)
   const [error, setError] = useState(false)
   const [message, setMessage] = useState('')
@@ -31,7 +71,7 @@ export default function NewsletterForm({
 
     if (responseError) {
       setError(true)
-      setMessage('Your e-mail address is invalid or you are already subscribed!')
+      setMessage(copy.error)
       return
     }
 
@@ -42,18 +82,20 @@ export default function NewsletterForm({
 
   return (
     <div>
-      <div className="pb-1 text-lg font-semibold text-gray-800 dark:text-gray-100">{title}</div>
+      <div className="pb-1 text-lg font-semibold text-gray-800 dark:text-gray-100">
+        {title ?? copy.title}
+      </div>
       <form className="flex flex-col sm:flex-row" onSubmit={subscribe}>
         <div>
           <label htmlFor="email-input">
-            <span className="sr-only">Email address</span>
+            <span className="sr-only">{copy.emailSrOnly}</span>
             <input
               autoComplete="email"
               className="focus:ring-primary-600 w-72 rounded-md px-4 focus:border-transparent focus:ring-2 focus:outline-none dark:bg-black"
               disabled={subscribed}
               id="email-input"
               name="email"
-              placeholder={subscribed ? "You're subscribed" : 'Enter your email'}
+              placeholder={subscribed ? copy.subscribedPlaceholder : copy.placeholder}
               ref={inputEl}
               required
               type="email"
@@ -68,7 +110,7 @@ export default function NewsletterForm({
             disabled={subscribed}
             type="submit"
           >
-            {subscribed ? 'Thank you!' : 'Sign up'}
+            {subscribed ? copy.submitted : copy.submit}
           </button>
         </div>
       </form>

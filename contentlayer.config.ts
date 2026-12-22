@@ -1,7 +1,6 @@
 import { defineDocumentType, ComputedFields, makeSource } from 'contentlayer2/source-files'
 import { writeFileSync } from 'fs'
 import readingTime from 'reading-time'
-import { slug } from 'github-slugger'
 import path from 'path'
 import { fromHtmlIsomorphic } from 'hast-util-from-html-isomorphic'
 // Remark packages
@@ -23,7 +22,16 @@ import rehypeCitation from 'rehype-citation'
 import rehypePrismPlus from 'rehype-prism-plus'
 import rehypePresetMinify from 'rehype-preset-minify'
 import siteMetadata from './data/siteMetadata'
-import { allCoreContent, sortPosts } from './lib/content/core.mjs'
+import {
+  buildSearchDocumentsForLocale,
+  buildTagCounts,
+  resolveAuthorLocale,
+  resolveAuthorSlug,
+  resolveBlogLocale,
+  resolveBlogPath,
+  resolveBlogSlug,
+  resolveBlogUrlPath,
+} from './lib/content/locale-posts'
 
 const root = process.cwd()
 const isProduction = process.env.NODE_ENV === 'production'
@@ -41,16 +49,8 @@ const icon = fromHtmlIsomorphic(
   { fragment: true }
 )
 
-const computedFields: ComputedFields = {
+const sharedComputedFields: ComputedFields = {
   readingTime: { type: 'json', resolve: (doc) => readingTime(doc.body.raw) },
-  slug: {
-    type: 'string',
-    resolve: (doc) => doc._raw.flattenedPath.replace(/^.+?(\/)/, ''),
-  },
-  path: {
-    type: 'string',
-    resolve: (doc) => doc._raw.flattenedPath,
-  },
   filePath: {
     type: 'string',
     resolve: (doc) => doc._raw.sourceFilePath,
@@ -58,23 +58,48 @@ const computedFields: ComputedFields = {
   toc: { type: 'json', resolve: (doc) => extractTocHeadings(doc.body.raw) },
 }
 
+const blogComputedFields: ComputedFields = {
+  ...sharedComputedFields,
+  locale: {
+    type: 'string',
+    resolve: (doc) => resolveBlogLocale(doc),
+  },
+  slug: {
+    type: 'string',
+    resolve: (doc) => resolveBlogSlug(doc._raw.flattenedPath),
+  },
+  path: {
+    type: 'string',
+    resolve: (doc) => resolveBlogPath(doc._raw.flattenedPath),
+  },
+  urlPath: {
+    type: 'string',
+    resolve: (doc) =>
+      resolveBlogUrlPath(resolveBlogSlug(doc._raw.flattenedPath), resolveBlogLocale(doc)),
+  },
+}
+
+const authorComputedFields: ComputedFields = {
+  ...sharedComputedFields,
+  locale: {
+    type: 'string',
+    resolve: (doc) => resolveAuthorLocale(doc),
+  },
+  slug: {
+    type: 'string',
+    resolve: (doc) => resolveAuthorSlug(doc._raw.flattenedPath),
+  },
+  path: {
+    type: 'string',
+    resolve: (doc) => `authors/${resolveAuthorSlug(doc._raw.flattenedPath)}`,
+  },
+}
+
 /**
- * Count the occurrences of all tags across blog posts and write to json file
+ * Count the occurrences of all tags per locale across blog posts and write to json file.
  */
 async function createTagCount(allBlogs) {
-  const tagCount: Record<string, number> = {}
-  allBlogs.forEach((file) => {
-    if (file.tags && (!isProduction || file.draft !== true)) {
-      file.tags.forEach((tag) => {
-        const formattedTag = slug(tag)
-        if (formattedTag in tagCount) {
-          tagCount[formattedTag] += 1
-        } else {
-          tagCount[formattedTag] = 1
-        }
-      })
-    }
-  })
+  const tagCount = buildTagCounts(allBlogs, { includeDrafts: !isProduction })
   writeFileSync('./app/tag-data.json', JSON.stringify(tagCount, null, 2) + '\n')
 }
 
@@ -83,18 +108,23 @@ async function createSearchIndex(allBlogs) {
     siteMetadata?.search?.provider === 'kbar' &&
     siteMetadata.search.kbarConfig.searchDocumentsPath
   ) {
-    const searchDocuments = allCoreContent(sortPosts([...allBlogs])).map((post) => ({
-      path: post.path,
-      title: post.title,
-      summary: post.summary || '',
-      date: post.date,
-      tags: post.tags || [],
-    }))
+    const includeDrafts = !isProduction
+    const zhSearchDocuments = buildSearchDocumentsForLocale(allBlogs, 'zh', {
+      includeDrafts,
+      includeFallback: false,
+    })
+    const enSearchDocuments = buildSearchDocumentsForLocale(allBlogs, 'en', {
+      includeDrafts,
+      includeFallback: true,
+    })
+
+    writeFileSync('public/search-zh.json', JSON.stringify(zhSearchDocuments))
+    writeFileSync('public/search-en.json', JSON.stringify(enSearchDocuments))
     writeFileSync(
       `public/${path.basename(siteMetadata.search.kbarConfig.searchDocumentsPath)}`,
-      JSON.stringify(searchDocuments)
+      JSON.stringify(zhSearchDocuments)
     )
-    console.log('Local search index generated...')
+    console.log('Local search indexes generated (search.json, search-zh.json, search-en.json)...')
   }
 }
 
@@ -115,25 +145,33 @@ export const Blog = defineDocumentType(() => ({
     layout: { type: 'string' },
     bibliography: { type: 'string' },
     canonicalUrl: { type: 'string' },
+    lang: { type: 'string' },
+    sourceHash: { type: 'string' },
   },
   computedFields: {
-    ...computedFields,
+    ...blogComputedFields,
     hasMath: {
       type: 'boolean',
       resolve: (doc) => /\$\$[\s\S]+?\$\$|\$[^$\n]+\$/.test(doc.body.raw),
     },
     structuredData: {
       type: 'json',
-      resolve: (doc) => ({
-        '@context': 'https://schema.org',
-        '@type': 'BlogPosting',
-        headline: doc.title,
-        datePublished: doc.date,
-        dateModified: doc.lastmod || doc.date,
-        description: doc.summary,
-        image: doc.images ? doc.images[0] : siteMetadata.socialBanner,
-        url: `${siteMetadata.siteUrl}/${doc._raw.flattenedPath}`,
-      }),
+      resolve: (doc) => {
+        const locale = resolveBlogLocale(doc)
+        const cleanSlug = resolveBlogSlug(doc._raw.flattenedPath)
+        const urlPath = resolveBlogUrlPath(cleanSlug, locale)
+        return {
+          '@context': 'https://schema.org',
+          '@type': 'BlogPosting',
+          headline: doc.title,
+          datePublished: doc.date,
+          dateModified: doc.lastmod || doc.date,
+          description: doc.summary,
+          image: doc.images ? doc.images[0] : siteMetadata.socialBanner,
+          inLanguage: locale === 'en' ? 'en' : 'zh-CN',
+          url: `${siteMetadata.siteUrl}/${urlPath}`,
+        }
+      },
     },
   },
 }))
@@ -153,8 +191,9 @@ export const Authors = defineDocumentType(() => ({
     linkedin: { type: 'string' },
     github: { type: 'string' },
     layout: { type: 'string' },
+    lang: { type: 'string' },
   },
-  computedFields,
+  computedFields: authorComputedFields,
 }))
 
 export default makeSource({

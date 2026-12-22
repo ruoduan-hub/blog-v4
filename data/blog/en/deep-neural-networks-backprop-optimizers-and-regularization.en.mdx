@@ -1,0 +1,240 @@
+---
+title: 'Deep Neural Networks and Training Stability: Backpropagation Chain Rule, AdamW, Dropout, and Controlled Single-Factor Ablation'
+date: '2026-09-15'
+lang: en
+tags:
+  - AI-Engineering
+  - Deep-Learning
+  - Python
+categories:
+  - AI
+draft: false
+images:
+  - /static/images/blog/ai-ml-deep-neural-net.png
+summary: >-
+  A deep breakdown of multilayer perceptron (MLP) mechanics and engineering tuning recipes: from activation gradient flow and the backpropagation chain rule (Rumelhart et al., 1986), to Adam (Kingma & Ba, 2015) vs. AdamW (Loshchilov & Hutter, 2019) optimization trajectories, and a complete PyTorch implementation of controlled single-factor ablation with BatchNorm, Dropout, and Early Stopping on Fashion-MNIST.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **Nonlinear activations set the depth ceiling of a network**: without nonlinearity, any stack of linear layers collapses into a single matrix multiplication; Sigmoid saturates at both ends and drives vanishing gradients across layers, so modern deep networks default to ReLU or smooth non-monotonic GELU.
+> - **Backpropagation is efficient reverse-mode automatic differentiation**: by caching forward activations and applying the chain rule backward along the computation graph, a single reverse pass computes gradients for millions of parameters at once, avoiding the computational blowup of per-parameter forward differentiation.
+> - **AdamW fixes Adam's coupled weight decay flaw**: adding an L2 gradient term directly inside an adaptive step-size optimizer weakens regularization; Loshchilov & Hutter's (2019) decoupled weight decay is now the standard modern deep learning baseline.
+> - **Disciplined tuning relies on controlled single-factor ablation**: never change learning rate, hidden width, Dropout, and BatchNorm all at once; use a structured 8-stage training workflow, change one factor per run, and diagnose underfitting vs. overfitting from validation loss curves.
+
+When beginners first run PyTorch or Keras on MNIST handwritten digits and hit 98% accuracy, it is easy to walk away with a misleading impression: isn't deep learning just stacking a few `Linear` and `ReLU` layers, attaching `Adam`, and calling `loss.backward()`? Once you switch to the harder Fashion-MNIST benchmark or high-dimensional production features, the network can stall at 10% accuracy, or drive training loss down to 0.02 while validation loss climbs steadily. That is when you realize a wide gap separates getting code to run from training stable, well-generalizing models, and that gap is filled with gradient flow and regularization engineering.
+
+Starting from the affine transform inside a single artificial neuron, this note walks through activation gradient flow, the matrix chain rule of backpropagation, optimizer trajectory behavior, the four-piece anti-overfitting toolkit, and a reproducible PyTorch single-factor ablation harness on Fashion-MNIST.
+
+## How Representation Hierarchies and Activations Shape Gradient Flow
+
+Deep learning moves beyond brittle hand-crafted features through **Representation Hierarchy**: given a raw pixel grid, early layers learn edges and luminance contrast, middle layers compose local parts such as textures, collars, or shoe soles, and deeper layers aggregate semantic scores for the target classes.
+
+![Forward representation hierarchy and hidden-layer connectivity in a deep neural network](/static/images/blog/ai-ml-deep-neural-net.png)
+
+Every artificial neuron executes two steps: an affine transform $z = \mathbf{w}^T\mathbf{x} + b$, followed by a nonlinear activation $a = \phi(z)$. Remove $\phi$ and, regardless of how many layers you stack, $W_L(\dots W_2(W_1 \mathbf{x} + b_1) + b_2)$ collapses by matrix associativity into a single linear map that cannot even solve 2D XOR.
+
+Yet not just any nonlinearity works. Its derivative profile directly controls whether gradients survive the journey back to shallow layers:
+
+| Activation | Mathematical Form | Derivative & Gradient Flow Behavior | Typical Placement & Pitfalls |
+| :--- | :--- | :--- | :--- |
+| **Sigmoid** | $\sigma(z) = \frac{1}{1 + e^{-z}}$ | $\sigma'(z) = \sigma(z)(1-\sigma(z)) \in (0, 0.25]$ | Recommended only for binary classification outputs; multiplying across 10 hidden layers yields $0.25^{10} < 10^{-6}$, triggering severe vanishing gradients |
+| **ReLU** | $\max(0, z)$ | Constant derivative of 1 on the positive half-axis, 0 on the negative half-axis | Fast to compute and avoids positive-side vanishing gradients; excessive learning rates can push inputs permanently negative, causing Dead ReLU units |
+| **GELU** | $z \cdot \Phi(z)$ (standard normal CDF) | Smooth around zero with a slight non-monotonic gradient on the negative side | Default choice for modern Transformers and deep MLPs with smoother convergence |
+| **Softmax** | $\frac{e^{z_k}}{\sum_{j=1}^K e^{z_j}}$ | Maps $K$ real-valued logits onto the probability simplex (summing to 1) | Use only for mutually exclusive multi-class output layers; never compute `softmax` followed by manual `log`, which risks overflow and underflow |
+
+One numerical stability habit is non-negotiable in multi-class classification: pair Softmax with cross-entropy by feeding raw unnormalized `logits` directly into PyTorch's `nn.CrossEntropyLoss` (or Keras's `SparseCategoricalCrossentropy(from_logits=True)`). Under the hood, these losses apply the **LogSumExp shift trick** $\log \sum_j e^{z_j} = m + \log \sum_j e^{z_j - m}$ (with $m = \max_j z_j$), eliminating `NaN` overflows from terms like `exp(1000)`.
+
+## How the Backpropagation Chain Rule Coordinates with Batch, Step, and Epoch
+
+Backpropagation, established by Rumelhart, Hinton & Williams (1986) in *Nature*, is **Reverse-Mode Automatic Differentiation** over a directed acyclic computation graph. The forward pass evaluates activations layer by layer and caches intermediate tensors; the backward pass starts from the scalar loss $\mathcal{L}$ and propagates local error signals from output back to input, computing exact gradients for every weight matrix in one reverse sweep.
+
+![Forward and backward chain-rule dataflow in a deep neural network](/static/images/blog/svg-ai-04-dnn-backprop.svg)
+
+Consider fully connected layer $l$ with $\mathbf{z}^{(l)} = \mathbf{W}^{(l)}\mathbf{a}^{(l-1)} + \mathbf{b}^{(l)}$ and $\mathbf{a}^{(l)} = \phi(\mathbf{z}^{(l)})$. Define the local error sensitivity as $\boldsymbol{\delta}^{(l)} = \frac{\partial \mathcal{L}}{\partial \mathbf{z}^{(l)}}$. Following the dataflow above, starting from the output layer $\boldsymbol{\delta}^{(L)}$ (which for Softmax plus cross-entropy simplifies cleanly to $\boldsymbol{\delta}^{(L)} = \hat{\mathbf{y}} - \mathbf{y}_{\text{onehot}}$), the entire backward recursion boils down to three equations:
+
+$$
+\boldsymbol{\delta}^{(l)} = \big((\mathbf{W}^{(l+1)})^T \boldsymbol{\delta}^{(l+1)}\big) \odot \phi'(\mathbf{z}^{(l)})
+$$
+
+$$
+\frac{\partial \mathcal{L}}{\partial \mathbf{W}^{(l)}} = \boldsymbol{\delta}^{(l)} (\mathbf{a}^{(l-1)})^T, \qquad \frac{\partial \mathcal{L}}{\partial \mathbf{b}^{(l)}} = \boldsymbol{\delta}^{(l)}
+$$
+
+When training on tens of thousands or millions of images, we avoid both full-batch gradient descent (which blows GPU memory and tends to settle into sharp minima) and pure single-sample SGD (which introduces high gradient variance and underutilizes GPU parallelism). Instead, we train with **Mini-Batch** updates, where three scheduling terms must stay crystal clear:
+- **Batch Size ($B$)**: number of examples processed together in one forward/backward pass (for example, `128`).
+- **Step / Iteration**: processing one mini-batch and executing a single parameter update `optimizer.step()`.
+- **Epoch**: one full pass through the training set. With `50,000` training examples and a batch size of `128`, one epoch consists of $\lceil 50000 / 128 \rceil = 391$ optimization steps.
+
+## Why SGD + Momentum, Adam, and AdamW Follow Different Optimization Trajectories
+
+Once layer gradients $\mathbf{g}_t$ are computed, how you update $\boldsymbol{\theta}_t$ determines whether training crosses saddle points and narrow ravines efficiently. Plain SGD moves strictly along the instantaneous negative gradient, oscillating violently across steep directions of ill-conditioned loss surfaces while inching forward along the flat valley floor.
+
+![Convergence trajectory comparison of gradient descent vs. Adam on a narrow loss surface](/static/images/blog/gd-vs-adam-trajectory.gif)
+
+As the animated trajectories show, adding momentum and adaptive step sizes transforms convergence:
+1. **SGD + Momentum**: tracks an exponential moving average of past gradients $\mathbf{v}_t = \mu \mathbf{v}_{t-1} + \mathbf{g}_t$, accelerating along consistent flat dimensions while cancelling out oscillating directions. In long-horizon vision fine-tuning, SGD + Momentum paired with Cosine Annealing often lands in flatter minima with slightly better generalization.
+2. **Adam**: Kingma & Ba (2015) at ICLR tracked both the first moment (mean $\mathbf{m}_t$) and second moment (uncentered variance $\mathbf{v}_t$) of gradients, applying bias correction and per-parameter step scaling:
+   $$
+   \hat{\mathbf{m}}_t = \frac{\mathbf{m}_t}{1-\beta_1^t}, \quad \hat{\mathbf{v}}_t = \frac{\mathbf{v}_t}{1-\beta_2^t}, \quad \boldsymbol{\theta}_t = \boldsymbol{\theta}_{t-1} - \eta \frac{\hat{\mathbf{m}}_t}{\sqrt{\hat{\mathbf{v}}_t} + \epsilon}
+   $$
+   Sparse-gradient coordinates automatically receive larger steps while noisy large-gradient coordinates get damped, yielding fast early descent even at the default learning rate of `1e-3`.
+3. **AdamW (Decoupled Weight Decay)**: Loshchilov & Hutter (2019) at ICLR identified a subtle theoretical flaw: in plain SGD, an L2 penalty is mathematically equivalent to weight decay, but in Adam, adding $\lambda \boldsymbol{\theta}$ into the gradient $\mathbf{g}_t$ causes it to be divided by $\sqrt{\hat{\mathbf{v}}_t}$, weakening regularization on weights with large historical gradients. **AdamW** decouples weight decay from gradient scaling by multiplying weights directly by $(1 - \eta \lambda)$ during the update step, combining Adam's fast convergence with proper regularization.
+
+### Weight Initialization: Why You Must Never Initialize All Weights to Zero
+
+After writing out the forward and backward equations, a common question arises: if backpropagation updates every weight automatically, why not initialize every matrix $\mathbf{W}^{(l)}$ to zero? The chain rule answers immediately: if every neuron in a layer starts with identical weights and biases, every neuron produces the exact same forward activation and receives the exact same backward gradient. No matter how many epochs you run, all units in that layer stay perfectly symmetric and move in lockstep like clones, collapsing a 256-unit hidden layer into the capacity of a single neuron.
+
+To achieve **Symmetry Breaking** while keeping forward activation variance and backward gradient variance from exploding or vanishing across depth, modern frameworks use variance-preserving initializers matched to the activation function:
+- **Xavier / Glorot Initialization**: designed for symmetric activations that are approximately linear near zero (Sigmoid, Tanh), sampling weights with $\text{Var}(W) = \frac{2}{n_{\text{in}} + n_{\text{out}}}$ to stabilize variance across forward and backward passes.
+- **He / Kaiming Initialization**: designed for ReLU and its variants. Because ReLU zeroes out the negative half-axis and cuts output variance roughly in half, weight variance is doubled to $\text{Var}(W) = \frac{2}{n_{\text{in}}}$. PyTorch's `nn.Linear` and `nn.Conv2d` ship with Kaiming-based defaults, so you rarely hand-roll random initialization; still, when diagnosing exploding gradients (`NaN` loss), checking initialization and input scaling remains the first stop.
+
+### Training Diagnostics: Reading Training vs. Validation Loss Curves
+
+Inside an 8-stage engineering workflow, the real compass for tuning is the epoch-by-epoch training and validation loss curve pair, not a single final test number. Most curve anomalies fall into four diagnostic patterns:
+
+| Curve Pattern | Primary Diagnosis | First-Line Checks & Engineering Fixes |
+| :--- | :--- | :--- |
+| **High training loss and high validation loss** | Underfitting (high bias) or learning rate too small | Increase hidden width/depth, raise learning rate, check for overly aggressive Dropout (e.g., 0.7) or weight decay |
+| **Very low training loss while validation loss turns upward** | Classic overfitting (high variance) | Enable Early Stopping, raise Dropout, increase AdamW `weight_decay`, add data augmentation or more samples |
+| **Violent oscillations or `NaN` loss** | Learning rate too high, exploding gradients, or corrupted inputs | Cut learning rate by 3x to 10x, enable gradient clipping (`clip_grad_norm_`), check inputs for `NaN` or missing normalization |
+| **Validation loss unexpectedly lower than training loss** | Often a normal statistical effect of Dropout | Training-time Dropout randomly drops neurons and depresses training metrics while eval mode uses the full network; if the gap is huge, audit for train/val leakage |
+
+## The 8-Stage DL Workflow and Overfitting Defenses: BatchNorm, Dropout, and Single-Factor Ablation
+
+When moving from handwritten digits to **Fashion-MNIST** (Xiao et al., 2017: 10 grayscale apparel classes such as T-shirts, coats, and sneakers with stronger inter-class visual overlap, where an unregularized MLP easily hits 95% on training while stalling below 87% on validation), a repeatable 8-stage workflow beats blindly stacking layers:
+
+**Load -> Inspect (shapes and class balance) -> Prepare (scale `[0, 255] -> [0, 1]`, standardize, hold out validation split) -> Build (modular network) -> Configure / Compile (loss, optimizer, scheduler) -> Train (track train/val curves) -> Evaluate (independent test set and error analysis) -> Improve (controlled single-factor ablation)**.
+
+When training loss keeps falling while validation loss bends upward, modern deep networks combine four defenses to stabilize generalization:
+- **Batch Normalization (Ioffe & Szegedy, 2015)**: normalizes hidden activations to zero mean and unit variance per mini-batch with learnable affine parameters $\gamma, \beta$, smoothing the optimization landscape, allowing higher learning rates, and reducing initialization sensitivity.
+- **Dropout (Srivastava et al., 2014)**: randomly zeros neuron outputs with probability $p$ during training, breaking brittle feature co-adaptation and acting as an implicit ensemble over exponentially many weight-sharing subnetworks.
+- **Weight Decay (AdamW)**: imposes a smooth prior over parameters so individual weights do not grow unchecked.
+- **Early Stopping + LR Scheduler**: decays the learning rate or halts training after `patience` stagnant validation epochs and restores the best checkpoint.
+
+Above all, practice **Controlled Single-Factor Experimentation**: if you widen hidden layers from 128 to 256, turn Dropout from 0 to 0.3, and swap SGD for AdamW in the same run, even a 1.5% validation gain tells you nothing about which change helped, and one change might actually be hurting while the other two mask it.
+
+Below is a complete modular PyTorch script implementing a **Fashion-MNIST controlled ablation harness** comparing a plain baseline MLP against progressive additions of BatchNorm, Dropout, and AdamW with Early Stopping:
+
+```python
+import copy
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader, random_split
+from torchvision import datasets, transforms
+
+
+class ConfigurableMLP(nn.Module):
+    """Modular MLP with toggles for controlled single-factor ablation experiments."""
+
+    def __init__(
+        self,
+        hidden_dims=(256, 128),
+        num_classes: int = 10,
+        use_bn: bool = True,
+        dropout: float = 0.25,
+    ):
+        super().__init__()
+        layers = []
+        in_dim = 28 * 28
+        for h_dim in hidden_dims:
+            layers.append(nn.Linear(in_dim, h_dim, bias=not use_bn))
+            if use_bn:
+                layers.append(nn.BatchNorm1d(h_dim))
+            layers.append(nn.GELU())
+            if dropout > 0.0:
+                layers.append(nn.Dropout(p=dropout))
+            in_dim = h_dim
+        layers.append(nn.Linear(in_dim, num_classes))
+        self.net = nn.Sequential(*layers)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.net(x.view(x.size(0), -1))
+
+
+def evaluate(model: nn.Module, loader: DataLoader, criterion: nn.Module, device: torch.device):
+    model.eval()  # Non-negotiable rule: disable Dropout and freeze BatchNorm stats during eval/inference
+    total_loss, correct, total = 0.0, 0, 0
+    with torch.no_grad():
+        for x, y in loader:
+            x, y = x.to(device), y.to(device)
+            logits = model(x)
+            total_loss += criterion(logits, y).item() * x.size(0)
+            correct += (logits.argmax(dim=1) == y).sum().item()
+            total += x.size(0)
+    return total_loss / total, correct / total
+
+
+def run_ablation(config_name: str, use_bn: bool, dropout: float, weight_decay: float, epochs: int = 15):
+    torch.manual_seed(42)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    # Fashion-MNIST standardization: scale to [0, 1] tensors, then normalize with training mean and std
+    transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize((0.2860,), (0.3530,)),
+    ])
+    full_train = datasets.FashionMNIST(root="./data", train=True, download=True, transform=transform)
+    test_set = datasets.FashionMNIST(root="./data", train=False, download=True, transform=transform)
+
+    train_set, val_set = random_split(full_train, [50_000, 10_000], generator=torch.Generator().manual_seed(42))
+    train_loader = DataLoader(train_set, batch_size=128, shuffle=True)
+    val_loader = DataLoader(val_set, batch_size=256, shuffle=False)
+    test_loader = DataLoader(test_set, batch_size=256, shuffle=False)
+
+    model = ConfigurableMLP(use_bn=use_bn, dropout=dropout).to(device)
+    criterion = nn.CrossEntropyLoss()
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=weight_decay)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
+
+    best_val_loss = float("inf")
+    best_state = None
+    patience, no_improve = 3, 0
+
+    for epoch in range(1, epochs + 1):
+        model.train()
+        for x, y in train_loader:
+            x, y = x.to(device), y.to(device)
+            optimizer.zero_grad()
+            loss = criterion(model(x), y)
+            loss.backward()
+            optimizer.step()
+        scheduler.step()
+
+        val_loss, val_acc = evaluate(model, val_loader, criterion, device)
+        if val_loss < best_val_loss - 1e-4:
+            best_val_loss = val_loss
+            best_state = copy.deepcopy(model.state_dict())
+            no_improve = 0
+        else:
+            no_improve += 1
+            if no_improve >= patience:
+                break
+
+    model.load_state_dict(best_state)
+    test_loss, test_acc = evaluate(model, test_loader, criterion, device)
+    print(f"[{config_name:24s}] best_val_loss={best_val_loss:.4f} | test_acc={test_acc:.4f}")
+
+
+if __name__ == "__main__":
+    # Strict controlled single-factor ablation comparison
+    run_ablation("Baseline (no reg)", use_bn=False, dropout=0.0, weight_decay=0.0)
+    run_ablation("+ BatchNorm", use_bn=True, dropout=0.0, weight_decay=0.0)
+    run_ablation("+ BN + Dropout(0.25)", use_bn=True, dropout=0.25, weight_decay=0.0)
+    run_ablation("+ BN + Dropout + AdamW", use_bn=True, dropout=0.25, weight_decay=1e-2)
+```
+
+When comparing PyTorch with TensorFlow/Keras, my rule of thumb is straightforward: Keras's `model.compile()` and `model.fit()` shine for fast prototyping, letting you spin up `validation_split` in a few lines. Once you need fine-grained control over gradient clipping, custom ablation hooks, or multi-branch losses, PyTorch's explicit training loop gives you much clearer transparency and debuggability.
+
+After running the Fashion-MNIST ablation suite, you will notice that even a heavily tuned MLP struggles to break 90% test accuracy cleanly. The bottleneck is not the optimizer; it is `x.view(x.size(0), -1)`, which flattens away the 2D spatial topology of images. Before turning to convolutional neural networks to preserve spatial structure, the next note steps back into classical supervised classification to unpack the mathematical differences among decision trees, Naive Bayes, random forests, and RBF SVMs, along with the striking "99% accuracy illusion" on heavily imbalanced datasets.
+
+## References
+
+1. Rumelhart, D. E., Hinton, G. E., & Williams, R. J. (1986). Learning representations by back-propagating errors. *Nature*, 323, 533-536. [https://doi.org/10.1038/323533a0](https://doi.org/10.1038/323533a0)
+2. Kingma, D. P., & Ba, J. (2015). Adam: A Method for Stochastic Optimization. *International Conference on Learning Representations (ICLR 2015)*. [https://arxiv.org/abs/1412.6980](https://arxiv.org/abs/1412.6980)
+3. Loshchilov, I., & Hutter, F. (2019). Decoupled Weight Decay Regularization. *International Conference on Learning Representations (ICLR 2019)*. [https://arxiv.org/abs/1711.05101](https://arxiv.org/abs/1711.05101)
+4. Ioffe, S., & Szegedy, C. (2015). Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift. *Proceedings of the 32nd International Conference on Machine Learning (ICML 2015)*. [https://arxiv.org/abs/1502.03167](https://arxiv.org/abs/1502.03167)
+5. Srivastava, N., Hinton, G., Krizhevsky, A., Sutskever, I., & Salakhutdinov, R. (2014). Dropout: A Simple Way to Prevent Neural Networks from Overfitting. *Journal of Machine Learning Research*, 15(56), 1929-1958. [http://jmlr.org/papers/v15/srivastava14a.html](http://jmlr.org/papers/v15/srivastava14a.html)
+6. Xiao, H., Rasul, K., & Vollgraf, R. (2017). Fashion-MNIST: a Novel Image Dataset for Benchmarking Machine Learning Algorithms. *arXiv preprint*. [https://arxiv.org/abs/1708.07747](https://arxiv.org/abs/1708.07747)
+7. PyTorch Contributors. `torch.nn` & `torch.optim` Official Documentation. [https://pytorch.org/docs/stable/nn.html](https://pytorch.org/docs/stable/nn.html)

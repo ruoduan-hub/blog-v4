@@ -1,3 +1,5 @@
+const basePath = process.env.BASE_PATH || ''
+
 const siteMetadata = {
   title: "Chad's Blog",
   author: 'Chad',
@@ -6,7 +8,7 @@ const siteMetadata = {
   language: 'zh-cn',
   theme: 'system',
   siteUrl: 'https://www.ruoduan.cn',
-  socialBanner: `${process.env.BASE_PATH || ''}/static/images/twitter-card.png`,
+  socialBanner: `${basePath}/static/images/twitter-card.png`,
   email: 'z.ruoduan@gmail.com',
   github: 'https://github.com/ruoduan-hub',
   locale: 'zh-CN',
@@ -21,7 +23,31 @@ const siteMetadata = {
   search: {
     provider: 'kbar',
     kbarConfig: {
-      searchDocumentsPath: `${process.env.BASE_PATH || ''}/search.json`,
+      searchDocumentsPath: `${basePath}/search.json`,
+    },
+  },
+  localized: {
+    zh: {
+      title: "Chad's Blog",
+      headerTitle: 'Chad Lab',
+      description:
+        '若端的个人技术实验室，聚焦 AI Agent 架构、工具调用、多智能体协同、评估与工程实践。',
+      language: 'zh-CN',
+      locale: 'zh-CN',
+      ogLocale: 'zh_CN',
+      feedPath: '/feed.xml',
+      searchDocumentsPath: `${basePath}/search-zh.json`,
+    },
+    en: {
+      title: "Chad's Blog",
+      headerTitle: 'Chad Lab',
+      description:
+        "Chad's personal engineering lab covering AI Agent architecture, tool use, multi-agent orchestration, evaluation, and full-stack practice.",
+      language: 'en',
+      locale: 'en-US',
+      ogLocale: 'en_US',
+      feedPath: '/en/feed.xml',
+      searchDocumentsPath: `${basePath}/search-en.json`,
     },
   },
 }

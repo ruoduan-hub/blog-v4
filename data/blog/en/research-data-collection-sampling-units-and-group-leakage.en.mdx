@@ -1,0 +1,184 @@
+---
+title: 'Research Data Collection and Sampling Unit Design: Non-Independent Source Leakage, Triangulation, and Data Quality Gates'
+date: '2026-10-14'
+lang: en
+tags:
+  - Research-Methods
+  - Experimental-Design
+categories:
+  - Research Methods
+draft: false
+images:
+  - /static/images/blog/ai-ml-pipeline-isolation.png
+summary: >-
+  Walks through a 7-step research-question-driven data collection chain instead
+  of starting from convenient datasets, compares quantitative, qualitative, and
+  mixed-method triangulation protocols, dissects non-independent source leakage
+  caused by misaligned sampling units, and provides Group-level Holdout Python
+  code, a privacy/quarantine checklist, and the WHERE+HOW+WHY reporting framework.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **Always start from the research question, never from whatever dataset happens to be convenient**: grabbing a public CSV first and retrofitting a research question invites construct mismatch and external validity collapse; design top-down along a 7-step collection chain.
+> - **Watch for sampling units and non-independent source leakage**: multiple photos shot of the same physical object from slightly different angles, or consecutive telemetry logs from the same site, are never statistically independent. Random row-level splitting puts near-duplicate sibling records into both train and test sets, manufacturing an illusion of high generalization.
+> - **Enforce Group-level Holdout**: split training and test sets cleanly by whole entity, patient, or site ID so evaluation tests generalization to genuinely unseen environments.
+> - **Front-load data quality gates and provenance metadata**: capture source, timestamp, group ID, and annotation disagreement logs during collection, strip GPS/PII prior to ingestion, and route suspicious samples to a quarantine zone instead of silently dropping them.
+
+Many AI experiments are already lost during data collection before a single line of modeling code is written. Early in my work, I took a ready-made public image dataset for convenience, fine-tuned a model with a random 80/20 train/validation split, and watched validation accuracy climb to 97%. When we tested it at another real collection site, performance fell off a cliff. Inspecting the raw directory layout revealed the culprit: every physical specimen had been photographed 5 to 8 times from slightly shifted angles, so random row splitting placed near-identical photos of the same object in both train and test sets. The model had memorized background textures and sensor noise rather than generalizable features.
+
+This note organizes the 7-step research data collection decision chain, practical pitfalls across quantitative and qualitative collection, sampling unit hierarchy with Group-level Holdout code, and the quality and de-identification gates every dataset should pass before freezing.
+
+## Why Start from the Research Question Rather Than a Convenient Dataset?
+
+**Data is never neutral raw ore; every dataset freezes its collector's sampling biases, instrument limits, and labeling definitions. Bypassing the research question to grab a convenient dataset inherits all of someone else's blind spots into your own claims.** In a large-scale *Patterns* survey of 294 machine learning papers across 17 scientific domains, Sayash Kapoor and Arvind Narayanan (2023) traced a substantial share of the ML reproducibility crisis straight back to data collection, missing deduplication, and split leakage.
+
+To avoid walking around with a hammer looking for nails, I design every collection plan top-down through this **7-step collection decision chain**:
+
+1. **Research Question (RQ)**: What exact uncertainty are we trying to resolve?
+2. **Evidence Needed**: Which quantitative metrics or qualitative evidence can support or falsify the claim?
+3. **Source / People**: Which devices, system logs, sites, or participant populations actually hold that evidence?
+4. **Sampling Strategy**: What is the target population, what is the smallest independent sampling unit, and how do we avoid representativeness distortion from convenience sampling?
+5. **Collection Tool & Protocol**: Which sensor instrumentation, capture protocol, questionnaire scale, or semi-structured interview guide is required?
+6. **Quality & Ethics Gates**: How will we verify inter-rater agreement, strip private metadata, and quarantine anomalous records?
+7. **Downstream Analysis Alignment**: Does the collected schema directly support group-level splitting, subgroup stratification, and planned statistical tests?
+
+## What Hidden Traps Exist Across Quantitative, Qualitative, and Mixed-Method Triangulation?
+
+**Different collection methods carry distinct error modes; a single modality illuminates only one side of reality, whereas careful triangulation between stratified quantitative error analysis and qualitative field explanations markedly strengthens construct validity.** In their *Empirical Software Engineering* guidelines, Per Runeson and Martin Höst (2009) emphasize multi-source triangulation as one of the most effective defenses against systematic bias from any single measurement instrument.
+
+| Collection Type | Core Operational Standard | Essential Metadata to Retain | Common Hidden Traps |
+| :--- | :--- | :--- | :--- |
+| **Quantitative Experiments & Observational Logs** | Collect balanced coverage across classes and environmental conditions; pre-register per-class recall, Macro-F1, and confusion matrices | Expert reference label, predicted class, confidence, source device, timestamp, **Cluster / Site ID** | Missing environment or group metadata makes post-hoc stratified error analysis and leak-proof splitting impossible |
+| **Semi-Structured Interviews (Qualitative)** | Keep prompts neutral and open-ended (avoid leading questions like "Did you find the new tool helpful?"); always pilot with 3-5 participants first | Interview ID, de-identified role stratum, operating context, verbatim transcript, verification timestamp | Unintentional interviewer leading; interviewing only cooperative active users (survivorship bias) |
+| **Focus Groups** | Effective for surfacing group interaction and comparing how different roles perceive the same workflow | Group composition, speaking-turn log, notes on nonverbal pauses or silence | **Social Desirability Bias** and dominant speakers silencing peripheral users |
+| **Systematic Observational Coding** | Use a structured coding sheet to log real workflow friction points, retry counts, and workarounds | Task duration, error type, interruption cause, environmental disruptors | Hawthorne effect (participants alter behavior simply because they know they are being watched) |
+
+For mixed-method studies, my preferred pattern is **condition-stratified triangulation**: first break down quantitative model error across real operating conditions (such as weak vs. strong connectivity or harsh backlight vs. soft lighting) to pinpoint where performance drops most sharply; then conduct semi-structured interviews with frontline users experiencing those high-error conditions to understand their capture posture, operational constraints, and workarounds. Maintain one disciplined boundary: **triangulation deepens mechanistic understanding and cross-checks evidence, but never entitles you to claim that qualitative explanations prove causality.**
+
+## How Does Sampling Unit Misalignment Cause Non-Independent Source Leakage? Four Sampling Strategies Compared
+
+**The stealthiest and most destructive form of ML data leakage is not scaling before splitting, it is mistaking a single observation row for an independent sampling unit.**
+
+![Research data collection sampling units and group-level holdout anti-leakage architecture](/static/images/blog/svg-rm-06-sampling-leakage.svg)
+
+Keeping the following hierarchy crystal clear is essential: **Target Population > Site / Cluster > Physical Subject / Object > Individual Sample / Photo**. If you capture 10 burst photos of the same diseased leaf or faulty motor, or log 80 records at the same site under identical lighting and backdrop, those 10 photos or 80 rows are heavily autocorrelated, sharing background textures, lens distortion, ambient noise, and hardware drift.
+
+Calling a plain row-level random `train_test_split()` splits sibling samples of the same physical entity across train and test sets. High test scores then reflect open-book memorization, and performance collapses the moment the model deploys to genuinely unseen sites or users.
+
+Before collecting samples, know the scope and limits of the four classic sampling strategies:
+
+- **Convenience Sampling**: grabbing whatever data is easiest to reach (photos shot in your own lab, questionnaires filled by nearby colleagues). Acceptable only for prototype smoke tests, never for generalizable population claims.
+- **Purposive Sampling**: standard in qualitative inquiry; intentionally selects edge cases, underrepresented roles, and typical failure modes to maximize information richness rather than statistical representativeness.
+- **Stratified Sampling**: partitions the population along key known covariates (device model, rare class, geographic climate) before random sampling within each stratum so critical minority subgroups are not drowned out.
+- **Cluster Sampling**: draws intact natural groups (sites, hospitals, schools, warehouses) as sampling units. During downstream modeling and evaluation, **you must enforce Group-level Holdout along those same cluster boundaries**, reserving whole sites as an independent test set to sever cross-split source leakage completely.
+
+![Diagram of strict train-test pipeline isolation and anti-leakage mechanisms](/static/images/blog/ai-ml-pipeline-isolation.png)
+
+## Hands-On Code: Enforcing Group-Level Holdout and Cross-Split Leakage Assertions with `GroupShuffleSplit`
+
+**Leakage prevention cannot rely on verbal promises; encode it directly into the split script with automated assertions so any entity or site appearing in both train and test aborts training immediately.** Scikit-learn's `GroupShuffleSplit` (along with cross-validation variants `GroupKFold` and `StratifiedGroupKFold`) is built for exactly this job. The complete Python script below demonstrates enforcing whole-site holdout by `site_id`, combined with PII stripping, quarantine logging, exact content-hash deduplication, and overlap assertions:
+
+```python
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import GroupShuffleSplit
+
+
+def audit_and_group_split(df: pd.DataFrame, group_col: str = "site_id", test_size: float = 0.5):
+    """
+    Run pre-ingestion data quality audit, quarantine suspicious rows, and enforce strict group-level holdout.
+    """
+    quarantine_logs = []
+
+    # 1. Strip sensitive GPS/PII fields so they never enter model features
+    pii_cols = [c for c in ["gps_lat", "gps_lon", "user_phone", "device_serial"] if c in df.columns]
+    if pii_cols:
+        df = df.drop(columns=pii_cols)
+
+    # 2. Quarantine missing labels or physically out-of-range values (never drop silently; log counts)
+    invalid_mask = df["label"].isna() | (df["confidence_raw"] < 0) | (df["confidence_raw"] > 1)
+    quarantine_df = df[invalid_mask].copy()
+    if len(quarantine_df) > 0:
+        quarantine_logs.append(f"Quarantined {len(quarantine_df)} anomalous/unlabeled records")
+    clean_df = df[~invalid_mask].copy()
+
+    # 3. Deduplicate exact content hashes for sibling captures
+    dup_mask = clean_df.duplicated(subset=["content_hash"], keep="first")
+    if dup_mask.any():
+        quarantine_logs.append(f"Deduplicated {int(dup_mask.sum())} identical content hashes")
+        clean_df = clean_df[~dup_mask].reset_index(drop=True)
+
+    # 4. Enforce whole-cluster holdout by site_id to block same-site leakage across splits
+    gss = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=42)
+    train_idx, test_idx = next(gss.split(clean_df, clean_df["label"], groups=clean_df[group_col]))
+    train_df = clean_df.iloc[train_idx].copy()
+    test_df = clean_df.iloc[test_idx].copy()
+
+    # 5. Hard anti-leakage assertions: site IDs and object IDs must be strictly disjoint
+    site_overlap = set(train_df[group_col]).intersection(set(test_df[group_col]))
+    obj_overlap = set(train_df["object_id"]).intersection(set(test_df["object_id"]))
+    assert len(site_overlap) == 0, f"Site-level leakage detected: {site_overlap}"
+    assert len(obj_overlap) == 0, f"Same-entity sibling leakage detected: {obj_overlap}"
+
+    return train_df, test_df, quarantine_df, quarantine_logs
+
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(7)
+    # Simulate 12 collection sites, 20 rows per site (multiple burst photos per object_id)
+    rows = []
+    for s in range(1, 13):
+        for i in range(20):
+            rows.append({
+                "site_id": f"SITE_{s:02d}",
+                "object_id": f"SITE_{s:02d}_OBJ_{i // 4}",
+                "content_hash": f"hash_{s}_{i}",
+                "gps_lat": 31.23 + rng.normal(0, 0.01),
+                "confidence_raw": float(rng.uniform(0.1, 0.99)),
+                "label": int(rng.integers(0, 2)),
+            })
+    sample_df = pd.DataFrame(rows)
+    sample_df.loc[3, "label"] = np.nan  # Inject one unlabeled row to verify quarantine handling
+
+    tr, te, q_df, logs = audit_and_group_split(sample_df)
+    print(f"Train rows: {len(tr)} (sites={tr['site_id'].nunique()}) | "
+          f"Test rows: {len(te)} (sites={te['site_id'].nunique()}) | "
+          f"Quarantined: {len(q_df)}")
+    print("Audit Logs:", logs)
+```
+
+Putting those two `assert` checks at the entry of CI or training jobs means that even if someone accidentally merges a re-shot photo batch into the wrong folder, the script halts one second before training starts, saving far more pain than having a peer reviewer catch leakage after publication.
+
+In multi-site, multi-class collection projects, one more nuance deserves attention: **plain `GroupShuffleSplit` can occasionally place almost all rare positive cases into the training split, leaving too few positives in test**. Upgrading to `StratifiedGroupKFold` enforces the hard constraint that no `site_id` ever crosses folds while greedily balancing class proportions across folds.
+
+Going a step further, if the data also exhibits **temporal drift** (for instance, harsh summer sunlight vs. overcast winter rain, or sensors aging over months of deployment), spatial group holdout should be combined with a **Forward-Chaining Temporal Split**: train on sites captured during the first 8 months and test on newly captured unseen sites from the final 4 months. This **Spatio-Temporal Holdout** yields much harsher offline numbers than random splitting, yet those numbers reflect how the system will actually perform six months after launch.
+
+Finally, for high-dimensional media like images, audio, or text, relying only on `object_id` or exact byte hashes (MD5/SHA256) is not always sufficient. If a field photo is recompressed, cropped by 5 pixels, or re-encoded at another quality level, exact byte hashes miss it completely even though the two files are visually near-identical. Layer **Perceptual Hashing (pHash) or embedding cosine-similarity nearest-neighbor checks** into your pre-ingestion pipeline: whenever cross-split similarity exceeds `0.95`, flag the pair immediately and trace its original capture cluster.
+
+## Pre-Ingestion Quality and Ethics Gates: The `WHERE + HOW + WHY` Reporting Framework
+
+**When documenting data collection in a paper or technical report, never brush past it with "we collected 5,000 samples for our experiments." Rigorous empirical reporting covers all four components of `WHERE + HOW + WHY (+ Limits)` paired with an auditable quality checklist.**
+
+1. **WHERE**: In which geographic or system environments, time windows, device models, and populations was the data collected?
+2. **HOW**: What were the sampling strategy, independent sampling unit, annotation protocol, inter-rater disagreement resolution policy, deduplication rules, and de-identification steps?
+3. **WHY**: Why does this collection design align with the research question, and why was group-level holdout chosen over random splitting?
+4. **Limits**: Which seasons, devices, extreme hard cases, or vulnerable subgroups were left uncovered, and in what direction might those gaps bias conclusions?
+
+Before every dataset freeze, I check off this four-dimensional quality and ethics gate:
+
+- **Provenance**: Does every record carry a unique ID, capture timestamp, device/channel identifier, and clear licensing status?
+- **Inter-rater Quality & Disagreement Logs**: Was an independent dual-annotation audit performed? Were ambiguous boundary cases preserved in a disagreement log rather than silently smoothed over?
+- **Hard Cases & Class Balance**: Does the dataset deliberately retain real-world blur, occlusion, low light, and rare classes instead of cherry-picking clean, textbook-looking examples?
+- **Privacy Stripping & Quarantine Management**: Have image EXIF GPS tags and PII fields been thoroughly stripped? Were out-of-range or corrupted records moved to an isolated Quarantine table with logged counts rather than silently deleted?
+
+Holding the line at data collection gives downstream statistics, feature engineering, and model comparisons a trustworthy foundation. In practice, I also recommend drafting a lightweight one-page **Data Card** right at collection kickoff and archiving it alongside the raw bundle: document each column's physical unit, valid range, capture firmware version, known environmental blind spots (such as missing rain or night low-light captures), and the exact fraction of records quarantined in each cleaning pass. Six months later, when reproducing an experiment or answering external-validity questions from reviewers, that one-page artifact is often worth more than the model weights themselves. In the next note, we turn to what comes right after locking clean data: pre-analysis audits, asymmetric probability thresholds, and restrained empirical reporting.
+
+## References
+
+1. Kapoor, S., & Narayanan, A. (2023). Leakage and the reproducibility crisis in machine-learning-based science. *Patterns*, 4(9), 100804. https://doi.org/10.1016/j.patter.2023.100804
+2. Runeson, P., & Höst, M. (2009). Guidelines for conducting and reporting case study research in software engineering. *Empirical Software Engineering*, 14(2), 131-164. https://doi.org/10.1007/s10664-008-9102-8
+3. Scikit-learn Developers. (2025). *GroupShuffleSplit: scikit-learn API Documentation*. https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GroupShuffleSplit.html
+4. Creswell, J. W., & Creswell, J. D. (2018). *Research Design: Qualitative, Quantitative, and Mixed Methods Approaches* (5th ed.). SAGE Publications. https://us.sagepub.com/en-us/nam/research-design/book255675
+5. Sweeney, L. (2002). k-anonymity: A model for protecting privacy. *International Journal of Uncertainty, Fuzziness and Knowledge-Based Systems*, 10(5), 557-570. https://doi.org/10.1142/S0218488502001648

@@ -1,0 +1,209 @@
+---
+title: 'Deep Dive into Convolutional Neural Networks: Translation Equivariance, Receptive Field Arithmetic, Pooling Downsampling, and the Evolution of ResNet and ConvNeXt'
+date: '2026-11-18'
+lang: en
+tags:
+  - AI-Engineering
+  - CV
+  - Deep-Learning
+categories:
+  - AI
+draft: false
+images:
+  - /static/images/blog/ai-ml-cnn-receptive-field.png
+summary: >-
+  Starting from parameter explosion and spatial translation mismatch when applying fully connected networks to images, this note derives the 2D convolution output size formula, multi-filter feature map stacking, max pooling, and multi-layer receptive field recurrence arithmetic, traces vision backbone evolution from LeNet-5 (1998), VGG (2015), and ResNet (He et al., 2016) to ConvNeXt (Liu et al., 2022), and includes a full PyTorch MiniResNet implementation and transfer learning guide.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **Two fatal flaws of MLPs on images**: flattening high-resolution color images triggers a hundred-million-parameter explosion, and fully connected weights are locked to absolute pixel coordinates so a single-pixel shift completely breaks pattern matching.
+> - **Inductive biases of convolution**: local connectivity and weight sharing give CNNs built-in **translation equivariance**, with single-layer output dimensions obeying $O = \lfloor \frac{W - K + 2P}{S} \rfloor + 1$; pairing with max pooling adds local translation invariance and spatial downsampling.
+> - **Receptive field recurrence arithmetic**: stacking two $3 \times 3$ convolutions achieves the exact same $5 \times 5$ receptive field as one $5 \times 5$ convolution, while cutting parameters from 25 to 18 and adding an extra nonlinearity, establishing the modern small-kernel design rule.
+> - **Vision backbone evolution**: LeNet-5 established the conv-pool template, ResNet solved hundred-layer degradation with identity skip connections $y = F(x) + x$, and ConvNeXt proved pure convolutions modernized with macro Transformer designs match Vision Transformers in accuracy and throughput.
+
+In the previous note on Fashion-MNIST, we flattened `28 × 28` grayscale images directly via `view(-1)` into 784-dimensional vectors and fed them into a multilayer perceptron (MLP), scraping close to 89% accuracy. Move to real computer vision tasks, however, and this "flatten-then-dense" recipe breaks down immediately.
+
+Consider a standard `224 × 224 × 3` RGB photograph: flattening produces an input vector of `150,528` dimensions. Just placing `1024` hidden neurons in the very first layer consumes **154 million** parameters! Even worse than parameter explosion is structural mismatch: imagine two `9 × 9` black-and-white grids each containing the letter `X`, where the second `X` is shifted just 1 pixel down and right relative to the first. To human eyes they are the exact same symbol, yet pixel-wise dense dot products now misalign every single stroke. An MLP has to relearn "X in the top-left", "X in the center", and "X in the bottom-right" as completely unrelated patterns.
+
+Convolutional Neural Networks (CNNs) were built specifically to encode the 2D spatial prior of images directly into network topology. This note works from convolution operator math and receptive field recurrence equations up through ResNet and ConvNeXt, closing with a complete PyTorch residual network implementation.
+
+## How 2D Convolution, Feature Map Stacking, and Max Pooling Work Together
+
+CNNs replace global dense connections with two clean, powerful inductive biases: **Local Connectivity**, where each output neuron attends only to a local window (such as $3 \times 3$) of the input feature map, and **Weight Sharing**, where the exact same kernel (filter) slides across every spatial location like a spotlight. Whether those diagonal strokes of `X` appear in the top-left corner or bottom-right corner, the same filter fires with a strong response at the corresponding coordinates. This property ("shift the input by $\Delta$, and the feature map response shifts by the same $\Delta$") is called **Translation Equivariance**.
+
+![Animated demonstration of a 2D convolution kernel sliding across an input feature map to compute dot products](/static/images/blog/cnn-convolution-sliding.gif)
+
+As animated above, given an input feature map of spatial width $W$ (with $C_{\text{in}}$ channels), kernel size $K$, zero-padding width $P$ on each side, and stride $S$, the kernel computes a local element-wise inner product plus bias at each step. The spatial size of the output feature map follows:
+
+$$
+O = \left\lfloor \frac{W - K + 2P}{S} \right\rfloor + 1
+$$
+
+Let us verify with concrete numbers: on a `9 × 9` grid of `X`, using a `3 × 3` kernel, zero padding ($P = 0$, valid convolution), and stride $S = 1$ gives an output size of $\lfloor (9 - 3 + 0)/1 \rfloor + 1 = 7$, producing a `7 × 7` spatial activation map. If we want one convolution layer to detect 3 distinct local patterns (such as left diagonals, right diagonals, and center intersections), we place $C_{\text{out}} = 3$ independent `3 × 3` kernels in parallel. Each scans the full input and we stack the resulting three `7 × 7` maps along the channel axis into a `3 × 7 × 7` 3D feature tensor.
+
+Two standard operations typically follow each convolution layer:
+1. **ReLU Nonlinear Activation**: applies $\max(0, x)$ element-wise, zeroing out negative responses that oppose the filter template, keeping strong positive matches, and preventing stacked convolutions from collapsing into a single linear convolution.
+2. **Max Pooling**: slides a window (e.g., `2 × 2` with stride `2`) across the feature map and retains only the largest activation in each local patch (downsampling a `7 × 7` map to `4 × 4` with `ceil_mode=True`, or `3 × 3` under default floor rounding). Max pooling delivers two gains: it halves spatial resolution (cutting element counts by 75%) to reduce downstream compute, and it introduces **Local Translation Invariance**, so shifting a target feature by a pixel or two inside a local window leaves the pooled maximum unchanged.
+
+![End-to-end convolutional neural network architecture showing feature extraction, pooling downsampling, and global classification](/static/images/blog/svg-ai-07-cnn-architecture.svg)
+
+As illustrated above, repeating `[Conv -> BatchNorm -> ReLU -> Pool]` blocks $N$ times and connecting them via global average pooling or `Flatten` to a linear classification head and Softmax lets backpropagation learn both low-level spatial filters and high-level decision weights end-to-end, retiring the era of hand-engineered Sobel and HOG descriptors.
+
+## Why Two $3 \times 3$ Convolutions Beat One $5 \times 5$: Receptive Field Recurrence Arithmetic
+
+A key engineering metric when designing deep CNNs is the **effective Receptive Field**: how large a patch of the original input image a single pixel in a deep feature map can "see". If early filters are only $3 \times 3$, how can a network recognize a car or animal spanning half the image? Through compounded expansion across stacked layers and strided downsampling.
+
+![Illustration of progressive spatial receptive field expansion and hierarchical semantic abstraction in deep CNNs](/static/images/blog/ai-ml-cnn-receptive-field.png)
+
+Let layer $l$ have kernel size $k_l$ and stride $s_l$. Define $j_l$ as the center-to-center spacing (cumulative jump / total stride) between adjacent pixels of layer $l$ mapped back to the input image, and $r_l$ as the theoretical receptive field width at layer $l$ (with initial input $r_0 = 1, j_0 = 1$). By induction, the exact recurrence relations are:
+
+$$
+j_l = j_{l-1} \cdot s_l, \qquad r_l = r_{l-1} + (k_l - 1) \cdot j_{l-1}
+$$
+
+Plugging numbers into these two equations immediately shows why Simonyan & Zisserman's (2015) VGG principle of stacking small kernels instead of large ones ruled vision architecture for a decade:
+- Single $5 \times 5$ convolution ($s = 1$): receptive field $r_1 = 1 + (5 - 1) \times 1 = 5$. With $C$ input and output channels, parameter count is $25 C^2$ and there is only 1 ReLU nonlinearity.
+- Two consecutive $3 \times 3$ convolutions ($s = 1$): layer 1 has $r_1 = 3$, and layer 2 has $r_2 = 3 + (3 - 1) \times 1 = 5$, achieving the **exact same $5 \times 5$ receptive field**! Yet total parameters drop to $2 \times 9 C^2 = 18 C^2$ (a 28% reduction), and we gain an extra ReLU nonlinearity in between, increasing representational capacity. By the same logic, three $3 \times 3$ layers match a $7 \times 7$ receptive field while slashing parameters from $49 C^2$ down to $27 C^2$ (nearly half).
+
+## From LeNet-5 and ResNet to ConvNeXt: What Bottlenecks Did Classic Vision Backbones Solve?
+
+Thirty years of computer vision backbone progress can be condensed into a clear progression of resolving engineering bottlenecks:
+
+| Architectural Milestone | Landmark Paper | Core Design Innovation | Key Engineering Bottleneck Resolved |
+| :--- | :--- | :--- | :--- |
+| **LeNet-5** | LeCun et al. (1998, *Proc. IEEE*) | Established the `Conv -> Pool -> Conv -> Pool -> FC` structure | First proved end-to-end backpropagated CNNs on handwritten digits (MNIST) and check recognition |
+| **VGGNet** | Simonyan & Zisserman (2015, *ICLR*) | Uniform $3 \times 3$ small kernels + $2 \times 2$ pooling stacked to 16/19 layers | Showed depth and regular small-kernel design strongly boost visual representation, though final FC layers were parameter-heavy |
+| **ResNet** | He et al. (2016, *CVPR*) | Identity skip connections $\mathbf{y} = \mathcal{F}(\mathbf{x}) + \mathbf{x}$ + global average pooling | Solved the "degradation problem" where 56-layer plain nets had higher training error than 20-layer nets, unlocking 100+ layer models |
+| **ConvNeXt** | Liu et al. (2022, *CVPR*) | Patchify `4×4` stem, $7 \times 7$ depthwise conv, inverted bottleneck, `LayerNorm` + `GELU` | Absorbed Swin Transformer macro design and modern training recipes, proving pure ConvNets remain competitive in accuracy and faster in throughput |
+
+The most pivotal breakthrough here is **ResNet's (He et al., 2016) residual insight**. Before ResNet, researchers observed that deepening a plain ConvNet from 20 layers to 56 layers caused even the **training error** to worsen sharply (meaning the issue was optimization degradation, not overfitting). In theory, a 56-layer network should at minimum match a 20-layer one by setting the extra 36 layers to the identity mapping $\mathcal{H}(\mathbf{x}) = \mathbf{x}$, yet optimizing stacks of nonlinear layers to fit an exact identity mapping proved surprisingly difficult.
+
+ResNet reformulated the target as fitting the residual $\mathcal{F}(\mathbf{x}) = \mathcal{H}(\mathbf{x}) - \mathbf{x}$, yielding output $\mathbf{y} = \mathcal{F}(\mathbf{x}) + \mathbf{x}$. Whenever extra layers are unnecessary, the optimizer only has to push $\mathcal{F}(\mathbf{x})$ weights toward zero to approximate identity cleanly. Even better, via the chain rule in backpropagation:
+
+$$
+\frac{\partial \mathcal{L}}{\partial \mathbf{x}} = \frac{\partial \mathcal{L}}{\partial \mathbf{y}} \left( \mathbf{I} + \frac{\partial \mathcal{F}(\mathbf{x})}{\partial \mathbf{x}} \right)
+$$
+
+The identity matrix $\mathbf{I}$ inside the parentheses creates an unobstructed "gradient highway" spanning the entire network, letting output error signals reach the earliest layers intact and eliminating deep-network gradient vanishing and degradation.
+
+### From Standard Convolution to Depthwise Separable Convolution: How ConvNeXt Combines Efficiency with Large Receptive Fields
+
+Why did VGG and ResNet stick to $3 \times 3$ kernels while Liu et al.'s **ConvNeXt** (2022) revived $7 \times 7$ large kernels? The key lies in factoring **standard convolution** into **Depthwise Separable Convolution**.
+
+For input channels $C_{\text{in}}$, output channels $C_{\text{out}}$, and kernel size $K \times K$, a standard convolution requires $K^2 \cdot C_{\text{in}} \cdot C_{\text{out}}$ parameters; scaling $K$ from 3 to 7 increases compute by $49 / 9 \approx 5.4\times$. Depthwise separable convolution decouples spatial filtering from cross-channel mixing into two steps:
+1. **Depthwise Convolution**: assigns one independent $K \times K$ spatial filter to each input channel with no cross-channel mixing, dropping parameter count to $K^2 \cdot C_{\text{in}}$.
+2. **Pointwise ($1 \times 1$) Convolution**: performs cross-channel linear combinations at every spatial pixel using $1 \times 1$ filters, costing $C_{\text{in}} \cdot C_{\text{out}}$ parameters.
+
+The overall compute ratio shrinks to roughly $\frac{1}{C_{\text{out}}} + \frac{1}{K^2}$. On 256-channel deep feature maps, a $7 \times 7$ depthwise convolution adds negligible FLOPs while expanding spatial context in a single step. Paired with an inverted bottleneck and replacing `BatchNorm` with `LayerNorm`, pure convolutional backbones matched or surpassed similarly sized Swin Transformers across ImageNet classification and downstream object detection.
+
+## Complete PyTorch Practice: ResidualBlock, MiniResNet Training, and Transfer Learning Discipline
+
+The complete PyTorch script below implements a standard residual block (with a `1 × 1` projection shortcut whenever channels or stride change) and a lightweight `MiniResNet`. It replaces bulky flattened dense layers with `AdaptiveAvgPool2d((1, 1))` global average pooling and provides a clean training scaffold with data augmentation:
+
+```python
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader
+from torchvision import datasets, transforms
+
+
+class ResidualBlock(nn.Module):
+    """Standard two-layer 3x3 residual block with strided downsampling and 1x1 projection shortcut."""
+
+    def __init__(self, in_ch: int, out_ch: int, stride: int = 1):
+        super().__init__()
+        self.conv_path = nn.Sequential(
+            nn.Conv2d(in_ch, out_ch, kernel_size=3, stride=stride, padding=1, bias=False),
+            nn.BatchNorm2d(out_ch),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(out_ch, out_ch, kernel_size=3, stride=1, padding=1, bias=False),
+            nn.BatchNorm2d(out_ch),
+        )
+        if stride != 1 or in_ch != out_ch:
+            self.shortcut = nn.Sequential(
+                nn.Conv2d(in_ch, out_ch, kernel_size=1, stride=stride, bias=False),
+                nn.BatchNorm2d(out_ch),
+            )
+        else:
+            self.shortcut = nn.Identity()
+        self.act = nn.ReLU(inplace=True)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.act(self.conv_path(x) + self.shortcut(x))
+
+
+class MiniResNet(nn.Module):
+    """Lightweight residual ConvNet suitable for MNIST / Fashion-MNIST / CIFAR benchmarks."""
+
+    def __init__(self, in_channels: int = 1, num_classes: int = 10):
+        super().__init__()
+        self.stem = nn.Sequential(
+            nn.Conv2d(in_channels, 32, kernel_size=3, stride=1, padding=1, bias=False),
+            nn.BatchNorm2d(32),
+            nn.ReLU(inplace=True),
+        )
+        self.stage1 = ResidualBlock(32, 32, stride=1)   # 28x28
+        self.stage2 = ResidualBlock(32, 64, stride=2)   # 14x14, receptive field expands rapidly
+        self.stage3 = ResidualBlock(64, 128, stride=2)  # 7x7
+        # Global average pooling: maps any spatial resolution to [B, 128, 1, 1]
+        self.global_pool = nn.AdaptiveAvgPool2d((1, 1))
+        self.classifier = nn.Linear(128, num_classes)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = self.stem(x)
+        x = self.stage1(x)
+        x = self.stage2(x)
+        x = self.stage3(x)
+        x = self.global_pool(x).flatten(1)
+        return self.classifier(x)
+
+
+def train_one_epoch(model, loader, criterion, optimizer, device):
+    model.train()
+    total_loss, correct, total = 0.0, 0, 0
+    for imgs, labels in loader:
+        imgs, labels = imgs.to(device), labels.to(device)
+        optimizer.zero_grad()
+        logits = model(imgs)
+        loss = criterion(logits, labels)
+        loss.backward()
+        optimizer.step()
+        total_loss += loss.item() * imgs.size(0)
+        correct += (logits.argmax(dim=1) == labels).sum().item()
+        total += imgs.size(0)
+    return total_loss / total, correct / total
+
+
+if __name__ == "__main__":
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    # Apply random crop and horizontal flip only on training data; never augment val/test sets
+    train_tf = transforms.Compose([
+        transforms.RandomCrop(28, padding=2),
+        transforms.RandomHorizontalFlip(p=0.5),
+        transforms.ToTensor(),
+        transforms.Normalize((0.2860,), (0.3530,)),
+    ])
+    val_tf = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize((0.2860,), (0.3530,)),
+    ])
+
+    model = MiniResNet(in_channels=1, num_classes=10).to(device)
+    dummy = torch.randn(8, 1, 28, 28, device=device)
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    print(f"MiniResNet params: {n_params:,} | Forward output shape: {tuple(model(dummy).shape)}")
+```
+
+In production vision projects (such as industrial defect inspection or fine-grained natural image classification), one efficiency rule always applies: **always prioritize Transfer Learning over training large models from random weights**. Because early convolutional filters learn edges, corners, and textures that transfer across almost all natural imagery, loading ImageNet-pretrained `resnet50` or `convnext_tiny` weights from `torchvision.models`, freezing the backbone to train the replaced `classifier` head for a few epochs, and then unfreezing upper stages for joint fine-tuning at a low learning rate (e.g., `1e-4`) typically achieves strong generalization with just hundreds or a few thousand labeled samples. Remember two strict hygiene rules: never apply random training augmentations (random crop, horizontal flip, color jitter) to validation or test splits, and disable flips on orientation-sensitive tasks (such as classifying handwritten `6` vs. `9` or left/right traffic arrows) to avoid corrupting labels.
+
+If CNNs conquer 2D spatial grids with local filters and hierarchical pooling, variable-length discrete language sequences with long-range dependencies expose the limits of fixed local windows. In the closing note of this series, we turn to Natural Language Processing (NLP), tracing tokenization and TF-IDF math all the way to Transformer self-attention and modern sentiment analysis pipelines.
+
+## References
+
+1. LeCun, Y., Bottou, L., Bengio, Y., & Haffner, P. (1998). Gradient-Based Learning Applied to Document Recognition. *Proceedings of the IEEE*, 86(11), 2278-2324. [https://doi.org/10.1109/5.726791](https://doi.org/10.1109/5.726791)
+2. Simonyan, K., & Zisserman, A. (2015). Very Deep Convolutional Networks for Large-Scale Image Recognition. *International Conference on Learning Representations (ICLR 2015)*. [https://arxiv.org/abs/1409.1556](https://arxiv.org/abs/1409.1556)
+3. He, K., Zhang, X., Ren, S., & Sun, J. (2016). Deep Residual Learning for Image Recognition. *Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR 2016)*, 770-778. [https://arxiv.org/abs/1512.03385](https://arxiv.org/abs/1512.03385)
+4. Liu, Z., Mao, H., Wu, C.-Y., Feichtenhofer, C., Darrell, T., & Xie, S. (2022). A ConvNet for the 2020s. *Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR 2022)*, 11976-11986. [https://arxiv.org/abs/2201.03545](https://arxiv.org/abs/2201.03545)
+5. PyTorch Contributors. `torch.nn` Convolution & Pooling Official Documentation. [https://pytorch.org/docs/stable/nn.html](https://pytorch.org/docs/stable/nn.html)

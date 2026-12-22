@@ -1,0 +1,76 @@
+---
+title: 'Notes: Configuring Webpack Global Variables in vue.config.js'
+date: '2020-04-27'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  How to inject custom Webpack global variables in a Vue CLI 3+ project using vue.config.js and chainWebpack to tap into the DefinePlugin.
+authors:
+  - default
+---
+
+## Background
+> Starting with Vue CLI 3, `webpack.config.js` is no longer exposed directly, so custom Webpack rules have to be configured manually.
+> In a project I recently took over, I needed to pull values from `package.json` and expose them as global variables inside other JavaScript files.
+
+- High-level steps:
+
+1. Create `vue.config.js` in the project root
+2. Add configuration to define global variables
+3. Read those global variables from any other JS file
+
+- The configuration style is very similar to standard Webpack.
+
+### Example
+We can read build parameters from `process`:
+ - `process.env` built-in config values
+ - `process.env` custom environment variables
+
+#### Vue Platform Configuration
+> Everything configured here is merged into the internal Webpack config using [webpack-merge](https://github.com/survivejs/webpack-merge).
+
+- For this requirement we use `chainWebpack`:
+> For example:
+
+```js
+// vue.config.js
+module.exports = {
+  chainWebpack: config => {
+    config.module
+      .rule('vue')
+      .use('vue-loader')
+        .loader('vue-loader')
+        .tap(options => {
+          // Modify loader options...
+          return options
+        })
+  }
+}
+```
+
+Our actual setup is even simpler:
+
+```js
+// Vue platform configuration
+module.exports = {
+  // Configure custom environment variables
+  chainWebpack: config => {
+    config
+      .plugin('define')
+      .tap(args => { 
+          args[0].BUILD_REF = JSON.stringify(ref)
+          return args
+      })
+
+}}
+```
+
+As shown above, we defined a custom global variable `BUILD_REF` that can now be referenced anywhere in the codebase.
+
+[Vue CLI Configuration Reference](https://cli.vuejs.org/zh/config/#integrity)
+
+## Done

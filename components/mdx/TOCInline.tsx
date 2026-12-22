@@ -1,3 +1,5 @@
+import { defaultLocale, type Locale } from 'i18n/config'
+
 type TocItem = {
   value: string
   url: string
@@ -14,6 +16,7 @@ type TOCInlineProps = {
   collapse?: boolean
   ulClassName?: string
   liClassName?: string
+  locale?: Locale
 }
 
 function createNestedList(items: TocItem[]) {
@@ -48,6 +51,7 @@ export default function TOCInline({
   collapse = false,
   ulClassName = '',
   liClassName = '',
+  locale = defaultLocale,
 }: TOCInlineProps) {
   const excludePattern = Array.isArray(exclude)
     ? new RegExp(`^(${exclude.join('|')})$`, 'i')
@@ -80,7 +84,9 @@ export default function TOCInline({
   if (asDisclosure) {
     return (
       <details open={!collapse}>
-        <summary className="ml-6 pt-2 pb-2 text-xl font-bold">Table of Contents</summary>
+        <summary className="ml-6 pt-2 pb-2 text-xl font-bold">
+          {locale === 'en' ? 'Table of Contents' : '目录'}
+        </summary>
         <div className="ml-6">{createList(nestedList)}</div>
       </details>
     )

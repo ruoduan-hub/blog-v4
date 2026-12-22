@@ -1,0 +1,249 @@
+---
+title: 'Tidyverse Data Cleaning and Relational Join Integrity: Three Rules of Tidy Data, Pivoting, and Two-Way anti_join Audits'
+date: '2026-08-18'
+lang: en
+tags:
+  - Data-Science
+  - R
+  - Tidyverse
+categories:
+  - Data Science
+draft: false
+images:
+  - /static/images/blog/ai-ds-tidy-workflow.png
+summary: >-
+  A deep dive into the Tidyverse cleaning toolkit and dplyr 1.1+ temporary .by grouping, paired with Hadley Wickham's (2014) three rules of tidy data for long/wide pivoting; focuses on production-grade relational join integrity using two-way anti_join orphan detection, explicit relationship cardinality assertions, and row-count checks to eliminate silent row drops and Cartesian explosions.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - Data cleaning is not about deleting every messy row; it is about auditably separating physically impossible values, sentinel codes, and legitimate extremes. Using `parse_number()` to strip unit suffixes, scoped `drop_na(col)` instead of global row deletion, and `duplicated(..., fromLast = TRUE)` to distinguish exact duplicates from valid entity reuse prevents wiping out valid observations.
+> - Hadley Wickham's (2014) three rules of tidy data in *Journal of Statistical Software* (one variable per column, one observation per row, one value per cell) form the shared data contract for `dplyr` and `ggplot2`; `tidyr::pivot_longer()` and `pivot_wider()` handle lossless transitions between wide and long layouts.
+> - Multi-table joins hide two high-severity silent failures: `inner_join()` quietly drops unmatched rows, while duplicate keys on both sides trigger a many-to-many Cartesian row explosion.
+> - Production joins must enforce a fail-safe protocol: run **two-way `anti_join()`** before joining to surface orphan keys, declare `relationship = "many-to-one"` or `"one-to-many"` explicitly with `join_by()`, and assert expected row counts afterward with `stopifnot()`.
+
+In real data science projects, what hurts far more than a crashing model script is cleaning and joining code that executes without a single warning while silently doubling or truncating your aggregate metrics. Earlier in my career, while merging transactional order tables with dimension tables, I forgot to verify primary-key uniqueness on the right-hand table. An ordinary `left_join()` silently triggered a many-to-many join, inflating a 100,000-row order table into 140,000 rows and overstating quarterly revenue by 40%. To keep silent bugs like that permanently locked away, I organized the Tidyverse cleaning toolkit, Wickham's tidy reshaping rules, and relational join integrity checks into one standardized engineering pipeline.
+
+## Why "Silent Over-Deletion" Is the Biggest Hazard in Data Cleaning: The Precision Tidyverse Toolkit
+
+Many beginners develop blunt cleaning reflexes: call global `drop_na()` whenever missing values appear, run table-wide `distinct()` at the first hint of duplicates, and write brittle regular expressions for strings with units. All of these habits share one flaw: they lack granular auditability and quietly throw away huge portions of valid data.
+
+A disciplined Tidyverse cleaning pipeline leaves an auditable before-and-after trail for every step:
+
+1. **Ingestion and schema inspection**: Prefer `readr::read_csv(..., show_col_types = FALSE)` over base R's `read.csv()` (faster and returns a `tibble` by default), then immediately inspect with `glimpse()` to catch numeric columns downgraded to `<chr>` by stray characters.
+2. **String normalization and numeric extraction**: Strip whitespace with `stringr::str_trim()` and unify casing with `str_to_title()` or `str_to_lower()`. For dirty numeric strings mixing units and thousands separators such as `"680 mm"` or `"$1,250.5"`, `readr::parse_number("680 mm")` extracts `680` cleanly and far more reliably than hand-rolled regexes.
+3. **Scoped missing-value filtering vs. global row dropping**: Calling bare `drop_na()` discards an entire row if any unrelated auxiliary column happens to be `NA`. Instead, filter strictly on the columns required by the current analysis via `drop_na(target_col, key_feature)` and log the `nrow()` delta before and after.
+4. **Exact duplicate rows vs. legitimate entity reuse**: If one customer places three orders in a month, `user_id` naturally repeats across three valid observations. Never deduplicate on `user_id` alone! Separate exact row duplicates (such as retried log ingestion) from valid primary-key reuse. Pull out every member of duplicate pairs with `duplicated(df) | duplicated(df, fromLast = TRUE)` for inspection before applying `distinct()`.
+5. **`dplyr` 1.1+ verbs and `.by` temporary grouping**: Drop zero-variance constant columns with `select(-constant_col)`, enforce snake_case via `rename()`, and tag record quality explicitly in `mutate()` with `case_when()` (for example `"Impossible"`, `"Suspicious"`, `"Valid"`, using `.default = NA_character_` as the fallback). For single-step grouped summaries, prefer `.by = group_col` over `group_by() |> summarise() |> ungroup()` so lingering grouping metadata never trips up downstream verbs.
+
+![Tidyverse data cleaning and relational join integrity workflow](/static/images/blog/ai-ds-tidy-workflow.png)
+
+The R snippet below demonstrates how to classify physically impossible values (`-1.2`), sentinel codes (`99999`), and legitimate storm extremes explicitly while auditing row counts and status frequencies:
+
+```r
+library(tidyverse)
+
+raw_hydro <- tibble(
+  station_id = c("S01", "S01", "S02", "S03", "S04", "S05", "S06"),
+  region = c(" north", " north", "NORTH", "South ", "South", "East", "East"),
+  rainfall_raw = c("42.5 mm", "42.5 mm", "-1.2 mm", "99999 mm", "185.0 mm", NA, "12.0 mm"),
+  sensor_note = c("ok", "ok", "fault", "code", "storm", "ok", "ok"),
+  constant_flag = "v1"
+)
+
+# 1. Audit exact duplicate rows (pull both original and duplicate for review)
+exact_dups <- raw_hydro |>
+  filter(duplicated(raw_hydro) | duplicated(raw_hydro, fromLast = TRUE))
+print(exact_dups)
+
+# 2. Structured cleaning and stratified anomaly tagging (retain legitimate 185.0 mm storm extreme)
+clean_hydro <- raw_hydro |>
+  select(-constant_flag) |>
+  distinct() |>
+  mutate(
+    region = region |> str_trim() |> str_to_title(),
+    rainfall_mm = parse_number(rainfall_raw),
+    quality_status = case_when(
+      is.na(rainfall_mm) ~ "Missing",
+      rainfall_mm < 0 ~ "Impossible",
+      rainfall_mm >= 9999 ~ "Suspicious_Sentinel",
+      rainfall_mm > 150 ~ "Legitimate_Extreme",
+      .default = "Normal"
+    ),
+    # Set only impossible and sentinel entries to NA; preserve legitimate extreme 185.0
+    rainfall_clean = if_else(
+      quality_status %in% c("Impossible", "Suspicious_Sentinel"),
+      NA_real_,
+      rainfall_mm
+    )
+  )
+
+# 3. Before-and-after row count and quality status audit
+cat("Raw rows:", nrow(raw_hydro), "| Clean rows:", nrow(clean_hydro), "\n")
+clean_hydro |>
+  count(quality_status, sort = TRUE)
+```
+
+Explicitly separating `"Legitimate_Extreme"` (such as a 185 mm typhoon rainfall event) from `"Suspicious_Sentinel"` (`99999`) marks the boundary between blunt row deletion and auditable data engineering.
+
+## The Three Rules of Tidy Data and Choosing Between Long and Wide Pivots
+
+In his landmark *Journal of Statistical Software* paper *Tidy Data*, Hadley Wickham (2014) paraphrased Tolstoy: "Tidy datasets are all alike, but every messy dataset is messy in its own way." The paper distills tidy structure into three principles equivalent to relational database Third Normal Form (3NF):
+
+1. Every variable forms strictly one column;
+2. Every observation forms strictly one row;
+3. Every value occupies strictly one cell.
+
+Why is the Tidyverse ecosystem built around these three rules? Because R is vectorized: when every variable sits in its own column, cross-variable transformations (`mutate(ratio = a / b)`) and visual aesthetic mappings (`aes(x = a, y = b, color = group)`) operate directly on column vectors without nested loops.
+
+In practice, the two most common untidy shapes are exact inverses of each other:
+- **Wide-table pollution (column headers store variable values)**: For example, spreading 2023, 2024, and 2025 rainfall across `rain_2023`, `rain_2024`, and `rain_2025`. The variable "year" is trapped inside column names, preventing time-series plotting in `ggplot2` or grouped yearly summaries. Fix this with `tidyr::pivot_longer()`.
+- **Split long tables (one observation scattered across multiple rows)**: For example, stacking sensor temperature and humidity into `metric = c("temp", "humidity")` and `value = c(24.1, 68)`. Computing a heat-humidity index (which requires temperature and humidity from the same timestamp) becomes awkward in long format. Fix this with `tidyr::pivot_wider()`.
+
+| Pivot Direction | Core Function | Typical Messy Signal | Key Parameters | Common Engineering Pitfall |
+| :--- | :--- | :--- | :--- | :--- |
+| Wide to long | `pivot_longer()` | Multiple columns share a prefix or encode time/groups (`q1_rev`..`q4_rev`) | `cols`, `names_to`, `values_to`, `names_prefix`, `names_transform` | Forgetting `names_transform` leaves extracted years as character strings |
+| Long to wide | `pivot_wider()` | Distinct attributes of one entity are stacked across rows (`metric_name` + `metric_val`) | `id_cols`, `names_from`, `values_from`, `values_fill` | Duplicate `(id_cols, names_from)` keys silently produce a `list-column`! |
+
+The example below illustrates lossless round-trip pivoting with `pivot_longer()` and `pivot_wider()`:
+
+```r
+wide_metrics <- tibble(
+  station_id = c("S01", "S02"),
+  rain_2023 = c(620, 480),
+  rain_2024 = c(710, 515),
+  rain_2025 = c(685, 490)
+)
+
+# Wide to long: strip prefix and cast year directly to integer
+long_metrics <- wide_metrics |>
+  pivot_longer(
+    cols = starts_with("rain_"),
+    names_to = "year",
+    names_prefix = "rain_",
+    names_transform = list(year = as.integer),
+    values_to = "annual_rain_mm"
+  )
+
+# Long to wide (for example, restoring human-readable horizontal layout for final reporting)
+back_to_wide <- long_metrics |>
+  pivot_wider(
+    names_from = year,
+    names_prefix = "rain_",
+    values_from = annual_rain_mm
+  )
+```
+
+Keep one practical boundary in mind: "tidy" does not mean "as long as possible." During modeling, each feature belongs in its own column; lengthen homogeneous metrics only when faceting plots or computing uniform cross-metric summaries.
+
+### Unpacking Multi-Variable Compound Column Headers
+
+Financial spreadsheets and lab exports often pack two or three variables into a single column header, such as `temp_2024_mean`, `temp_2024_sd`, `rain_2025_mean`, and `rain_2025_sd`. Calling a naive `pivot_longer(cols = everything())` still leaves "metric, year, and statistic" tangled inside one `name` column. Instead, pass `names_sep = "_"` (or a regex via `names_pattern`) together with the special `".value"` sentinel: setting `names_to = c(".value", "year", "stat")` instructs `tidyr` to preserve `temp` and `rain` as separate numeric columns while extracting `year` and `stat` cleanly as index columns. This single declarative step cuts code length in half compared to chaining `pivot_longer()`, `separate()`, and `pivot_wider()`, while avoiding temporary column collisions.
+
+## Preventing Silent Row Drops and Cartesian Explosions in Multi-Table Joins
+
+Relational databases normalize tables by entity (station metadata, sensor readings, maintenance logs) and reassemble them via Primary Keys and Foreign Keys during analysis. Yet the majority of catastrophic data pipeline bugs occur right at the `join` step.
+
+![Tidy data pivoting and two-way anti_join relational join audit diagram](/static/images/blog/svg-ds-03-tidy-joins.svg)
+
+Two opposite, equally destructive silent failures lurk in relational joins:
+
+1. **Silent Row Drop**: Using `inner_join()` casually drops every left-table record that lacks a matching key in the right table without raising a warning. If your left table holds 10,000 sales orders and the dimension table is missing two newly launched cities, an `inner_join()` silently erases all revenue from those two cities.
+2. **Valid Row Expansion vs. Catastrophic Cartesian Explosion**: An increase in row count after a join is not always wrong. Joining 10 stations to 15 recent maintenance records legitimately expands 10 rows to 15 under a **one-to-many** relationship. However, if keys repeat in *both* tables (say 4 times on the left and 3 times on the right), the join outputs a $4 \times 3 = 12$ row Cartesian product, corrupting every downstream sum and mean.
+
+To shut down both failure modes permanently, I enforce a **four-step relational join integrity protocol** across all R pipelines:
+
+| Audit Step | Code Pattern | Risk Mitigated |
+| :--- | :--- | :--- |
+| 1. Dimension primary-key uniqueness assertion | `dim_tbl |> count(key) |> filter(n > 1)` must return 0 rows | Blocks duplicate right-table keys from causing many-to-many explosions |
+| 2. Two-way `anti_join()` diagnostic | Left `anti_join` right + right `anti_join` left | Exposes orphan foreign keys and uncovered dimensions before joining |
+| 3. Explicit `relationship` cardinality constraint | `left_join(..., by = join_by(id), relationship = "many-to-one")` | Forces `dplyr` 1.1+ to error immediately if upstream data violates cardinality |
+| 4. Post-join row-count assertion | `stopifnot(nrow(joined) == nrow(left_tbl))` | Final hard guardrail for many-to-one and one-to-one joins |
+
+The script below demonstrates two-way `anti_join()` diagnostics and cleanly separates valid one-to-many expansion from illegal many-to-many explosions across a fact table (`observations`), dimension table (`stations`), and detail log (`maintenance`):
+
+```r
+# Fact table: 10 monthly station observations (includes orphan station S99)
+observations <- tibble(
+  obs_id = 1:10,
+  station_id = c("S01", "S01", "S02", "S02", "S03", "S03", "S04", "S04", "S05", "S99"),
+  rainfall_mm = c(45, 52, 30, 28, 88, 91, 15, 22, 64, 70)
+)
+
+# Dimension table: station metadata (includes unused standby station S06)
+stations <- tibble(
+  station_id = c("S01", "S02", "S03", "S04", "S05", "S06"),
+  region = c("North", "North", "South", "South", "East", "West"),
+  elevation_m = c(120, 145, 310, 280, 50, 410)
+)
+
+# One-to-many detail table: station maintenance logs (7 records total)
+maintenance <- tibble(
+  station_id = c("S01", "S01", "S02", "S03", "S03", "S03", "S05"),
+  maint_month = c(1, 6, 3, 2, 5, 9, 4)
+)
+
+# Step 1: Assert primary-key uniqueness on the dimension table (must yield 0 rows)
+stopifnot(
+  nrow(stations |> count(station_id) |> filter(n > 1)) == 0
+)
+
+# Step 2: Two-way anti_join audit
+# 2a. Orphan foreign keys in left table missing from right table (surfaces S99)
+orphan_obs <- observations |>
+  anti_join(stations, by = join_by(station_id))
+
+# 2b. Uncovered stations in right table absent from left table (surfaces S06)
+unused_stations <- stations |>
+  anti_join(observations, by = join_by(station_id))
+
+list(orphan_obs = orphan_obs, unused_stations = unused_stations)
+
+# Step 3: Safe many-to-one join (retain S99 for audit, lock cardinality and row count)
+obs_enriched <- observations |>
+  left_join(
+    stations,
+    by = join_by(station_id),
+    relationship = "many-to-one"
+  )
+
+stopifnot(nrow(obs_enriched) == nrow(observations))
+
+# Step 4: Valid one-to-many expansion (explicitly declare one-to-many; 6 rows expand to 9)
+station_maint <- stations |>
+  left_join(
+    maintenance,
+    by = join_by(station_id),
+    relationship = "one-to-many"
+  )
+
+cat("Stations:", nrow(stations), "-> After 1-to-many join:", nrow(station_maint), "\n")
+```
+
+Notice Step 4: if we accidentally joined `observations` (repeated `station_id`) directly onto `maintenance` (also repeated `station_id`) while declaring `relationship = "many-to-one"`, R halts immediately with a clear cardinality violation error before any corruption propagates. If business logic genuinely requires linking observations to maintenance logs, aggregate `maintenance` by `station_id` first (e.g., maintenance count and most recent maintenance month) to reduce it to strictly one row per station before running a `many-to-one` join.
+
+## Pre- and Post-Cleaning Data Contracts and Automated Assertion Checklists
+
+Once your tidying and join logic runs cleanly, how do you guarantee that an extra column or altered date format in next month's upstream CSV will not silently produce a broken report? At the tail of every production R cleaning script, I attach a **four-pillar data contract** (implemented via lightweight `stopifnot()` calls or packages like `pointblank` and `validate`):
+
+1. **Schema Contract**: Assert exact core column names and data types so an upstream numeric column cannot silently degrade into a unit-suffixed string.
+2. **Key Uniqueness Contract**: Assert `n_distinct(key) == nrow(tbl)` with zero `NA`s on every entity dimension table, making downstream Cartesian explosions impossible.
+3. **Domain Bounds Contract**: Assert ages fall within `[0, 120]`, percentages within `[0, 100]`, and rainfall stays non-negative below physical upper limits; route any violation automatically into a separate `quarantine_rows` table for human review rather than mixing it into the main dataset.
+4. **Row & Metric Conservation**: Log row-count deltas across every `filter()`, `distinct()`, and `join`, verifying that shifts in core headline metrics (total orders, active station coverage) are completely accounted for by quarantine logs.
+
+Encoding these four guardrails transforms data cleaning from fragile eyeballing into an auditable, rollback-safe engineering barrier with zero tolerance for silent upstream drift.
+
+## Breaking Through Memory Ceilings: When to Push Tidyverse Pipelines Down to DuckDB
+
+Knowing the engineering limits of in-memory Tidyverse is equally important. For tens of thousands to several million rows, in-memory `dplyr` and `tidyr` offer exceptional readability and fast execution. Once you face tens of millions of rows across wide joins or repeatedly scan tens of gigabytes of Parquet logs on disk, pulling everything into R RAM quickly triggers out-of-memory failures.
+
+The cleanest scale-up path pairs `arrow` or `duckdb` with `dbplyr`: you keep writing the exact same `filter()`, `mutate()`, `anti_join()`, and `summarise()` code, while the backend compiles the entire Tidyverse pipeline into vectorized SQL pushed down to DuckDB or Parquet columnar storage, calling `collect()` only at the very end to pull compact aggregated results into R memory. You retain full tidy-data and relational integrity discipline while breaking past single-machine RAM limits.
+
+## References
+
+1. Wickham, H. (2014). *Tidy Data*. Journal of Statistical Software, 59(10), 1-23. https://doi.org/10.18637/jss.v059.i10
+2. Wickham, H., Çetinkaya-Rundel, M., & Grolemund, G. (2023). *R for Data Science (2nd ed.): Data Tidying & Joins*. O'Reilly Media. https://r4ds.hadley.nz/joins.html
+3. Posit / Tidyverse Team. *dplyr Reference: Mutating Joins & `join_by()`*. https://dplyr.tidyverse.org/reference/mutate-joins.html
+4. Posit / Tidyverse Team. *dplyr Reference: Filtering Joins (`semi_join`, `anti_join`)*. https://dplyr.tidyverse.org/reference/filter-joins.html
+5. Posit / Tidyverse Team. *tidyr Vignette: Pivoting (`pivot_longer` and `pivot_wider`)*. https://tidyr.tidyverse.org/articles/pivot.html

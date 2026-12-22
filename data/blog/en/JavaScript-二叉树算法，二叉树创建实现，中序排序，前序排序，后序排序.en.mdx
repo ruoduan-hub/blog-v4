@@ -1,0 +1,215 @@
+---
+title: 'JavaScript Binary Tree Algorithms: Construction, In-Order, Pre-Order, and Post-Order Traversal'
+date: '2019-06-17'
+lang: en
+tags:
+  - ECMA-JavaScript
+categories:
+  - ECMA-JavaScript
+draft: false
+summary: >-
+  A practical JavaScript walkthrough of Binary Search Tree construction and recursive traversal algorithms, covering tree structure, node insertion, and in-order, pre-order, and post-order traversals with visual diagrams.
+authors:
+  - default
+---
+
+### Binary Tree
+
+> In computer science, a binary tree is a tree data structure in which each node has at most two subtrees, usually referred to as the "left subtree" and the "right subtree." Binary trees are commonly used to implement binary search trees and binary heaps.
+>
+> A binary tree of depth $k$ containing $2^k - 1$ nodes is called a full binary tree, where every level holds the maximum number of nodes. In a complete binary tree, every level except possibly the last is completely filled, and all nodes in the last level are packed as far left as possible.
+>
+> A complete binary tree with $n$ nodes has depth `floor(log2(n)) + 1`. A complete binary tree of depth $k$ has at least $2^{k-1}$ total nodes (and at most $2^k - 1$ nodes).
+
+- That covers the textbook definition. Below is my practical summary.
+
+#### Structure
+
+![Binary tree structure](/static/blog/JavaScript-二叉树算法，二叉树创建实现，中序排序，前序排序，后序排序/二叉树结构.gif)
+
+- A binary tree consists of: root node, internal (intermediate) nodes, and leaf nodes.
+
+1. The root node has no parent node.
+2. Internal nodes have both a parent node and child nodes.
+3. Leaf nodes have a parent node and no child nodes.
+
+#### Insertion Logic
+
+![Binary tree insertion execution](/static/blog/JavaScript-二叉树算法，二叉树创建实现，中序排序，前序排序，后序排序/执行方式.gif)
+
+- Values smaller than the parent node go to the left; values greater than or equal go to the right, recursing down the tree until an empty slot is found.
+
+```js
+function BinaryTree() {
+  // Node definition
+  class Node {
+    constructor(key) {
+      this.key = key
+      this.left = null
+      this.right = null
+    }
+  }
+  // Initialize root
+  let root = null
+
+  const insertNode = (node, newNode) => {
+    if (newNode.key < node.key) {
+      if (node.left === null) {
+        node.left = newNode
+      } else {
+        insertNode(node.left, newNode)
+      }
+    } else {
+      if (node.right === null) {
+        node.right = newNode
+      } else {
+        insertNode(node.right, newNode)
+      }
+    }
+  }
+
+  this.insert = item => {
+    let newNode = new Node(item)
+    if (root === null) {
+      // Check if root exists
+      root = newNode
+    } else {
+      insertNode(root, newNode) // Insert recursively
+    }
+  }
+
+  // In-order traversal
+  const inOrderTraverseNode = (node, callback) => {
+    if (node !== null) {
+      inOrderTraverseNode(node.left, callback)
+      callback(node.key)
+      inOrderTraverseNode(node.right, callback)
+    }
+  }
+
+  // Pre-order traversal
+  const preOrderTraverseNode = (node, callback) => {
+    if (node !== null) {
+      callback(node.key)
+      preOrderTraverseNode(node.left, callback)
+      preOrderTraverseNode(node.right, callback)
+    }
+  }
+
+  // Post-order traversal
+  const postOrderTraverseNode = (node, callback) => {
+    if (node !== null) {
+      postOrderTraverseNode(node.left, callback)
+      postOrderTraverseNode(node.right, callback)
+      callback(node.key)
+    }
+  }
+
+  this.allOrderTraverse = (callback, FuncName) => {
+    // Entry point
+    switch (FuncName) {
+      case "inOrderTraverseNode":
+        inOrderTraverseNode(root, callback)
+        break
+      case "preOrderTraverseNode":
+        preOrderTraverseNode(root, callback)
+        break
+      case "postOrderTraverseNode":
+        postOrderTraverseNode(root, callback)
+        break
+      default:
+        alert(
+          "Invalid input. Please choose one of: inOrderTraverseNode, preOrderTraverseNode, postOrderTraverseNode"
+        )
+        break
+    }
+  }
+}
+
+let nodes = [8, 3, 10, 1, 6, 14, 4, 7, 13]
+
+var BinaryTree = new BinaryTree()
+nodes.forEach(function(key) {
+  BinaryTree.insert(key)
+})
+BinaryTree.allOrderTraverse(key => {
+  console.log(key)
+}, "postOrderTraverseNode")
+```
+
+- Copy this snippet into a browser `<script>` tag to step through it with breakpoints.
+
+### Code Breakdown
+
+1. `Node` initializes each node object with `key`, `left`, and `right` properties.
+2. `insert` checks whether `root` exists; if not, it initializes the first key as the root node.
+3. `insertNode` performs recursive binary insertion:
+
+- Checks whether the target `left` or `right` slot is `null` and assigns the new node if empty.
+- Smaller keys go to `left`; larger keys go to `right`.
+- If the target side is already occupied, recursively calls `insertNode(node.left, newNode)` or `insertNode(node.right, newNode)` until an empty child slot is reached.
+
+#### In-Order Traversal
+
+- Implementation
+
+```js
+// In-order traversal
+const inOrderTraverseNode = (node, callback) => {
+  if (node !== null) {
+    inOrderTraverseNode(node.left, callback)
+    callback(node.key)
+    inOrderTraverseNode(node.right, callback)
+  }
+}
+```
+
+- Diagram
+
+![Binary tree in-order traversal](/static/blog/JavaScript-二叉树算法，二叉树创建实现，中序排序，前序排序，后序排序/二叉树%E2%80%94中序排序.png)
+
+#### Pre-Order Traversal
+
+- Implementation
+
+```js
+// Pre-order traversal
+const preOrderTraverseNode = (node, callback) => {
+  if (node !== null) {
+    callback(node.key)
+    preOrderTraverseNode(node.left, callback)
+    preOrderTraverseNode(node.right, callback)
+  }
+}
+```
+
+- Diagram
+
+![Binary tree pre-order traversal](/static/blog/JavaScript-二叉树算法，二叉树创建实现，中序排序，前序排序，后序排序/二叉树%E2%80%94前序排序.png)
+
+#### Post-Order Traversal
+
+- Implementation
+
+```js
+// Post-order traversal
+const postOrderTraverseNode = (node, callback) => {
+  if (node !== null) {
+    postOrderTraverseNode(node.left, callback)
+    postOrderTraverseNode(node.right, callback)
+    callback(node.key)
+  }
+}
+```
+
+- Diagram
+
+![Binary tree post-order traversal](/static/blog/JavaScript-二叉树算法，二叉树创建实现，中序排序，前序排序，后序排序/二叉树%E2%80%94后序排序.png)
+
+### Summary
+
+- Tree-based algorithms offer strong efficiency on large datasets compared to naive sorting approaches:
+
+1. In-order traversal visits BST keys in ascending sorted order.
+2. Pre-order traversal is useful for cloning or serializing a binary tree while preserving its exact structure efficiently.
+3. Post-order traversal visits child subtrees before their parent node (useful for bottom-up evaluation or cleanup).

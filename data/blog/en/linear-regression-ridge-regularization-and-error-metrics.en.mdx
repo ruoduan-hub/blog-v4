@@ -1,0 +1,228 @@
+---
+title: 'Linear Regression, Ridge L2 Regularization Closed-Form Solution, and Regression Error Metrics: Geometric and Engineering Analysis'
+date: '2026-08-23'
+lang: en
+tags:
+  - AI-Engineering
+  - Machine-Learning
+  - Python
+categories:
+  - AI
+draft: false
+images:
+  - /static/images/blog/ols-bias-variance-poly.gif
+summary: >-
+  Starting from an 8-step regression engineering workflow and residual analysis, this note derives the Ordinary Least Squares and Hoerl & Kennard (1970) Ridge L2 closed-form normal equations, explains via SVD how the penalty resolves collinear singular matrices, compares Tibshirani (1996) Lasso sparse geometry, and dissects the mathematical trade-offs and engineering traps of MAE, RMSE, MAPE, and R².
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **Never sign off on a regression model from a single scalar metric**: a disciplined 8-step regression workflow must include residual (`Actual - Predicted`) scatter diagnostics, because a high $R^2$ can easily mask systematic nonlinear underfitting or heteroscedasticity.
+> - **Linear-algebraic essence of Ridge regularization**: adding $\lambda \mathbf{I}$ to the normal equations yields $\mathbf{w} = (\mathbf{X}^T\mathbf{X} + \lambda \mathbf{I})^{-1}\mathbf{X}^T\mathbf{y}$, shifting every squared singular value up by $\lambda$ so the matrix is strictly invertible while shrinking low-SNR variance directions.
+> - **Ridge (L2) vs. Lasso (L1)**: L2 spherical constraints smoothly shrink collinear feature weights together, whereas L1 diamond constraints hit axis-aligned corners to produce exact zeros for automatic feature selection; both require feature standardization inside a `Pipeline` beforehand.
+> - **Align regression metrics with business loss**: use RMSE when large errors carry severe penalties, MAE when per-sample error costs are linear, and use MAPE carefully across scales (a zero ground-truth value causes division by zero).
+
+Among machine learning algorithms, linear regression is often underestimated because its equations look deceptively simple. Yet whenever I kick off a new project and build a baseline, I almost always start with linear regression and regularized linear models. The reason is straightforward: once you thoroughly master matrix differentiation for Ordinary Least Squares (OLS), singular-value collapse under collinearity, how the Ridge L2 penalty stabilizes matrix inversion, and the implicit cost functions behind regression error metrics, understanding weight decay and loss design in deep neural networks falls naturally into place.
+
+This note builds around a reusable 8-step regression workflow, using the classic "vehicle speed vs. stopping distance" problem alongside a high-dimensional collinear dataset to derive the Ridge closed-form normal equations, contrast L1 and L2 geometry, and map out the practical selection boundaries of MAE, MSE, RMSE, $R^2$, and MAPE.
+
+## Why a Disciplined 8-Step Regression Workflow Must Never Skip Residual Analysis
+
+Many regression experiments stop as soon as the test set reaches $R^2 = 0.85$, which is risky in practice. Any single summary scalar (whether $R^2$ or RMSE) compresses all per-sample errors into one average and completely hides systematic bias across different prediction ranges.
+
+A rigorous regression workflow follows 8 sequential steps: **Data Loading (Load) -> Exploratory Visualization (Visualize) -> Strict Splitting (Split, e.g., 80/20) -> Training Fit (Fit) -> Validation/Test Inference (Predict) -> Residual Diagnostics (Residual Analysis) -> Regularization & Feature Iteration -> Independent Test Acceptance**.
+
+Take the classic physical scenario of predicting stopping distance from vehicle speed: from kinetic energy physics $d \propto v^2$, stopping distance has an inherently quadratic relationship with speed. If you fit a first-order linear model $\hat{y} = w_1 v + b$, $R^2$ can still climb above 0.65. However, the moment you plot residuals $e_i = y_i - \hat{y}_i$ against predicted values $\hat{y}_i$, a clear "U-shaped smile curve" appears (positive residuals at low and high speeds, negative residuals in the mid-speed range).
+
+That U-shaped signal is the entire point of residual analysis: it directly tells you the linear assumption missed the quadratic term $v^2$. Conversely, if the residual plot fans out like a "megaphone" (residual spread grows sharply as predicted values increase), the data exhibits severe heteroscedasticity; applying a log transform $\log(y)$ to the target or switching to weighted least squares is usually far more effective than blind hyperparameter tuning.
+
+## From OLS Least Squares to the Ridge L2 Closed-Form Solution: How the Normal Equations Resolve Collinearity
+
+Write $n$ samples and $d$ features in matrix form $\mathbf{X} \in \mathbb{R}^{n \times d}$ with target vector $\mathbf{y} \in \mathbb{R}^n$ (for cleaner notation, assume $\mathbf{X}$ and $\mathbf{y}$ are centered, or absorb the intercept into an augmented feature column). The linear prediction vector is $\hat{\mathbf{y}} = \mathbf{X}\mathbf{w}$. Minimizing Mean Squared Error (MSE) in Ordinary Least Squares (OLS) is equivalent to minimizing the residual sum of squares:
+
+$$
+J_{\text{OLS}}(\mathbf{w}) = \|\mathbf{y} - \mathbf{X}\mathbf{w}\|_2^2 = (\mathbf{y} - \mathbf{X}\mathbf{w})^T(\mathbf{y} - \mathbf{X}\mathbf{w})
+$$
+
+Take the matrix gradient with respect to $\mathbf{w}$ and set it to zero:
+
+$$
+\nabla_{\mathbf{w}} J_{\text{OLS}}(\mathbf{w}) = -2\mathbf{X}^T\mathbf{y} + 2\mathbf{X}^T\mathbf{X}\mathbf{w} = \mathbf{0} \implies \hat{\mathbf{w}}_{\text{OLS}} = (\mathbf{X}^T\mathbf{X})^{-1}\mathbf{X}^T\mathbf{y}
+$$
+
+This closed-form solution is elegant, yet it hides a fatal hazard on real high-dimensional tabular data: when the feature count exceeds the sample count ($d > n$), or when features suffer from strong multicollinearity (for instance, including both "floor area in square meters" and "floor area in square feet", or unpruned one-hot dummy columns), the Gram matrix $\mathbf{X}^T\mathbf{X}$ becomes **singular or near-singular** (its smallest eigenvalue approaches 0). Upon inversion, tiny observation noise $\epsilon$ is magnified by $\frac{1}{\sigma_{\min}^2}$, producing absurd regression weights in the thousands that cancel each other out: the training fit looks spotless while test performance collapses.
+
+![Dynamic evolution of bias-variance trade-off and polynomial degree overfitting](/static/images/blog/ols-bias-variance-poly.gif)
+
+As shown above, as model degrees of freedom or polynomial order increase, training bias keeps falling, while variance (sensitivity to training perturbations) expands exponentially, producing the classic U-shaped generalization curve on test error.
+
+### Ridge (L2) Closed-Form Derivation and the SVD Perspective
+
+To tame an ill-conditioned $\mathbf{X}^T\mathbf{X}$ and rein in variance, Hoerl & Kennard (1970) introduced Ridge Regression in *Technometrics*, adding a squared L2 penalty on the coefficient vector (with regularization hyperparameter $\lambda \in [0, \infty)$) to the residual sum of squares:
+
+$$
+J_{\text{Ridge}}(\mathbf{w}) = \|\mathbf{y} - \mathbf{X}\mathbf{w}\|_2^2 + \lambda \|\mathbf{w}\|_2^2 = (\mathbf{y} - \mathbf{X}\mathbf{w})^T(\mathbf{y} - \mathbf{X}\mathbf{w}) + \lambda \mathbf{w}^T\mathbf{w}
+$$
+
+Differentiate with respect to $\mathbf{w}$ and set the gradient to the zero vector:
+
+$$
+\nabla_{\mathbf{w}} J_{\text{Ridge}}(\mathbf{w}) = -2\mathbf{X}^T\mathbf{y} + 2(\mathbf{X}^T\mathbf{X} + \lambda \mathbf{I})\mathbf{w} = \mathbf{0}
+$$
+
+This yields the closed-form normal equation solution for Ridge regression:
+
+$$
+\hat{\mathbf{w}}_{\text{Ridge}} = (\mathbf{X}^T\mathbf{X} + \lambda \mathbf{I})^{-1}\mathbf{X}^T\mathbf{y}
+$$
+
+Note one critical implementation detail: the penalty matrix $\lambda \mathbf{I}$ **must not penalize the intercept term $b$** (otherwise predictions would depend on the origin shift of the target $\mathbf{y}$). Internally, Scikit-learn centers $\mathbf{X}$ and $\mathbf{y}$ first to solve for $\mathbf{w}$, and then recovers the intercept separately as $b = \bar{y} - \bar{\mathbf{x}}^T\mathbf{w}$.
+
+Why does simply adding $\lambda \mathbf{I}$ along the diagonal rescue collinearity so cleanly? Using Singular Value Decomposition (SVD) $\mathbf{X} = \mathbf{U}\mathbf{\Sigma}\mathbf{V}^T$ (where $\sigma_1 \ge \sigma_2 \ge \dots \ge \sigma_d \ge 0$ are the singular values of the feature matrix), the Ridge prediction vector becomes a weighted projection onto the principal directions:
+
+$$
+\hat{\mathbf{y}}_{\text{Ridge}} = \mathbf{X}\hat{\mathbf{w}}_{\text{Ridge}} = \sum_{j=1}^{d} \frac{\sigma_j^2}{\sigma_j^2 + \lambda} \mathbf{u}_j (\mathbf{u}_j^T \mathbf{y})
+$$
+
+This expression reveals the two geometric truths of Ridge regression:
+1. **Guaranteed invertibility**: for any $\lambda > 0$, every eigenvalue $\sigma_j^2$ of the symmetric positive semidefinite matrix $\mathbf{X}^T\mathbf{X}$ is lifted to $\sigma_j^2 + \lambda > 0$. The matrix becomes strictly positive definite, its condition number drops sharply, and singular inversion blow-ups vanish.
+2. **Adaptive directional shrinkage**: the shrinkage factor $s_j = \frac{\sigma_j^2}{\sigma_j^2 + \lambda}$ automatically separates signal from noise. Along high-variance principal directions ($\sigma_j^2 \gg \lambda$), $s_j \approx 1$, introducing almost no bias; along near-zero-variance collinear directions ($\sigma_j^2 \ll \lambda$), $s_j \approx 0$, heavily suppressing weights and shutting down the noise amplification channel.
+
+### Bias-Variance Decomposition: Why Introducing a Little Bias Can Slash Test Error
+
+From statistical learning theory, consider any test point $\mathbf{x}_0$ under the true data-generating process $y = f(\mathbf{x}_0) + \epsilon$ (where $\mathbb{E}[\epsilon] = 0$ and $\text{Var}(\epsilon) = \sigma_\epsilon^2$ is irreducible random noise). Taking expectation over all possible training sets $\mathcal{D}$, the expected squared prediction error of $\hat{f}(\mathbf{x}_0)$ decomposes exactly into three terms:
+
+$$
+\mathbb{E}_{\mathcal{D}, \epsilon}\left[\big(y - \hat{f}(\mathbf{x}_0)\big)^2\right] = \underbrace{\Big(\mathbb{E}[\hat{f}(\mathbf{x}_0)] - f(\mathbf{x}_0)\Big)^2}_{\text{Bias}^2 \text{ (Squared Bias)}} + \underbrace{\mathbb{E}\Big[\big(\hat{f}(\mathbf{x}_0) - \mathbb{E}[\hat{f}(\mathbf{x}_0)]\big)^2\Big]}_{\text{Variance} \text{ (Estimation Variance)}} + \underbrace{\sigma_\epsilon^2}_{\text{Irreducible Noise}}
+$$
+
+Under the Gauss-Markov assumptions, OLS is unbiased ($\text{Bias} = 0$), but that by no means guarantees the lowest total prediction error. When features are multicollinear or dimensionality approaches sample size, OLS estimation variance explodes, far outweighing the bias it avoids. By shrinking coefficients toward zero with $\lambda > 0$, Ridge introduces a controlled amount of squared bias while cutting estimation variance quadratically. As long as there exists a $\lambda^*$ where the variance reduction exceeds the squared-bias increase, Ridge achieves strictly lower expected test MSE than unbiased OLS. That is the core mathematical theorem behind "Biased Estimation" in Hoerl & Kennard (1970).
+
+### Coupling Traps Between Regularization Strength $\lambda$ and Feature Scaling
+
+When tuning $\lambda$ (named `alpha` in Scikit-learn), two practical details frequently distort results. First, never search regularization strength on a linear grid like `[1, 2, 3, 4, 5]`. Model complexity varies roughly linearly with $\log(\lambda)$, so scan on a logarithmic scale (such as `np.logspace(-4, 4, 50)`) and let `RidgeCV` use Generalized Cross-Validation (GCV, which uses the diagonal of the hat matrix to compute leave-one-out CV error in $O(1)$ extra fits) to lock onto the optimal `alpha` in milliseconds.
+
+Second, suppose feature A is height in meters and feature B is annual salary in currency units. Running Ridge without standardization means salary naturally has a true slope four orders of magnitude smaller than height. The penalty $\lambda(w_A^2 + w_B^2)$ then punishes feature A heavily while barely touching feature B, letting arbitrary physical units dictate regularization. Every L1/L2 regularized model must therefore be bundled with `StandardScaler` inside a single `Pipeline` so all features share the complexity budget on equal footing.
+
+### Geometric Comparison: Ridge (L2) vs. Lasso (L1)
+
+Unlike Ridge, Lasso regression introduced by Tibshirani (1996) in *JRSS-B* replaces the penalty with the L1 norm $\lambda \|\mathbf{w}\|_1$. By Lagrangian duality, Ridge minimizes MSE inside a spherical region $\|\mathbf{w}\|_2^2 \le t$, whereas Lasso minimizes MSE inside a diamond (high-dimensional cross-polytope) $\|\mathbf{w}\|_1 \le t$. Because the elliptical MSE contours frequently make first contact with the diamond's sharp vertices on the coordinate axes, Lasso drives irrelevant feature weights to exact `0.000`, performing shrinkage and variable selection simultaneously.
+
+![Geometric constraints of Ridge L2 vs Lasso L1 and regression error metric selection architecture](/static/images/blog/svg-ai-03-ridge-metrics.svg)
+
+Following the diagram above, a clear selection rule holds in engineering practice: choose **Ridge** to stabilize variance when most features carry modest signal or form tightly collinear groups; choose **Lasso** when you have hundreds of features, suspect most are pure noise, and want a sparse interpretable model; choose **ElasticNet** (combining L1 and L2) when you face both collinear groups and many irrelevant columns. Regardless of choice, always standardize features inside a `Pipeline` with `StandardScaler` first, so columns measured in larger units (such as millimeters vs. meters) do not unfairly escape penalization.
+
+## Choosing Among MAE, MSE, RMSE, $R^2$, and MAPE Based on Business Cost
+
+Once regression models are trained, the evaluation metric you pick determines which candidate gets promoted to production through cross-validation. In their classic review in the *International Journal of Forecasting*, Hyndman & Koehler (2006) systematically compared forecast accuracy measures and showed that no single metric fits every task: each mathematically corresponds to a distinct optimal conditional statistic and outlier sensitivity.
+
+| Metric | Mathematical Definition | Theoretical Optimal Prediction | Outlier Sensitivity | Engineering Use Cases and Hidden Pitfalls |
+| :--- | :--- | :--- | :--- | :--- |
+| **MAE** (Mean Absolute Error) | $\frac{1}{n}\sum_{i=1}^n \|y_i - \hat{y}_i\|$ | Conditional median | Low (linear penalty) | Marginal business cost per error unit is constant (e.g., standard delivery ETA); non-differentiable at zero with constant gradient |
+| **MSE** (Mean Squared Error) | $\frac{1}{n}\sum_{i=1}^n (y_i - \hat{y}_i)^2$ | Conditional mean | Very high (quadratic amplification) | Smooth and differentiable everywhere, ideal as a training loss; squared units are unintuitive for business reporting |
+| **RMSE** (Root Mean Squared Error) | $\sqrt{\frac{1}{n}\sum_{i=1}^n (y_i - \hat{y}_i)^2}$ | Conditional mean | High (heavily penalizes large misses) | Extreme errors cost far more than small ones (e.g., peak power load, ER bed demand); same units as target |
+| **$R^2$** (Coefficient of Determination) | $1 - \frac{\sum(y_i - \hat{y}_i)^2}{\sum(y_i - \bar{y})^2}$ | Variance explained vs. mean baseline | Medium-high | Measures improvement over always predicting the mean; can be negative on test sets; not comparable across datasets with different target variances |
+| **MAPE** (Mean Absolute Percentage Error) | $\frac{100\%}{n}\sum_{i=1}^n \left\|\frac{y_i - \hat{y}_i}{y_i}\right\|$ | Biased toward under-prediction | Extremely sensitive near $y_i = 0$ | Easy to communicate across scales; **explodes when $y_i = 0$ (e.g., zero late-night orders), and penalizes over-prediction more than under-prediction** |
+
+MAPE's asymmetric bias is a mathematical detail people often overlook: if the true value is 100 and you predict 150, percentage error is 50%; predict 50 and it is also 50%. Yet under-prediction error is capped at 100% (for non-negative predictions), while over-prediction error is unbounded. Training directly to minimize MAPE therefore pushes models to systematically under-predict. For count or demand forecasting tasks containing zeros or very small positive values, rely primarily on RMSE and MAE together rather than letting MAPE mislead you.
+
+## Complete Scikit-learn Practice: 8-Step Regression Pipeline, Ridge Path, and Residual Diagnostics
+
+The runnable Python script below ties together the core concepts of this note: Experiment 1 uses nonlinear stopping-distance data to demonstrate the 8-step workflow and U-shaped residual detection, and Experiment 2 compares OLS, RidgeCV, and LassoCV on a strongly collinear high-dimensional dataset across coefficient stability and regression metrics.
+
+```python
+import numpy as np
+from sklearn.linear_model import LassoCV, LinearRegression, RidgeCV
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_absolute_percentage_error,
+    mean_squared_error,
+    r2_score,
+    root_mean_squared_error,
+)
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+
+
+def evaluate_regression(y_true: np.ndarray, y_pred: np.ndarray, name: str) -> None:
+    mae = mean_absolute_error(y_true, y_pred)
+    rmse = root_mean_squared_error(y_true, y_pred)
+    r2 = r2_score(y_true, y_pred)
+    # Only compute MAPE safely when all ground-truth values are bounded away from 0
+    mape = mean_absolute_percentage_error(y_true, y_pred) * 100.0
+    print(f"[{name:16s}] MAE={mae:6.2f} | RMSE={rmse:6.2f} | R2={r2:6.4f} | MAPE={mape:5.1f}%")
+
+
+# === Experiment 1: Speed vs. Stopping Distance (detecting quadratic underfitting via residuals) ===
+rng = np.random.default_rng(42)
+speed = rng.uniform(10.0, 120.0, size=250).reshape(-1, 1)
+# True physical process: reaction distance (linear) + braking distance (quadratic) + noise
+stopping_dist = 0.25 * speed.ravel() + 0.006 * (speed.ravel() ** 2) + rng.normal(0, 3.5, size=250)
+
+X_tr, X_te, y_tr, y_te = train_test_split(speed, stopping_dist, test_size=0.2, random_state=42)
+
+lin_model = LinearRegression().fit(X_tr, y_tr)
+poly_model = make_pipeline(PolynomialFeatures(degree=2, include_bias=False), LinearRegression()).fit(X_tr, y_tr)
+
+lin_pred = lin_model.predict(X_te)
+poly_pred = poly_model.predict(X_te)
+print("--- Experiment 1: Stopping Distance Modeling ---")
+evaluate_regression(y_te, lin_pred, "1st-Order Linear")
+evaluate_regression(y_te, poly_pred, "2nd-Order Poly")
+
+# Compare mean residuals in mid-speed vs. low/high-speed ranges to quantify the U-shaped pattern
+residuals_lin = y_te - lin_pred
+mid_mask = (X_te.ravel() >= 45) & (X_te.ravel() <= 85)
+print(f"Linear model mean residual -> Mid-speed: {residuals_lin[mid_mask].mean():+.2f}, Ends: {residuals_lin[~mid_mask].mean():+.2f}\n")
+
+
+# === Experiment 2: OLS Coefficient Collapse vs. RidgeCV / LassoCV Under Multicollinearity ===
+n_samples = 200
+z1 = rng.normal(size=n_samples)
+z2 = rng.normal(size=n_samples)
+# Construct 8 features: cols 0-2 strongly collinear with z1, cols 3-4 with z2, cols 5-7 pure noise
+X_collinear = np.column_stack([
+    z1,
+    z1 + rng.normal(0, 0.01, n_samples),
+    z1 + rng.normal(0, 0.01, n_samples),
+    z2,
+    z2 + rng.normal(0, 0.01, n_samples),
+    rng.normal(size=n_samples),
+    rng.normal(size=n_samples),
+    rng.normal(size=n_samples),
+])
+y_collinear = 4.0 * z1 - 3.0 * z2 + 20.0 + rng.normal(0, 1.0, n_samples)
+
+Xc_tr, Xc_te, yc_tr, yc_te = train_test_split(X_collinear, y_collinear, test_size=0.25, random_state=42)
+
+alphas = np.logspace(-3, 3, 50)
+ols_pipe = make_pipeline(StandardScaler(), LinearRegression()).fit(Xc_tr, yc_tr)
+ridge_pipe = make_pipeline(StandardScaler(), RidgeCV(alphas=alphas)).fit(Xc_tr, yc_tr)
+lasso_pipe = make_pipeline(StandardScaler(), LassoCV(alphas=alphas, cv=5, random_state=42)).fit(Xc_tr, yc_tr)
+
+print("--- Experiment 2: Strong Multicollinearity Comparison ---")
+evaluate_regression(yc_te, ols_pipe.predict(Xc_te), "OLS Unreg")
+evaluate_regression(yc_te, ridge_pipe.predict(Xc_te), "RidgeCV (L2)")
+evaluate_regression(yc_te, lasso_pipe.predict(Xc_te), "LassoCV (L1)")
+
+print("\nEstimated Standardized Coefficients:")
+print("OLS coef  :", np.round(ols_pipe.named_steps["linearregression"].coef_, 2))
+print("Ridge coef:", np.round(ridge_pipe.named_steps["ridgecv"].coef_, 2))
+print("Lasso coef:", np.round(lasso_pipe.named_steps["lassocv"].coef_, 2))
+print(f"RidgeCV best alpha={ridge_pipe.named_steps['ridgecv'].alpha_:.3f}, "
+      f"LassoCV best alpha={lasso_pipe.named_steps['lassocv'].alpha_:.4f}")
+```
+
+When you run Experiment 2, you will see OLS swing wildly on the collinear group `[0, 1, 2]` with huge mutually cancelling weights such as `[+18.4, -22.1, +7.6]`, and changing the train/test random seed slightly can even flip their signs completely. Meanwhile, `RidgeCV` spreads the weight steadily around `1.3` across all three collinear features, and `LassoCV` picks a representative column while driving the three noise features cleanly down to `0.00`.
+
+Once matrix inversion, residual diagnostics, and L2 weight shrinkage in linear models are second nature, you hold the first key to deep neural networks: when feature-target relationships are highly nonlinear and inputs shift from low-dimensional tables to high-dimensional pixel grids, a single affine transformation is no longer enough. We stack multiple linear transformations with nonlinear activations and solve the resulting non-convex optimization problem via backpropagation and adaptive optimizers. In the next note, we dive into the core mechanics of deep neural networks.
+
+## References
+
+1. Hoerl, A. E., & Kennard, R. W. (1970). Ridge Regression: Biased Estimation for Nonorthogonal Problems. *Technometrics*, 12(1), 55-67. [https://doi.org/10.1080/00401706.1970.10488634](https://doi.org/10.1080/00401706.1970.10488634)
+2. Tibshirani, R. (1996). Regression Shrinkage and Selection via the Lasso. *Journal of the Royal Statistical Society: Series B (Methodological)*, 58(1), 267-288. [https://doi.org/10.1111/j.2517-6161.1996.tb02080.x](https://doi.org/10.1111/j.2517-6161.1996.tb02080.x)
+3. Hyndman, R. J., & Koehler, A. B. (2006). Another look at measures of forecast accuracy. *International Journal of Forecasting*, 22(4), 679-688. [https://doi.org/10.1016/j.ijforecast.2006.03.001](https://doi.org/10.1016/j.ijforecast.2006.03.001)
+4. Pedregosa, F., Varoquaux, G., Gramfort, A., et al. (2011). Scikit-learn: Machine Learning in Python. *Journal of Machine Learning Research*, 12(85), 2825-2830. [http://www.jmlr.org/papers/v12/pedregosa11a.html](http://www.jmlr.org/papers/v12/pedregosa11a.html)
+5. Scikit-learn Developers. Model evaluation: quantifying the quality of predictions. *Scikit-learn Official Documentation*. [https://scikit-learn.org/stable/model_evaluation.html](https://scikit-learn.org/stable/model_evaluation.html)

@@ -3,14 +3,17 @@ import { formatDate } from '@/lib/content/format-date.mjs'
 import type { CoreContent } from '@/lib/content/types'
 import Link from '@/components/Link'
 import Tag from '@/components/Tag'
-import siteMetadata from '@/data/siteMetadata'
+import { defaultLocale, getIntlLocale, localePath, type Locale } from 'i18n/config'
+import { getDictionarySync } from 'i18n/get-dictionary'
 
 type PostFeedProps = {
   posts: CoreContent<Blog>[]
+  locale?: Locale
 }
 
-function PostFeedItem({ post }: { post: CoreContent<Blog> }) {
+function PostFeedItem({ post, locale }: { post: CoreContent<Blog>; locale: Locale }) {
   const { slug, date, title, summary, tags } = post
+  const intlLocale = getIntlLocale(locale)
 
   return (
     <li className="group relative px-4 py-6 transition-colors duration-150 hover:bg-[#FDFDFC] dark:hover:bg-[#16181C]">
@@ -24,13 +27,13 @@ function PostFeedItem({ post }: { post: CoreContent<Blog> }) {
           className="font-mono text-xs leading-6 font-medium text-[#5D6169] tabular-nums dark:text-[#8E939E]"
           suppressHydrationWarning
         >
-          {formatDate(date, siteMetadata.locale)}
+          {formatDate(date, intlLocale)}
         </time>
         <div className="min-w-0">
           <div className="flex items-baseline justify-between gap-4">
             <h3 className="min-w-0 text-lg leading-7 font-semibold tracking-[-0.015em] sm:text-xl">
               <Link
-                href={`/blog/${slug}`}
+                href={localePath(`/blog/${slug}`, locale)}
                 className="group-hover:text-primary-700 dark:group-hover:text-primary-400 text-[#141517] transition-colors duration-150 dark:text-[#F2F3F5]"
               >
                 {title}
@@ -46,7 +49,7 @@ function PostFeedItem({ post }: { post: CoreContent<Blog> }) {
           {tags.length > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {tags.map((tag) => (
-                <Tag key={tag} text={tag} />
+                <Tag key={tag} text={tag} locale={locale} />
               ))}
             </div>
           )}
@@ -61,15 +64,19 @@ function PostFeedItem({ post }: { post: CoreContent<Blog> }) {
   )
 }
 
-export function PostFeed({ posts }: PostFeedProps) {
+export function PostFeed({ posts, locale = defaultLocale }: PostFeedProps) {
+  const dict = getDictionarySync(locale)
+
   if (!posts.length) {
-    return <p className="py-10 text-sm text-[#5D6169] dark:text-[#8E939E]">还没有文章。</p>
+    return (
+      <p className="py-10 text-sm text-[#5D6169] dark:text-[#8E939E]">{dict.home.emptyPosts}</p>
+    )
   }
 
   return (
     <ul className="divide-y divide-[#DFDFDA] dark:divide-[#23262D]">
       {posts.map((post) => (
-        <PostFeedItem key={post.slug} post={post} />
+        <PostFeedItem key={post.slug} post={post} locale={locale} />
       ))}
     </ul>
   )

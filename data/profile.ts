@@ -1,3 +1,5 @@
+import type { Locale } from 'i18n/config'
+
 export type SocialLink = {
   label: string
   href: string
@@ -14,7 +16,20 @@ export type SiteStackNote = {
   description: string
 }
 
-export const profile = {
+const sharedSkills = {
+  aiAgent: [
+    'Agent Architecture',
+    'Tool Use & MCP',
+    'Multi-Agent Orchestration',
+    'RAG & Context Engineering',
+    'LLM Eval & Prompting',
+  ],
+  languages: ['Python', 'TypeScript', 'R', 'SQL', 'Bash'],
+  engineering: ['Next.js', 'Node.js & NestJS', 'FastAPI & Flask', 'Docker', 'Linux & Serverless'],
+  dataAndMl: ['PyTorch & Transformers', 'NumPy & Pandas', 'Tidyverse', 'SQLite & Vector Stores'],
+}
+
+const zhProfile = {
   name: 'Chad',
   handle: 'ruoduan-hub',
   title: 'AI Agent 开发工程师',
@@ -22,29 +37,15 @@ export const profile = {
   location: 'China',
   intro: '聚焦 AI Agent 架构、工具调用与多智能体编排，记录评估方法、上下文工程与系统落地实验。',
   quote: '我们逆水行舟，奋力向前，直至被推回到往昔岁月。',
+  quoteOriginal: 'So we beat on, boats against the current, borne back ceaselessly into the past.',
+  quoteWork: 'The Great Gatsby',
+  quoteAuthor: 'Novel by F. Scott Fitzgerald',
   focusAreas: ['Agent 架构与编排', 'Tool Use · MCP', 'Context & Eval', '全栈工程落地'],
   socialLinks: [
     { label: 'GitHub', href: 'https://github.com/ruoduan-hub' },
-    { label: '知乎', href: 'https://www.zhihu.com/people/ruoduan/activities' },
-    { label: '掘金', href: 'https://juejin.cn/user/2559318800733111/posts' },
-    {
-      label: '抖音',
-      href: 'https://www.douyin.com/user/MS4wLjABAAAAfI8zw_OOjs8BNCdbVEjadn0mvib_BH8aZVlMEozfKt7tgufYvaxtzCT2Ik9OaYY_',
-    },
   ] satisfies SocialLink[],
   interests: ['AI Agent', 'Coding', '吉他', '民谣', '游戏'],
-  skills: {
-    aiAgent: [
-      'Agent Architecture',
-      'Tool Use & MCP',
-      'Multi-Agent Orchestration',
-      'RAG & Context Engineering',
-      'LLM Eval & Prompting',
-    ],
-    languages: ['Python', 'TypeScript', 'R', 'SQL', 'Bash'],
-    engineering: ['Next.js', 'Node.js & NestJS', 'FastAPI & Flask', 'Docker', 'Linux & Serverless'],
-    dataAndMl: ['PyTorch & Transformers', 'NumPy & Pandas', 'Tidyverse', 'SQLite & Vector Stores'],
-  },
+  skills: sharedSkills,
   siteHistory: [
     '2026年12月 升级 Next.js 16 与 Oxc 工具链，优化 Precision Mineral Lab 视觉与性能，聚焦 AI Agent 工程记录',
     '2026年6月26日(Vibe Coding) ClaudeCode、Codex 接力完成 BlogV4：Next.js 全新技术架构迁移',
@@ -125,3 +126,120 @@ export const profile = {
     },
   ] satisfies MusicTrack[],
 }
+
+export type ProfileData = typeof zhProfile
+
+const enProfile: ProfileData = {
+  name: 'Chad',
+  handle: 'ruoduan-hub',
+  title: 'AI Agent Engineer',
+  email: 'z.ruoduan@gmail.com',
+  location: 'China',
+  intro:
+    'Focused on AI Agent architecture, tool use, and multi-agent orchestration. Documenting evaluation methods, context engineering, and production system experiments.',
+  quote: 'So we beat on, boats against the current, borne back ceaselessly into the past.',
+  quoteOriginal: 'So we beat on, boats against the current, borne back ceaselessly into the past.',
+  quoteWork: 'The Great Gatsby',
+  quoteAuthor: 'Novel by F. Scott Fitzgerald',
+  focusAreas: [
+    'Agent Architecture & Orchestration',
+    'Tool Use · MCP',
+    'Context & Eval',
+    'Full-Stack Engineering',
+  ],
+  socialLinks: [
+    { label: 'GitHub', href: 'https://github.com/ruoduan-hub' },
+  ],
+  interests: ['AI Agent', 'Coding', 'Guitar', 'Folk Music', 'Gaming'],
+  skills: sharedSkills,
+  siteHistory: [
+    'Dec 2026: Upgraded to Next.js 16 and Oxc toolchain, refined Precision Mineral Lab visuals and performance, focused on AI Agent engineering notes',
+    'Jun 26, 2026 (Vibe Coding): Built BlogV4 with ClaudeCode and Codex, completing the migration to a new Next.js architecture',
+    'Jun 14, 2024: Switched placeholder imagery to loremflickr.com and removed Unsplash',
+    'Mar 8, 2024: Switched comments to Gitalk after LeanCloud node shutdown caused data loss',
+    'Feb 18, 2024: Updated avatar and guitar video',
+    'Dec 9, 2023: Updated header fireworks effect',
+    'Nov 26, 2023: Added new guitar cover recordings',
+    'Sep 9, 2023: Added OpenAI DALL-E image generation tool',
+    'Apr 2023: Migrated off Alibaba Cloud VPS to Vercel + Serverless deployment',
+    'Mar 2023: Refactored Gatsby blog, upgraded to v5, built with Node.js 18',
+    'Nov 25, 2022: Added Google reCAPTCHA',
+    'Apr 2022: Upgraded framework to v4 with webpack 5 and React 18',
+    'Aug 2021: Removed Ant Design, migrated to Material UI and refined typography.js',
+    'Jul 2021: Added Sentry error monitoring',
+    'Jul 2021: Added Algolia Search',
+    'Mar 2021: Added Valine-Admin comment dashboard (later removed)',
+    'Feb 2021: Refactored Gatsby blog',
+    'Feb 2020: Migrated to Gatsby',
+    'Mar 2019: Switched to VuePress',
+    'Jul 2018: Launched the blog with Hexo',
+  ],
+  siteStackNotes: [
+    {
+      title: 'Current Stack',
+      description:
+        'Next.js 16, React 19, TypeScript, Contentlayer2, Tailwind CSS v4, Oxc, and Giscus.',
+    },
+    {
+      title: 'Legacy Capabilities',
+      description: 'Gatsby, MDX, GitHub Actions, Sitemap, SEO, dark mode, search, and comments.',
+    },
+    {
+      title: 'Deployment',
+      description: 'Migrated from CentOS 7, Nginx, and certbot to Vercel CI/CD and Serverless.',
+    },
+  ],
+  music: [
+    {
+      src: '/static/music/老男孩-(片段).m4a',
+      title: 'Old Boy (Snippet) - ruoduan cover (Chopstick Brothers)',
+      description: 'Acoustic vocal clip covering the Mandarin folk-pop classic Old Boy.',
+    },
+    {
+      src: '/static/music/我是真的爱上你-cover王杰.m4a',
+      title: 'Truly Falling for You - ruoduan cover (Dave Wang)',
+      description: 'Acoustic guitar and vocal cover of Dave Wang.',
+    },
+    {
+      src: '/static/music/晴天-coverJay.m4a',
+      title: 'Sunny Day - ruoduan cover (Jay Chou)',
+      description: 'Acoustic guitar and vocal cover of Sunny Day by Jay Chou.',
+    },
+    {
+      src: '/static/music/玫瑰.mp3',
+      title: 'Rose - ruoduan cover (Er Bai)',
+      description: 'Indie folk guitar cover of Rose by Er Bai.',
+    },
+    {
+      src: '/static/music/忽然2.0.mp3',
+      title: 'Suddenly (v2.0) - ruoduan cover (Li Zhi)',
+      description: 'Acoustic folk recording covering Suddenly by Li Zhi.',
+    },
+    {
+      src: '/static/music/纸短情长.mp3',
+      title: 'Short Paper, Long Affection (Rough Cut) - ruoduan cover (Yanbaer)',
+      description: 'Unpolished home acoustic guitar recording.',
+    },
+    {
+      src: '/static/music/南山南.m4a',
+      title: 'South of the Southern Mountain (Fingerstyle) - ruoduan cover (Ma Di)',
+      description: 'Solo fingerstyle acoustic guitar arrangement.',
+    },
+    {
+      src: '/static/music/告白气球.m4a',
+      title: 'Love Confession (Fingerstyle) - ruoduan cover (Jay Chou)',
+      description: 'Solo fingerstyle acoustic guitar arrangement.',
+    },
+  ],
+}
+
+const profiles: Record<Locale, ProfileData> = {
+  zh: zhProfile,
+  en: enProfile,
+}
+
+export function getProfile(locale: Locale = 'zh'): ProfileData {
+  return profiles[locale]
+}
+
+export const profile: ProfileData = getProfile('zh')

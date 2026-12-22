@@ -1,0 +1,122 @@
+---
+title: "Reading Notes: You Don't Know JS (Part 3)"
+date: '2021-02-08'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Reading notes from You Don't Know JS (Volume 3): revisiting closures, the four rules of this binding, polyfilling and transpiling, host objects like the DOM API, Map vs. WeakMap garbage collection behavior, and metaprogramming.
+authors:
+  - default
+---
+
+### Into Programming
+
+#### Revisiting Closures
+
+```js
+function makeAdder(x) {
+  // Parameter x is an inner variable
+  // Inner function add() references x, forming a closure around it
+  function add(y) {
+    return y + x;
+  }
+  return add;
+}
+
+// plusOne gets a reference to the inner add(..) function
+// with a closure over parameter x of the outer makeAdder(..)
+var plusOne = makeAdder(1);
+// plusTen gets a reference to the inner add(..) function
+// with a closure over parameter x of the outer makeAdder(..)
+var plusTen = makeAdder(10);
+plusOne(3);
+plusOne(41);
+plusTen(13);
+// 4 <-- 1 + 3
+// 42 <-- 1 + 41
+// 23 <-- 10 + 13
+
+```
+
+#### `this`
+
+> `this` does NOT point to the function itself. Recognizing this is crucial because it is the most common misconception.
+
+```JS
+function foo() {
+  console.log(this.bar);
+}
+var bar = "global";
+var obj1 = {
+  bar: "obj1",
+  foo: foo,
+};
+var obj2 = {
+  bar: "obj2",
+};
+// --------
+foo(); // "global"
+obj1.foo(); // "obj1"
+foo.call(obj2); // "obj2"
+new foo(); // undefined
+
+```
+
+- There are 4 rules governing how `this` gets bound, demonstrated by the last 4 lines above:
+
+1. In non-strict mode, `foo()` sets `this` to the global object. In strict mode, that is `undefined` and accessing `.bar` throws an error; in non-strict mode, `"global"` is the value found on `this.bar`.
+
+2. `obj1.foo()` sets `this` to the `obj1` object.
+3. `foo.call(obj2)` sets `this` to the `obj2` object.
+4. `new foo()` sets `this` to a brand-new empty object.
+
+- Bottom line: to figure out what `this` refers to, inspect how the function in question was called. The call site will match one of those 4 rules, which directly answers what `this` is.
+
+### Old & New
+
+- #### Polyfilling
+
+- #### Transpiling
+
+#### Non-JavaScript
+
+So far, everything covered belongs strictly to the JavaScript language itself. In reality, however, most JavaScript is written to run inside and interact with an environment like a browser. Strictly speaking, a large portion of the code you write is not controlled directly by JavaScript itself, odd as that may sound.
+
+The most common non-JavaScript interface you will encounter is the DOM API. For example:
+
+```JS
+var el = document.getElementById( "foo" );
+```
+
+- It is a special object commonly referred to as a "host object".
+
+### Map
+
+```js
+var m = new Map();
+var x = { id: 1 },
+    y = { id: 2 };
+m.set( x, "foo" );
+m.set( y, "bar" );
+var vals = [ ...m.entries() ];
+
+vals[0][0] === x; // true
+vals[0][1]; // "foo"
+vals[1][0] === y; // true
+vals[1][1]; // "bar"
+
+```
+
+#### WeakMap
+
+> `WeakMap` is a variation of `Map` with largely identical external behavior; the difference lies in internal memory allocation (specifically how garbage collection works).
+>
+> `WeakMap` accepts (only) objects as keys. Those objects are held weakly, meaning if an object itself is garbage-collected, its entry in the `WeakMap` is removed automatically as well. However, you cannot directly observe this happening, because the only way an object becomes eligible for garbage collection is when no references to it remain, and once you hold no reference, you have no key left to look it up in the `WeakMap`.
+
+### Metaprogramming
+
+> Metaprogramming is programming where the target of operations is the behavior of the program itself. In other words, it is programming the programming of your program.

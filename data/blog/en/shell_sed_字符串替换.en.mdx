@@ -1,0 +1,82 @@
+---
+title: "Shell: Generating Template Files with sed String Replacement"
+date: '2023-02-16'
+lang: en
+tags:
+  - Shell
+categories:
+  - Shell
+draft: false
+summary: >-
+  How to replace placeholder strings in build-time template files using shell sed, why sed -i behaves differently on macOS versus Linux, and how to align both via sed -i '' or gnu-sed.
+authors:
+  - default
+---
+
+
+### Background
+> During build pipelines, we often need to inject platform- or environment-specific config into template files using a shell script. Recording the command here.
+
+- Example 👇🏻
+
+```html
+...
+{{ base }}
+...
+
+Replace with
+
+<base href="test/xxx/xx">
+or
+<base href="prod/xxx/xx">
+```
+
+
+
+Template file:
+
+
+
+```html
+... omitted
+
+{{base}}
+
+.... omitted
+```
+
+
+
+
+
+### Code
+
+You can perform the substitution with the shell `sed` command:
+
+```xml
+sed "s/{{base}}/<base href=\"\/yhk\/\">/g" $filename > ./web/index.html
+```
+
+
+
+To edit the file in place, add `-i`   👉🏻   `sed -i "s/{{base}}/<base href=\"\/yhk\/\">/g" $filename`
+
+However, that fails on `macOS`, where BSD `sed` requires an explicit empty backup extension: `sed -i '' "s/{{base}}/<base href=\"\/yhk\/\">/g" $filename`. Reason 👇🏻
+
+![image-20230216172557340](https://s2.loli.net/2023/02/16/qEaeTCgVoxR3Q52.png)
+
+
+
+- **Alternative Workaround**
+
+> Align macOS `sed` behavior with Linux by installing `gnu-sed` on macOS:
+
+```yaml
+brew install gnu-sed
+
+alias sed="gsed"
+```
+
+> Once aliased, `sed` syntax works identically across macOS and Linux.
+
+### End

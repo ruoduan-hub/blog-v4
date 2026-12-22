@@ -1,0 +1,209 @@
+---
+title: 'Statistical Classification Thresholds and the OneR Minimal Baseline Philosophy: Sensitivity-Specificity Mapping, optbin Logistic Binning, and Chi-Squared Tie-Breaking'
+date: '2026-11-29'
+lang: en
+tags:
+  - Statistics
+  - R
+  - EDA
+categories:
+  - Statistics
+images:
+  - /static/images/blog/ai-stat-oner-simplicity.png
+draft: false
+summary: >-
+  Starting from credit default classification on ISLR::Default with custom thresholds, this note exposes the mathematical isomorphism between confusion-matrix sensitivity/specificity and hypothesis-testing power/significance, examines Holte's (1993) OneR philosophy, and breaks down the modern R OneR package's optbin logistic optimal binning, explicit missing-value factorization, and chi-squared tie-breaking.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **Confusion matrices and hypothesis tests are mathematically isomorphic**: mapping "predict positive" to rejecting the null hypothesis makes Sensitivity (TPR) equal statistical power $1 - \beta$ and Specificity (TNR) equal $1 - \alpha$; tuning a classification threshold is literally trading off error costs between $\alpha$ and $\beta$.
+> - **Plot class-conditional feature densities before modeling**: on `ISLR::Default` ($N = 10,000$), `caret::featurePlot` shows immediately that `balance > 1400` separates defaults cleanly while `income` overlaps almost completely; a single hand-written threshold rule establishes a strong baseline.
+> - **Holte's (1993) simple baseline philosophy**: the 1R algorithm, building a rule from a single feature alone, trailed the complex C4 decision tree by only 3.1 percentage points on average across 14 of 16 standard benchmarks; on the UCI Mushroom dataset, `odor` alone hits roughly 98.5% accuracy while instantly surfacing target leakage and shortcut learning.
+> - **Three engineering upgrades in the modern R `OneR` package**: `optbin(..., method = "logreg")` compresses continuous features into at most $K$ logistic-regression bins to stop overfitting, missing values can be retained explicitly as an `"NA"` factor level, and ties across features are broken by the lowest Pearson chi-squared p-value.
+
+Last year, during a post-mortem on a medical imaging and tabular fusion classifier, the team spent an entire week tuning a deep ensemble up to 96.4% validation accuracy. Before signing off on the launch report, I ran a one-line OneR baseline in R out of habit. It picked a metadata column called `scanner_room_id` and scored 94.8% accuracy on the test set with that single field alone. Digging deeper revealed that severe cases were overwhelmingly routed to Scanner Room 2: the complex model had never learned lesion texture and had quietly learned the shortcut of predicting severity from room IDs.
+
+That episode cemented an ironclad modeling rule for me: **before reaching for any black-box model, inspect single-feature discriminability and establish a minimal, completely transparent statistical baseline.** Starting from supervised classification and threshold rules, this note connects confusion matrices to hypothesis testing, unpacks Holte's (1993) OneR algorithm, and details the three statistical enhancements in the modern R `OneR` package.
+
+## Supervised Classification, Feature Discriminability, and `ISLR::Default` Thresholds
+
+The formal goal of supervised classification is straightforward: given a $p$-dimensional feature vector $\mathbf{x} = (x_1, \dots, x_p)$, learn a mapping $f(\mathbf{x}) \to \hat{y} \in \{C_1, \dots, C_K\}$ that assigns observations to discrete classes. No matter how simple the model, **strict Train/Test Split isolation** comes first: all threshold searches, bin boundaries, and rule fitting belong exclusively on the training split, leaving the test split for unbiased generalization checks (James et al., 2021).
+
+![OneR minimal baseline workflow, optbin logistic binning, and chi-squared tie-breaking architecture](/static/images/blog/svg-st-06-oner-baseline.svg)
+
+Take the classic credit default dataset `ISLR::Default` from *An Introduction to Statistical Learning* ($N = 10,000$ records with target `default`, student indicator `student`, credit card `balance`, and annual `income`, where defaults make up only 3.33% of rows). After a 50/50 train/test split, resist jumping straight to algorithms and first inspect class-colored densities and pair plots via `caret::featurePlot()` (Kuhn, 2008):
+
+- `balance` shows sharp separation between defaulters and non-defaulters: normal accounts cluster between 0 and 1,400 USD, whereas default densities peak cleanly between 1,500 and 2,200 USD.
+- `income` shows near-total overlap across the two classes, offering minimal standalone discrimination for default risk.
+
+From that visual check alone, without running logistic regression or random forests, a one-line manual rule `ifelse(balance > 1400, "Yes", "No")` already yields a transparent statistical classifier.
+
+## The Mathematical Isomorphism Between Confusion Matrices and Hypothesis Testing
+
+Many learners who move from statistical hypothesis testing to machine learning treat Accuracy, Sensitivity, Specificity, FPR, and FNR as a brand-new set of isolated terms. Yet if you map "true class is Negative (No)" to "null hypothesis $H_0$ is true" and "predicted Positive (Yes)" to "reject $H_0$", **the binary confusion matrix and the Type I / Type II error table are 100% mathematically isomorphic**:
+
+| Decision vs. Ground Truth | True Negative ($H_0$ True) | True Positive ($H_1$ True) | Metric & Hypothesis-Testing Mapping |
+| :--- | :--- | :--- | :--- |
+| Predict Negative (Fail to reject $H_0$) | **True Negative (TN)** | **False Negative (FN, miss)** | $\text{Specificity (TNR)} = \frac{\text{TN}}{\text{TN}+\text{FP}} = 1 - \alpha$ |
+| Predict Positive (Reject $H_0$) | **False Positive (FP, false alarm)** | **True Positive (TP)** | $\text{Sensitivity (TPR)} = \frac{\text{TP}}{\text{TP}+\text{FN}} = 1 - \beta$ (Statistical Power) |
+
+Once you see this mapping, the physical meaning of **sliding a classification threshold (for instance moving `balance` from 1400 to 1800 or 1100)** becomes immediately clear:
+
+- **Raising the threshold (e.g., 1400 to 1800)**: flagging a default becomes stricter, cutting false alarms (FP) and pushing Specificity ($1 - \alpha$) higher, at the cost of missing more real defaults (higher FN, plunging Sensitivity / power $1 - \beta$).
+- **Lowering the threshold (e.g., 1400 to 1100)**: catches more defaults and drives Sensitivity (power) up, while expanding the false positive rate $\alpha$ and increasing manual reviews or wrongly declined good customers.
+
+Equally critical on imbalanced datasets like `ISLR::Default` is the **accuracy illusion**: because 96.67% of customers never default, a trivial classifier that always predicts `"No"` achieves 96.67% accuracy while posting a Sensitivity of `0.00`. That is why calling `caret::confusionMatrix(..., positive = "Yes")` requires checking Sensitivity, Specificity, and Balanced Accuracy together.
+
+### Bayes-Optimal Threshold Under Asymmetric Error Costs
+
+In real credit risk or clinical screening, the business cost of a false negative (missing a bad loan or a cancer diagnosis, denoted $c_{\text{FN}}$) and a false positive (declining a good customer or ordering a follow-up scan, denoted $c_{\text{FP}}$) often differ by 10x to 100x. Given a calibrated positive posterior probability $\hat{p} = P(Y = 1 \mid \mathbf{x})$, compare the expected loss of predicting positive vs. negative:
+
+- Expected cost of predicting positive (default): $(1 - \hat{p}) c_{\text{FP}}$;
+- Expected cost of predicting negative (normal): $\hat{p} c_{\text{FN}}$.
+
+Setting the former less than or equal to the latter solves directly for the **Bayes-optimal decision threshold $p^*$** minimizing expected business loss:
+
+$$p^* = \frac{c_{\text{FP}}}{c_{\text{FP}} + c_{\text{FN}}}$$
+
+If a bad-debt loss ($c_{\text{FN}} = 5000$ USD) is 10 times the foregone interest of rejecting a good applicant ($c_{\text{FP}} = 500$ USD), the optimal cutoff is not the default $0.50$, it is $\frac{500}{500 + 5000} \approx 0.091$. Sweeping the threshold continuously from high to low and plotting every resulting $(\text{FPR} = 1 - \text{Specificity},\; \text{TPR} = \text{Sensitivity})$ pair traces the ROC curve. With this cost derivation in hand, threshold selection ceases to be guesswork and becomes principled expected-loss minimization.
+
+## Holte's (1993) OneR Philosophy: Why a Single Rule Anchors Modeling Discipline
+
+In 1993, Robert C. Holte published the landmark *Machine Learning* paper *"Very Simple Classification Rules Perform Well on Most Commonly Used Datasets"*, introducing the **1R (One Rule, or OneR)** classifier.
+
+OneR is deliberately austere: iterate over every predictor feature, tally target class counts for each feature value and assign the majority class, compute that single feature's training error rate, and pick the **one feature** with the lowest error rate to form a depth-1 decision stump.
+
+![Conceptual illustration comparing a simple one-rule baseline against complex black-box models](/static/images/blog/ai-stat-oner-simplicity.png)
+
+Holte (1993) pitted this disarmingly simple algorithm head-to-head against Ross Quinlan's multi-branch decision tree **C4** (precursor to C4.5) across **16 standard benchmark datasets**. The empirical findings surprised the field: on **14 of the 16 datasets, OneR trailed complex C4 by only 3.1 percentage points on average**; on the classic UCI **Mushroom Dataset (1987, $N = 8,124$, 22 morphological features)**, OneR selected **`odor`** alone and achieved **98.5% (approaching 99% on some splits)** test accuracy!
+
+In an era dominated by deep neural networks and gradient-boosted trees, OneR's practical value has only grown sharper:
+
+1. **Defense against shortcut learning**: just like the scanner-room story at the top, complex models readily exploit background lighting, device watermarks, or post-hoc workflow columns. OneR lays the strongest single predictor bare on the table, exposing target leakage and spurious correlations immediately.
+2. **Interpretable performance floor**: if a one-feature rule scores 92% on the test split while a million-parameter black box reaches 93.2%, the team has hard quantitative footing to debate whether an extra 1.2 percentage points justifies giving up interpretability and maintainability.
+3. **Instant feature-value ranking**: `summary(model_1r)` ranks every candidate predictor by standalone single-feature accuracy, making it an ultra-fast data-audit probe.
+
+## Three Engineering Upgrades in the Modern R `OneR` Package: Continuous Overfitting and Ties
+
+Holte's original 1993 1R algorithm had one well-known weak spot: on **continuous numeric features** (such as `iris` petal width or `Default` balance), creating a bucket per unique decimal value yields 100% training fit and terrible test generalization. Holte's heuristic of merging adjacent intervals until each bin held at least 6 majority-class instances still produced fragmented bins.
+
+The modern CRAN `OneR` package by Holger von Jouanne-Diedrich addresses those limits with three sharp statistical enhancements:
+
+| Enhancement | Original Limitation Addressed | Underlying Algorithm & Engineering Effect |
+| :--- | :--- | :--- |
+| **`optbin(..., method = "logreg")` optimal binning** | Excessive continuous-feature buckets causing severe overfitting | Fits **pairwise Logistic Regression** between adjacent classes and takes decision intersections as cutpoints, compressing any continuous predictor into **at most $K$ intervals** ($K$ = number of target classes) |
+| **Explicit missing-value factorization** | Missingness often carries strong business signal (MNAR); dropping rows discards information | Allows `NA` to remain an explicit factor level `"NA"` that votes in the frequency table instead of silent row deletion |
+| **Pearson $\chi^2$ minimum p-value tie-breaking** | Original random tie-breaking was unstable when multiple features shared the lowest training error | Runs a **Pearson chi-squared test** on the contingency table of each tied feature against the target and selects the feature with the **smallest p-value** (strongest statistical signal-to-noise ratio) |
+
+### Inside the Math of `optbin(method = "logreg")` and Chi-Squared Tie-Breaking
+
+Many users invoke `optbin()` as a black box, even though its math is clean and transparent. Suppose the target has $K = 3$ classes (such as the three `iris` species). For a continuous feature $x$ (such as `Petal.Width`), `optbin(..., method = "logreg")` orders the classes by their mean value on $x$ and fits a univariate binary logistic regression between each adjacent pair $(C_k, C_{k+1})$:
+
+$$\ln\frac{P(Y = C_{k+1} \mid x)}{1 - P(Y = C_{k+1} \mid x)} = \beta_0 + \beta_1 x$$
+
+Where the two posterior probabilities are equal (log-odds $\beta_0 + \beta_1 x = 0$), the exact intersection $x^*_k = -\frac{\beta_0}{\beta_1}$ defines the optimal split boundary between those two classes. Thus $K$ classes need at most $K - 1$ cutpoints to partition the real line into at most $K$ semantically clean bins (for example, slicing `Petal.Width` cleanly into `(0.0976, 0.794]`, `(0.794, 1.63]`, and `(1.63, 2.5]`). Compared with Holte's fixed minimum-bucket heuristic or information gain (`method = "infogain"`), which can over-fragment noisy data, logistic binning locks down degrees of freedom and shuts down continuous overfitting.
+
+Now look at **Pearson chi-squared tie-breaking**: when two predictors (say `Feature_A` with 2 levels and `Feature_B` with 8 levels) tie at the exact same training error rate (say 5%), intuition favors the tighter structure less likely to match by chance. Running Pearson's $\chi^2$ test across every tied contingency table and picking the smallest p-value uses statistical significance as a **regularization and signal-to-noise referee** at equal empirical risk, retaining the association least likely to arise from random noise.
+
+### When Does OneR Break Down? Knowing When Complex Models Belong
+
+Championing OneR baselines does not mean stopping at single-feature models forever. Holte (1993) honestly flagged the 2 benchmarks where 1R lagged behind: whenever the target depends on **strong multi-feature interactions (such as XOR logic, spatial image textures, or long-range text semantics)**, every single marginal feature may look flat on its own, and random forests, gradient-boosted trees (GBDT), or deep neural networks are genuinely needed. Even in those high-dimensional problems, spending ten seconds to log a OneR baseline floor and screen for target leakage remains the highest-ROI opening move in modeling.
+
+## Complete R Walkthrough: `ISLR::Default` Threshold Audit and `OneR` Benchmarks
+
+The R script below puts every piece into an executable pipeline: Part 1 runs a 50/50 split on `ISLR::Default`, inspects feature densities, evaluates custom thresholds with `caret::confusionMatrix` for Sensitivity/Specificity auditing; Part 2 demonstrates `optbin(method = "logreg")` optimal binning, `OneR` training, test evaluation, mosaic plots, and a ready-to-uncomment template for the UCI Mushroom dataset.
+
+```r
+# Install prerequisites if needed: install.packages(c("ISLR", "caret", "OneR"))
+library(ISLR)
+library(caret)
+library(OneR)
+
+set.seed(2026)
+
+# ============================================================
+# 1. ISLR::Default strict 50/50 split and custom threshold audit
+# ============================================================
+data("Default")
+n_total <- nrow(Default)  # 10,000 records
+
+train_idx <- sample(seq_len(n_total), size = floor(0.5 * n_total))
+train_def <- Default[train_idx, ]
+test_def  <- Default[-train_idx, ]
+
+# Visual feature discrimination check: compare balance vs. income densities by class
+featurePlot(
+  x = train_def[, c("balance", "income")],
+  y = train_def$default,
+  plot = "density",
+  scales = list(x = list(relation = "free"), y = list(relation = "free")),
+  auto.key = list(columns = 2)
+)
+
+# Minimal manual threshold classifier: predict default ("Yes") when balance > 1400
+threshold_pred <- factor(
+  ifelse(test_def$balance > 1400, "Yes", "No"),
+  levels = levels(test_def$default)
+)
+
+# Confusion matrix (explicitly set positive = "Yes" to audit Sensitivity and Specificity)
+cm_thresh <- confusionMatrix(threshold_pred, test_def$default, positive = "Yes")
+print(cm_thresh)
+
+# Compare thresholds (1100 vs 1400 vs 1800) along Sensitivity (1-beta) vs Specificity (1-alpha)
+eval_threshold <- function(th) {
+  p <- factor(ifelse(test_def$balance > th, "Yes", "No"), levels = c("No", "Yes"))
+  cm <- confusionMatrix(p, test_def$default, positive = "Yes")
+  c(
+    threshold   = th,
+    accuracy    = unname(cm$overall["Accuracy"]),
+    sensitivity = unname(cm$byClass["Sensitivity"]),
+    specificity = unname(cm$byClass["Specificity"])
+  )
+}
+round(do.call(rbind, lapply(c(1100, 1400, 1800), eval_threshold)), 4)
+
+# ============================================================
+# 2. Modern OneR walkthrough: optbin logistic binning + chi-squared tie-breaking
+# ============================================================
+# Example A: classic iris continuous features compressed to <= 3 bins via method = "logreg"
+iris_idx   <- sample(seq_len(nrow(iris)), size = floor(0.7 * nrow(iris)))
+iris_train <- optbin(iris[iris_idx, ], method = "logreg")
+iris_test  <- iris[-iris_idx, ]
+
+# Fit OneR strictly on training bins to prevent test leakage
+model_iris <- OneR(Species ~ ., data = iris_train, verbose = TRUE)
+summary(model_iris)
+plot(model_iris)  # Mosaic diagnostic plot for the single-feature rule
+
+# Predict on held-out test set (OneR::predict aligns numeric interval cutpoints automatically)
+pred_iris <- predict(model_iris, newdata = iris_test)
+eval_model(pred_iris, iris_test$Species)
+
+# Example B: run OneR on Default training split (confirm it selects balance automatically)
+def_binned <- optbin(train_def, method = "logreg")
+model_def  <- OneR(default ~ ., data = def_binned, verbose = TRUE)
+summary(model_def)
+
+# Example C: UCI Mushroom dataset (N = 8,124, 22 categorical features, no binning needed)
+# After downloading from https://archive.ics.uci.edu/dataset/73/mushroom, run:
+# mush <- read.csv("agaricus-lepiota.data", header = FALSE, stringsAsFactors = TRUE)
+# colnames(mush)[1] <- "class"
+# m_idx <- sample(seq_len(nrow(mush)), floor(0.75 * nrow(mush)))
+# m_1r  <- OneR(class ~ ., data = mush[m_idx, ], verbose = TRUE)
+# eval_model(predict(m_1r, mush[-m_idx, ]), mush[-m_idx, "class"])
+# Expected result: OneR selects odor alone and reaches ~98.5% to 99% test accuracy!
+```
+
+Look closely at `eval_threshold` in Part 1 and you can feel classification thresholds acting as the engineering counterpart of $\alpha$ and $\beta$ in hypothesis testing. In Part 2, seeing `iris` top 95% test accuracy using `Petal.Width` alone (carved into three clean intervals by `optbin(..., method = "logreg")`) and UCI Mushroom pass 98.5% on `odor` alone reinforces the same lesson: **mature data science engineering is not measured by how deep a network you can stack, it is knowing when a transparent, statistically grounded single rule is already strong enough.**
+
+## References
+
+1. Holte, R. C. (1993). Very Simple Classification Rules Perform Well on Most Commonly Used Datasets. *Machine Learning*, 11(1), 63-90. https://doi.org/10.1023/A:1022631118932
+2. von Jouanne-Diedrich, H. *OneR: One Rule Machine Learning Classification Algorithm with Enhancements*. CRAN. https://cran.r-project.org/package=OneR
+3. James, G., Witten, D., Hastie, T., & Tibshirani, R. (2021). *An Introduction to Statistical Learning: with Applications in R* (2nd ed.). Springer. https://www.statlearning.com/
+4. Kuhn, M. (2008). Building Predictive Models in R Using the caret Package. *Journal of Statistical Software*, 28(5), 1-26. https://doi.org/10.18637/jss.v028.i05
+5. UCI Machine Learning Repository (1987). *Mushroom Dataset*. https://archive.ics.uci.edu/dataset/73/mushroom
+6. R Core Team. *Pearson's Chi-squared Test for Count Data (`chisq.test`)* (R Reference Manual). https://stat.ethz.ch/R-manual/R-devel/library/stats/html/chisq.test.html

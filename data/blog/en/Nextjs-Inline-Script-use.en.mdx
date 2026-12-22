@@ -1,0 +1,408 @@
+---
+title: "Next.js Inline Script: Use Cases and Alternatives"
+date: '2026-07-05'
+lang: en
+tags:
+  - Nextjs
+  - React
+  - Frontend
+categories:
+  - Frontend
+draft: false
+summary: >-
+  Next.js Inline Script fits short, page-scoped initialization snippets, not complex business logic. This guide compares Inline Script, Client Component + useEffect, Zustand persist, and Middleware / Proxy so you can pick the safest approach for first-paint fixes, state persistence, and pre-request decisions.
+authors:
+  - default
+---
+
+# Next.js Inline Script: Use Cases and Alternatives
+
+> **TL;DR**
+>
+> - Inline Script suits 5-to-20-line page initialization snippets, such as third-party config snippets and minor first-paint adjustments.
+> - Client Components + `useEffect` are better suited for maintainable browser interaction logic.
+> - Zustand `persist` fits cross-page state persistence, though it must never store sensitive credentials.
+> - Middleware / Proxy belongs to pre-render request handling: redirects, authentication, traffic splitting, and Cookie checks.
+> - JSON-LD is not executable JavaScript; prefer a native `<script type="application/ld+json">` tag.
+
+In a Next.js project, handling scripts means more than dropping a `<script>` tag into markup. Next.js provides `next/script` so developers can control loading strategy, execution timing, and the performance impact of third-party code.
+
+The real question with an Inline Script is rarely "can I write it here?", it is "should this logic live inside an inline script at all?" As soon as code touches React state, cross-page persistence, authentication, or pre-request routing, it should be weighed directly against Client Components, Zustand, and Middleware / Proxy.
+
+## What Is a Next.js Inline Script?
+
+A Next.js Inline Script is JavaScript written directly inside the `next/script` component rather than loaded from an external `src` URL. It is designed for short, one-off, page-level initialization. The Next.js documentation requires an explicit `id` prop on every inline `Script` so the framework can reliably track and optimize it.
+
+The most basic form:
+
+```tsx
+import Script from 'next/script'
+
+export default function Page() {
+  return (
+    <Script id="show-banner">
+      {`document.getElementById('banner')?.classList.remove('hidden')`}
+    </Script>
+  )
+}
+```
+
+You can also use `dangerouslySetInnerHTML`:
+
+```tsx
+import Script from 'next/script'
+
+export default function Page() {
+  return (
+    <Script
+      id="show-banner"
+      dangerouslySetInnerHTML={{
+        __html: `
+          document.getElementById('banner')?.classList.remove('hidden')
+        `,
+      }}
+    />
+  )
+}
+```
+
+The second approach sits closer to raw script injection and calls for extra caution. Mixing any user-supplied input into the script string creates an XSS vector. In production code, inline script content should come strictly from static constants or trusted configuration.
+
+## When Does Inline Script Make Sense?
+
+Inline Script fits logic that is **small, early, and local**. It typically serves a single page or layout, needs no reuse, avoids complex state, and does not warrant a standalone module. Once a script needs unit tests, reuse, async state, or multi-developer maintenance, Inline Script is no longer the right tool.
+
+Four common scenarios fit well.
+
+### First-Paint State Adjustments
+
+Some UI states need to be restored as early as possible, such as theme classes, collapsed sidebars, or one-time banners. They may only read a single `localStorage` flag and toggle a DOM class.
+
+```tsx
+<Script id="restore-banner-state" strategy="afterInteractive">
+  {`
+    if (localStorage.getItem('showBanner') === '1') {
+      document.getElementById('banner')?.classList.remove('hidden')
+    }
+  `}
+</Script>
+```
+
+The goal here is minimizing first-paint flicker, not hosting a full feature flow. If the feature grows to handle button clicks, state synchronization, or form submissions, move it into a Client Component.
+
+### Third-Party Tool Initialization
+
+Analytics, live chat, A/B testing, and ad platforms routinely require a tiny bootstrap snippet. Load the external SDK via `src` and keep only the minimal setup inside an Inline Script.
+
+```tsx
+<Script
+  id="analytics-init"
+  strategy="afterInteractive"
+  dangerouslySetInnerHTML={{
+    __html: `
+      window.dataLayer = window.dataLayer || []
+      window.dataLayer.push({ event: 'page_ready' })
+    `,
+  }}
+/>
+```
+
+Hold two hard lines here: never hardcode secrets on the frontend, and never interpolate user input into the script string.
+
+### Lightweight Patches for Legacy or Third-Party HTML
+
+When migrating legacy apps, embedding CMS markup, or rendering third-party HTML, a small region of DOM may sit outside React's control. An Inline Script can apply a focused compatibility patch.
+
+```tsx
+<Script id="legacy-table-patch" strategy="afterInteractive">
+  {`
+    document
+      .querySelectorAll('.legacy-content table')
+      .forEach((table) => table.parentElement?.classList.add('table-wrap'))
+  `}
+</Script>
+```
+
+Keep strict boundaries around such patches. If the logic begins to grow, extract a dedicated component or migrate the underlying content structure.
+
+### Vendor-Provided Copy-Paste Snippets
+
+Some vendors only ship copy-and-paste snippets. Wrapping one in `Script` is a fine starting point, though you should always check first whether an official React or Next.js SDK exists.
+
+Whenever an official integration package is available, prefer it. Treat Inline Script as a fallback rather than a long-term primary entry point.
+
+## Which Script Strategy Should You Pick?
+
+The `strategy` prop on `next/script` controls when a script loads and executes. Most Inline Scripts should start with `afterInteractive`. Reach for `beforeInteractive` only when the script genuinely must run before page hydration.
+
+| strategy | Best Fit | Caveats |
+| --- | --- | --- |
+| `beforeInteractive` | Bot detection, cookie consent, critical site-wide scripts | Placed in the root layout in App Router; use sparingly |
+| `afterInteractive` | Analytics, standard initialization, third-party setup | Default strategy; right for most use cases |
+| `lazyOnload` | Chat widgets, social embeds, low-priority scripts | Unsuitable for anything needed at first paint |
+| `worker` | Offloading scripts into a Web Worker | Experimental; verify project support before adopting |
+
+Do not overuse `beforeInteractive` just to run "earlier." Earlier execution carries higher first-paint cost and increases the risk of fighting React hydration timing.
+
+## Comparing Inline Script Against the Alternatives
+
+Each tool owns a clear layer: Inline Script handles "a tiny early browser snippet"; `useEffect` handles "synchronizing a component with external systems"; Zustand `persist` handles "cross-page client state persistence"; Middleware / Proxy handles "server-side decisions before the page renders."
+
+| Approach | Execution Layer | Best Fit | Poor Fit | Main Risks |
+| --- | --- | --- | --- | --- |
+| Inline Script | Browser script-loading phase | Short init snippets, vendor fragments, minor first-paint fixes | Complex UI logic, reusable code, async workflows | XSS, CSP friction, hard to test |
+| Client Component + `useEffect` | Browser, after component mount | DOM subscriptions, browser APIs, third-party SDK wiring | Decisions required before initial render | Runs late, may cause visual flicker |
+| Zustand + `persist` | Browser state layer | Theme, preferences, drafts, cross-page UI state | Auth, sensitive data, strict SSR first-paint dependencies | Local storage exposure, hydration mismatch |
+| Middleware / Proxy | Server, before request completes | Auth guards, redirects, A/B routing, Cookie checks | DOM manipulation, reading `localStorage` | Runtime limits, caching complexity |
+
+### Client Component + `useEffect`: Maintainable Browser Logic
+
+The React documentation defines `useEffect` as the Hook for synchronizing a component with external systems. It runs exclusively on the client and fits accessing `window`, `document`, `localStorage`, event listeners, and browser SDKs.
+
+```tsx
+'use client'
+
+import { useEffect, useState } from 'react'
+
+export function ThemeBootstrap() {
+  const [theme, setTheme] = useState<'light' | 'dark'>('light')
+
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('theme')
+
+    if (savedTheme === 'dark' || savedTheme === 'light') {
+      setTheme(savedTheme)
+      document.documentElement.dataset.theme = savedTheme
+    }
+  }, [])
+
+  return null
+}
+```
+
+This is much easier to maintain than an Inline Script because everything stays inside TypeScript and React component boundaries. You can extract custom Hooks and coordinate smoothly with component state.
+
+Its drawback is late execution. When the logic affects initial colors, locale, or layout direction, users may see a brief flash. Solve that by reading a Cookie on the server or pairing it with a minimal anti-flicker Inline Script.
+
+### Zustand `persist`: Cross-Page State Persistence
+
+When state is shared across multiple components or routes, stop stuffing logic into Inline Scripts. Zustand's `persist` middleware saves selected state slices to storage, making it ideal for themes, sidebar toggles, drafts, and active filters.
+
+```ts
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+
+type PreferenceState = {
+  theme: 'light' | 'dark'
+  setTheme: (theme: 'light' | 'dark') => void
+}
+
+export const usePreferenceStore = create<PreferenceState>()(
+  persist(
+    (set) => ({
+      theme: 'light',
+      setTheme: (theme) => set({ theme }),
+    }),
+    {
+      name: 'preference-storage',
+      partialize: (state) => ({ theme: state.theme }),
+    }
+  )
+)
+```
+
+This centralizes reads and writes so components never touch raw storage APIs directly. Still, it is not a secure vault: never persist tokens, permissions, payment details, or personal sensitive information inside a client store.
+
+Under SSR, also watch out for hydration mismatches. If the server renders defaults and the client immediately swaps in persisted values, the UI can flicker or warn. For state tied tightly to first paint, a Cookie is usually a better initial source of truth than `localStorage`.
+
+### Middleware or Proxy: Decisions Before the Page Loads
+
+Whenever a requirement must resolve **before the user sees the page**, look to Middleware or Proxy. In recent Next.js documentation, the `middleware` file convention is transitioning to `proxy`: legacy apps typically have `middleware.ts`, while newer projects can adopt `proxy.ts`.
+
+It excels at:
+
+- Redirecting unauthenticated users to a login page.
+- Assigning experiment buckets from Cookies.
+- Rewriting requests based on path, region, or device headers.
+- Setting request headers, response headers, or Cookies.
+
+Example:
+
+```ts
+import { NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
+
+export function proxy(request: NextRequest) {
+  const theme = request.cookies.get('theme')?.value
+  const response = NextResponse.next()
+
+  if (theme === 'dark' || theme === 'light') {
+    response.headers.set('x-user-theme', theme)
+  }
+
+  return response
+}
+
+export const config = {
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
+}
+```
+
+Because this runs during request handling, it cannot touch `localStorage` or the DOM. Its strength is executing early enough to drive redirects, rewrites, headers, and Cookies. The trade-off is trickier caching rules and runtime constraints.
+
+## A Practical Selection Order
+
+When tasked with "adjusting page behavior on load based on user preferences," evaluate in this order: timing first, state ownership second, security boundary third.
+
+1. **Only 5 to 20 lines of first-paint fallback**: use Inline Script.
+2. **Logic belongs to a component lifecycle**: use Client Component + `useEffect`.
+3. **State must persist and be shared across routes**: use Zustand + `persist`.
+4. **Decision must finish before page rendering**: use Middleware / Proxy with Cookies.
+5. **Need both zero first-paint flicker and clean client maintainability**: use a Cookie for the server-rendered initial state, then let Zustand or React state manage subsequent updates on the client.
+
+For theme switching, a resilient production setup is usually a hybrid: toggling updates the Zustand store and writes a Cookie; the next request reads that Cookie on the server to render the right theme immediately; if any narrow visual window remains, a tiny Inline Script covers the gap.
+
+## Should JSON-LD Use Inline Script?
+
+Even though JSON-LD lives inside a `<script>` tag, it is structured data rather than executable JavaScript. The Next.js documentation recommends rendering a native `<script type="application/ld+json">` inside your `layout` or `page`.
+
+```tsx
+export default async function ProductPage() {
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: 'Next.js Course',
+    description: 'A course about production Next.js applications',
+  }
+
+  return (
+    <section>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
+        }}
+      />
+    </section>
+  )
+}
+```
+
+The crucial detail here is escaping `<`. `JSON.stringify` alone is not XSS-safe serialization; if structured data includes any user-controlled fields, guard against script-breakout injection.
+
+## What Changes When CSP Is Enabled?
+
+A strict Content Security Policy directly impacts Inline Scripts. Because CSP can block inline execution, the standard mechanism is attaching a per-request `nonce`.
+
+```tsx
+import { headers } from 'next/headers'
+import Script from 'next/script'
+
+export default async function Page() {
+  const nonce = (await headers()).get('x-nonce')
+
+  return (
+    <Script
+      id="analytics-init"
+      nonce={nonce ?? undefined}
+      strategy="afterInteractive"
+    >
+      {`
+        window.dataLayer = window.dataLayer || []
+      `}
+    </Script>
+  )
+}
+```
+
+Nonces are not free, however. Reading a per-request header opts the page out of build-time static generation, which affects static optimization, ISR, CDN caching, and partial prerendering.
+
+Use nonces when security compliance strictly mandates them. For typical content sites, minimizing the number of Inline Scripts is a better strategy than forcing every route into dynamic rendering.
+
+## When Should You Avoid Inline Script?
+
+The moment a script turns into business logic, stop using Inline Script. Clear warning signs include: juggling multiple variables, mutating several DOM nodes, fetching APIs, interpolating user input, managing global state, or needing reuse and tests.
+
+Avoid patterns like this:
+
+```tsx
+<Script id="checkout-hack">
+  {`
+    // Heavy business logic
+    // Multiple DOM queries
+    // API requests
+    // Interpolating user input
+    // Mutating global state
+  `}
+</Script>
+```
+
+Instead, move interactive behavior into a Client Component:
+
+```tsx
+'use client'
+
+import { useEffect } from 'react'
+
+export function CheckoutEnhancer() {
+  useEffect(() => {
+    // Testable, composable, strongly typed client logic
+  }, [])
+
+  return null
+}
+```
+
+Inline Script should behave like a page-level config fragment, never a backdoor around React and TypeScript.
+
+## Practical Decision Checklist
+
+Before adding an Inline Script, walk through these questions:
+
+- Is the script under 20 lines?
+- Does it serve only the current page or layout?
+- Is it completely free of interpolated user input?
+- Does it require no unit tests?
+- Would writing it as a Client Component genuinely fall short?
+- Does it not belong in a persistent state layer like Zustand?
+- Does it not need Middleware / Proxy to run before rendering?
+- Have you deliberately chosen the right `strategy`?
+
+If several answers are "no," skip Inline Script and start with a component, a state store, or server-side request handling.
+
+## FAQ
+
+### Does Inline Script Hurt Performance?
+
+Yes, especially when scheduled too early. Tiny scripts usually have minimal overhead, whereas third-party scripts, synchronous DOM work, and `beforeInteractive` can degrade first paint. Default to `afterInteractive` and promote scripts earlier only when strictly necessary.
+
+### Should Theme Switching Use Inline Script or Zustand?
+
+Usually a combination. Zustand manages client state, `persist` saves user preferences, and a Cookie provides the initial state to the server. Inline Script should act only as a tiny anti-flicker fallback, never as the full theming system.
+
+### Why Not Use `localStorage` for All Persistence?
+
+`localStorage` is browser-only and invisible during server-side rendering, and it offers no security boundary. Sync first-paint-critical state to a Cookie, and reserve `localStorage` or Zustand `persist` for purely client-side preferences.
+
+### Can Middleware Replace Inline Script?
+
+Not completely. Middleware / Proxy executes on the server during request handling, ideal for redirects, auth, traffic splitting, and Cookie inspection. Inline Script runs in the browser, handling DOM and browser APIs. They solve problems at different layers.
+
+## References
+
+- [Next.js Script API Reference](https://nextjs.org/docs/app/api-reference/components/script)
+- [Next.js Scripts Guide](https://nextjs.org/docs/app/guides/scripts)
+- [Next.js JSON-LD Guide](https://nextjs.org/docs/app/guides/json-ld)
+- [Next.js Content Security Policy Guide](https://nextjs.org/docs/app/guides/content-security-policy)
+- [Next.js Inline Script Id Error](https://nextjs.org/docs/messages/inline-script-id)
+- [Next.js Proxy File Convention](https://nextjs.org/docs/app/api-reference/file-conventions/proxy)
+- [React useEffect Reference](https://react.dev/reference/react/useEffect)
+- [Zustand Persist Middleware](https://zustand.docs.pmnd.rs/reference/middlewares/persist)
+
+## Conclusion
+
+Next.js Inline Script is a helpful tool when used with restraint. It fits short, page-scoped initialization logic such as vendor snippets, minor first-paint adjustments, and lightweight DOM patches.
+
+A clear rule of thumb for production apps: early tiny browser scripts go in Inline Script, component lifecycle logic goes in `useEffect`, cross-page persisted state goes in Zustand `persist`, and pre-render request decisions go in Middleware / Proxy.
+
+Treat Inline Script as a precision instrument rather than a catch-all script entry point. That keeps Next.js script optimizations working in your favor while keeping security, performance, and maintenance costs low.

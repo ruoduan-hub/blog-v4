@@ -1,0 +1,27 @@
+---
+title: 'Notes: Why chmod -R Causes Mass Modified Files in Git'
+date: '2022-11-24'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Why running chmod -R on a repository makes git status flag every file as modified due to core.filemode tracking file permissions, and how to disable it with git config core.fileMode false.
+authors:
+  - default
+---
+
+### Background
+> After running `chmod` to change permissions on a project folder, `git status` reported a huge number of modified files.
+> This happens because Git tracks not only file contents and versions, but also file permission modes.
+> Git controls file permission tracking via the `core.filemode` configuration option, which defaults to `true`, checking executable permission bits between the Git index and the working tree.
+
+### Solution
+
+Disable file mode checking in Git:
+
+```shell
+git config core.fileMode false
+```

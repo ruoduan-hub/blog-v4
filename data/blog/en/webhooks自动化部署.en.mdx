@@ -1,0 +1,141 @@
+---
+title: "Automated Deployment with GitHub Webhooks"
+date: '2020-01-10'
+lang: en
+tags:
+  - web-other
+categories:
+  - web-other
+draft: false
+summary: >-
+  Setting up lightweight automated deployment for a Gatsby personal blog on CentOS using github-webhook-handler, a Node.js listener managed by PM2, and a shell script that pulls and rebuilds on every GitHub push.
+authors:
+  - default
+---
+
+## Background
+
+> Recently I built a personal blog with Gatsby: http://new.ruoduan.cn/
+
+[GitHub](https://github.com/ruoduan-hub/my-Gatsby-Blog) 🙏🙏🙏 Star
+
+After running `build`, the output bundle turned out large enough that uploading via FTP took over ten minutes. I evaluated automated deployment tools and initially considered `Jenkins`, but it felt too heavy with a steeper learning curve.
+In the end, GitHub Webhooks proved to be the cleanest fit.
+
+## Workflow Graph
+
+The high-level flow looks like this: 👇
+
+![Automated deployment with GitHub Webhooks](/static/blog/webhooks自动化部署/img1.png)
+
+- Straight to the code. The setup consists of three pieces:
+
+1. Node.js => Server
+2. Shell script
+3. Plugin
+
+### Install
+
+> My server runs CentOS
+
+The server needs both Node.js and Git installed.
+
+- First, install `github-webhook-handler` and `pm2` on the `server`:
+  `npm install -g github-webhook-handler pm2`
+
+#### Node.js Server
+
+`webhooks.js`
+
+```js
+var http = require("http")
+// Absolute path to github-webhook-handler
+var createHandler = require("/usr/lib/node_modules/github-webhook-handler")
+var handler = createHandler({ path: "/", secret: "xxx" })
+// Keep the secret above identical to your GitHub Webhook settings
+
+function run_cmd(cmd, args, callback) {
+  var spawn = require("child_process").spawn
+  var child = spawn(cmd, args)
+  var resp = ""
+
+  child.stdout.on("data", function(buffer) {
+    resp += buffer.toString()
+  })
+  child.stdout.on("end", function() {
+    callback(resp)
+  })
+}
+
+http
+  .createServer(function(req, res) {
+    handler(req, res, function(err) {
+      res.statusCode = 404
+      res.end("no such location")
+    })
+  })
+  .listen(7777) // Listening port (make sure it is open in your security group)
+
+handler.on("error", function(err) {
+  console.error("Error:", err.message)
+})
+
+handler.on("push", function(event) {
+  console.log(
+    "Received a push event for %s to %s",
+    event.payload.repository.name,
+    event.payload.ref
+  )
+  run_cmd("sh", ["./webhooks.sh", event.payload.repository.name], function(
+    text
+  ) {
+    console.log(text)
+  })
+})
+```
+
+#### Shell Script
+
+`webhooks.sh`
+
+```shell
+ #!/bin/bash
+WEB_PATH='/root/githubWebhook/warehouse/my-Gatsby-Blog'
+
+
+echo "Starting shell script"
+cd $WEB_PATH
+echo "pulling source code..."
+git pull
+echo "changing permissions..."
+#chown -R $WEB_USER:$WEB_USERGROUP $WEB_PATH
+echo "git pull complete. Starting build"
+yarn run gatsby build
+echo "build complete"
+```
+
+That wraps up the `server-side` setup (Nginx config omitted here).
+
+### GitHub Settings
+
+Here is a screenshot of the webhook configuration:
+
+![GitHub Settings](/static/blog/webhooks自动化部署/img2.jpeg)
+
+### Start
+
+Next, launch the listener with `pm2`:
+
+`pm2 start webhooks.js -o ./webhooks.log`
+
+[Basic pm2 commands](https://www.jianshu.com/p/3de4e8f15621)
+
+### Closing Note
+
+Next up I plan to write a longer post on Gatsby analyzing its pros and cons, useful whether you are just starting out or an experienced developer wanting to maintain a blog with React.
+
+My [New Blog => ](http://new.ruoduan.cn/)http://new.ruoduan.cn/
+
+Looking to switch jobs after the New Year, referrals welcome! Based in Hangzhou.
+
+You can find more about me on my blog's About page: http://new.ruoduan.cn/about

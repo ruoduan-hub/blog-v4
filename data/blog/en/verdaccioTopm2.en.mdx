@@ -1,0 +1,115 @@
+---
+title: Setting Up a Private npm Registry with Verdaccio
+date: '2022-06-21'
+lang: en
+tags:
+  - Nodejs
+categories:
+  - Nodejs
+draft: false
+summary: >-
+  Quick setup guide for hosting a private npm package registry on CentOS using Verdaccio, keeping it alive with pm2 or nohup, configuring .npmrc to publish test packages, and understanding .npmrc precedence rules.
+authors:
+  - default
+---
+
+### Background
+
+> No elaborate reason here: I simply wanted to stand up a private npm package registry.
+
+#### Prerequisites
+
+- CentOS (or another Linux distribution)
+- `yum` / `apt` / `wget`
+- Node.js
+- npm
+- Verdaccio
+
+#### 1. Install Node.js and npm
+
+```shell
+yum install -y nodejs npm
+```
+
+#### 2. Install Verdaccio
+
+```shell
+npm install verdaccio -g
+```
+
+#### 3. Start Verdaccio
+
+```shell
+# Start verdaccio directly
+verdaccio
+```
+
+After starting, you will see output like this:
+
+```shell
+warn --- config file  - /root/verdaccio/config.yaml
+(node:22955) Warning: Verdaccio doesn't need superuser privileges. don't run it under root
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22955) Warning: Verdaccio doesn't need superuser privileges. don't run it under root
+ warn --- "crypt" algorithm is deprecated consider switch to "bcrypt". Read more: https://github.com/verdaccio/monorepo/pull/580
+ info --- plugin successfully loaded: verdaccio-htpasswd
+ info --- plugin successfully loaded: verdaccio-audit
+ warn --- http address - http://localhost:4873/ - verdaccio/5.13.0
+```
+
+It is up and running!
+
+- Config file: `config file - /root/verdaccio/config.yaml`
+- Web UI address: `http://localhost:4873/`
+
+---
+
+> You can change the default listening port in the config file. See the official docs: [Verdaccio Configuration](https://verdaccio.org/docs/configuration/)
+
+At this point, the web UI is reachable:
+
+<h5 id="jump1">Initial Page</h5>
+
+![Initial Verdaccio page](https://i.postimg.cc/ZKbw758q/20220621144203.jpg)
+
+Running it in the foreground stops as soon as the terminal session closes, so we need a background daemon.
+
+#### Running as a Daemon
+
+> Use `pm2` to manage the daemon process, or run it in the background with `nohup`:
+
+```shell
+npm install pm2 -g
+
+or
+
+nohup verdaccio >/root/verdaccio/verdaccio.log 2>&1 &
+```
+
+- Note: remember to open Verdaccio's port in your cloud server security group / firewall rules.
+
+---
+
+#### Publishing a Test Package
+
+```shell
+touch .npmrc
+vim .npmrc
+```
+
+> Add your private registry URL:
+
+```shell
+registry = "http://47.114.102.165:20010/"
+```
+
+[Follow the publish commands shown on the initial page](#jump1)
+
+#### `.npmrc` Configuration Precedence
+
+- Project config file: `/project/.npmrc`
+- Per-user config file: `~/.npmrc`
+- Global config file: `$PREFIX/etc/npmrc`
+- npm built-in config file: `/path/to/npm/npmrc`
+
+#### Done

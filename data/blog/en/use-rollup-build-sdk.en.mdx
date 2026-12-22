@@ -1,0 +1,363 @@
+---
+title: Building a JavaScript/TypeScript SDK with Rollup
+date: '2022-06-23'
+lang: en
+tags:
+  - Nodejs
+categories:
+  - Nodejs
+draft: false
+summary: >-
+  A step-by-step walkthrough for bundling a JavaScript/TypeScript SDK with Rollup: emitting CJS, ESM, and UMD builds, configuring node-resolve, CommonJS, Babel, Terser, TypeScript, ESLint/Prettier, and writing a simple publish script.
+authors:
+  - default
+---
+
+### Background
+> I needed to ship a JavaScript SDK. Sure, `webpack` can bundle one too (and for modern browsers, webpack's bundle overhead is barely an issue),
+> but `Rollup` uses full ESM configuration files with a crisp, minimal setup that appeals to anyone who likes keeping things tidy.
+
+![rollup.js logo](https://s2.loli.net/2022/06/22/W4yvPm5CFA3hMcX.jpg)
+
+### Rollup
+> Rollup is a module bundler for JavaScript that compiles small pieces of code into something larger and more complex, such as a library or application.
+> It uses the standardized ES6 module format instead of legacy ad-hoc solutions like CommonJS and AMD.
+> ES6 modules let you freely and seamlessly combine the most useful individual functions from your favorite libraries without dragging unused code into your project.
+> Although browsers now support ES6 modules natively, Rollup lets you bundle and distribute them cleanly across environments.
+
+> [Link - Rollup Configuration Docs](https://rollupjs.org/guide/en/#configuration-files)
+
+---
+
+> Flow:
+
+1. Bundle build setup
+2. Load external resources (`resolve`)
+3. Transpile CommonJS / ES modules
+4. Babel transformation
+5. Output minification, removing `console`, etc.
+6. Publish script
+
+> This article focuses purely on the Rollup build pipeline, independent of business logic.
+
+### Install Core Dependencies
+
+```shell
+yarn add -D rollup @rollup/plugin-commonjs @rollup/plugin-node-resolve
+```
+
+- `rollup`
+- `@rollup/plugin-commonjs` // Convert CommonJS modules to ES modules
+- `@rollup/plugin-node-resolve` // Resolve external dependencies from `node_modules`
+
+#### `rollup.config.js`
+
+```js
+import resolve from '@rollup/plugin-node-resolve';
+import commonjs from '@rollup/plugin-commonjs';
+import babel from '@rollup/plugin-babel'; // Babel transpilation
+import { terser } from 'rollup-plugin-terser' // Minify output
+import pkg from './package.json';
+
+export default [
+  {
+    input: 'src/index.js',
+    external: ['ms'],
+    output: [
+      { file: `${process.cwd()}/dist/cjs/index.js`, format: 'cjs' },
+      { file: `${process.cwd()}/dist/esm/index.js`, format: 'esm' },
+      { file: `${process.cwd()}/dist/index.js`, format: 'umd', name: pkg.name },
+    ],
+    plugins: [
+      resolve(), // so Rollup can find `ms`
+      commonjs(), // so Rollup can convert `ms` to an ES module
+      babel({
+        babelHelpers: 'runtime',
+        exclude: 'node_modules/**' // Exclude node_modules
+      }),
+      terser({
+        output: {
+          ascii_only: true // Output ASCII characters only
+        },
+        compress: {
+          pure_funcs: ['console.log'] // Strip console.log calls
+        }
+      }),
+    ]
+  }
+];
+```
+
+#### `external` & `resolve`
+
+> When building an SDK, we rarely reinvent every wheel from scratch; we also pull in third-party libraries.
+
+`external`: Declares dependencies that should remain external rather than bundled.
+
+For example:
+
+```
+{
+	external: ['lodash']
+	resolve()
+}
+```
+
+#### `output`
+
+> Output directories and filenames.
+
+We emit three formats:
+
+- `cjs`: CommonJS format
+- `esm`: ES Module format
+- `umd`: Universal Module Definition (supports CommonJS, CMD, and AMD)
+
+#### `terser`
+
+> Minifies the bundle and strips `console` statements.
+
+### TypeScript
+
+- Rename `src/index.js` to `src/index.ts`
+
+- Install dependencies:
+
+```shell
+yarn add -D @rollup/plugin-typescript typescript
+```
+
+- Add `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "jsx": "preserve",
+    "jsxFactory": "VueTsxSupport",
+    "target": "esnext",
+    "module": "esnext",
+    "strict": true,
+    "importHelpers": true,
+    "moduleResolution": "node",
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "sourceMap": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    },
+    "experimentalDecorators": true
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.d.ts",
+  ],
+  "exclude": ["node_modules", "dist", "scripts"],
+}
+```
+
+- `rollup.config.js`
+
+```js
+...
+
+import ts from '@rollup/plugin-typescript';
+
+// ts
+const tsPlugin = ts({
+  tsconfig: getPath('./tsconfig.json'), // Load local tsconfig
+  exclude: 'node_modules/**',
+});
+
+export default [
+  {
+    input: 'src/index.ts',
+    external: ['ms'],
+    output: [
+      { file: `${process.cwd()}/dist/cjs/index.js`, format: 'cjs' },
+      { file: `${process.cwd()}/dist/esm/index.js`, format: 'esm' },
+      { file: `${process.cwd()}/dist/index.js`, format: 'umd', name: pkg.name },
+    ],
+    plugins: [
+			...
+      tsPlugin,
+    ],
+  },
+];
+...
+
+
+```
+
+- `package.json`
+
+```json
+  "types": "src/index.d.ts",
+	
+```
+
+### ESLint
+
+> ESLint also needs TypeScript-aware parser and plugin packages.
+
+- Install dependencies:
+
+```shell
+yarn add -D @rollup/plugin-eslint @typescript-eslint/eslint-plugin @typescript-eslint/parser eslint eslint-config-prettier eslint-plugin-prettier
+```
+
+- `rollup.config.js`
+
+```js
+...
+import eslint from '@rollup/plugin-eslint'; // eslint
+
+// eslint
+const esPlugin = eslint({
+  throwOnError: true,
+  include: ['src/**/*.ts'],
+  exclude: ['node_modules/**'],
+});
+
+
+export default [
+  {
+    ...
+    plugins: [
+			...
+      tsPlugin,
+    ],
+  },
+];
+
+```
+
+- `.eslintrc.js`
+
+```js
+module.exports = {
+  env: {
+    browser: true,
+    node: true,
+    amd: true,
+  },
+  extends: [
+    'eslint:recommended',
+    'plugin:@typescript-eslint/eslint-recommended',
+    'plugin:@typescript-eslint/recommended',
+    'prettier',
+  ],
+  parserOptions: {
+    ecmaVersion: 2015,
+    sourceType: 'module',
+  },
+  plugins: ['@typescript-eslint', 'prettier'],
+  rules: {
+    'prettier/prettier': 'warn',
+  },
+};
+
+```
+
+- `.eslintignore`
+
+```toml
+dist/*.js
+config/*.js
+scripts/*.js
+test/*.js
+```
+
+- `.prettierrc`
+
+```js
+{
+  "singleQuote": true,
+  "trailingComma": "all",
+  "endOfLine": "auto",
+  "printWidth": 100,
+  "proseWrap": "never",
+  "arrowParens": "avoid",
+  "htmlWhitespaceSensitivity": "ignore",
+  "overrides": [
+    {
+      "files": ".prettierrc.js",
+      "options": {
+        "parser": "json"
+      }
+    }
+  ]
+}
+
+```
+
+- `package.json`
+
+> Add lint scripts:
+
+```json
+  "lint": "eslint --ext .js,.ts src",
+  "format": "eslint --ext .js,.ts src --fix",
+```
+
+### Publish Script
+
+> Publishing the SDK to npm, pnpm, or a private npm registry.
+
+> Jumping straight into a simple version of the script:
+
+1. Copy `package.json` and `README.md` into `dist`
+2. Bump the version
+3. Publish
+
+> I skipped programmatic version bumping here because editing `package.json` directly is simpler than passing versions through `process.argv` every time.
+
+```shell
+const path = require('path');
+const shelljs = require('shelljs');
+const program = require('commander');
+const { copyFile } = require('fs');
+const colors = require('colors');
+
+
+const copyFunc = () => {
+  copyFile(`${process.cwd()}/package.json`, `${process.cwd()}/dist/package.json`, (err) => {
+    if (err) {
+      console.log(`Failed to copy package.json \n ${err}`)
+    }
+  })
+  copyFile(`${process.cwd()}/README.md`, `${process.cwd()}/dist/README.md`, (err) => {
+    if (err) {
+      console.log(`Failed to copy README \n ${err}`)
+    }
+  })
+}
+
+
+
+const pubFunc = () => {
+  copyFunc()
+  shelljs.cd('dist');
+  shelljs.exec('npm publish'); // Publish
+}
+
+pubFunc()
+```
+
+---
+
+### Publishing
+
+- `yarn adduser --registry http://xxx`
+
+  or
+
+- `yarn login`
+
+- `yarn publish`
+
+---
+
+### Done

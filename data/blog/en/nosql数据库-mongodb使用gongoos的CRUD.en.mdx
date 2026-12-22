@@ -1,0 +1,324 @@
+---
+title: 'NoSQL Database: MongoDB CRUD Operations with Mongoose'
+date: '2019-01-10'
+lang: en
+tags:
+  - Database
+categories:
+  - Database
+draft: false
+summary: >-
+  An introductory guide to NoSQL and MongoDB installation on Windows, environment variable setup, basic mongo shell commands, and performing Create, Read, Update, and Delete (CRUD) operations in Node.js with Mongoose, plus a bonus MySQL connection snippet.
+authors:
+  - default
+---
+
+### Introduction
+
+NoSQL refers to non-relational databases. Sometimes expanded as "Not Only SQL," NoSQL is an umbrella term for database management systems that differ from traditional relational databases.
+NoSQL is used for storing massive-scale data (for example, Google or Facebook collecting trillions of bits of user data daily). These data stores do not require a fixed schema and can scale horizontally without extra overhead.
+
+Reference link: [Runoob Tutorial](http://www.runoob.com/mongodb/nosql.html)
+
+- Step 1 **Download**: Download page: https://www.mongodb.com/download-center/community
+
+Choose the package matching your operating system and requirements. Here I selected the Community Edition.
+
+Once downloaded, click to install:
+![Installation](/static/blog/nosql数据库-mongodb使用gongoos的CRUD/1.png)
+
+For a standard install, clicking Next all the way through works fine.
+
+Here I chose Custom Installation to inspect what gets installed:
+
+![Installation](/static/blog/nosql数据库-mongodb使用gongoos的CRUD/2.png)
+
+**Next**
+
+![Installation](/static/blog/nosql数据库-mongodb使用gongoos的CRUD/3.png)
+
+Choose your target installation folder. You will need this installation path later when configuring environment variables.
+
+Click Next until installation finishes, then check from the command line whether MongoDB was installed properly:
+
+- Run `mongod --version`
+  ![Installation](/static/blog/nosql数据库-mongodb使用gongoos的CRUD/4.png)
+
+Notice that no version number is shown yet because we have not configured the environment variable. Let's configure it next.
+
+### Configuring Environment Variables
+
+![Installation](/static/blog/nosql数据库-mongodb使用gongoos的CRUD/5.png)
+
+- Open the installation folder, locate the `bin` directory, and copy its path.
+
+![Installation](/static/blog/nosql数据库-mongodb使用gongoos的CRUD/6.png)
+
+Open System -> Environment Variables:
+![Installation](/static/blog/nosql数据库-mongodb使用gongoos的CRUD/7.png)
+
+- Now run `mongod -version` again:
+  ![Installation](/static/blog/nosql数据库-mongodb使用gongoos的CRUD/8.png)
+
+At this point, MongoDB is installed and ready.
+
+### Starting and Stopping
+
+Unlike many SQL databases, MongoDB does not always appear in the Windows Services list by default after installation unless you manually register it as a service for one-click start/stop.
+For registering the Windows service, refer to the Runoob guide: http://www.runoob.com/mongodb/mongodb-window-install.html
+
+I went straight for the command-line route here.
+
+That does not stop us from using it right away: we can start and stop MongoDB directly from the command line, which is very simple.
+Start command: `mongod`
+Stop: press `Ctrl+C` or close the terminal window.
+**Note:** Keep one detail in mind:
+
+**By default, MongoDB uses `/data/db` at the root of the drive where `mongod` is executed as its data storage directory.**
+
+#### First Launch
+
+**Before starting MongoDB for the first time, manually create the `data/db` directory.**
+
+You can also specify a custom data directory manually:
+
+```shell
+mongod --dbpath=<data_storage_directory>
+```
+
+#### Connecting and Exiting the Database
+
+```shell
+# Start the database server first
+mongod
+
+# Open a second terminal to connect
+mongo
+```
+
+To exit, simply type `exit`.
+
+![Connect to database](/static/blog/nosql数据库-mongodb使用gongoos的CRUD/连接数据库.png)
+
+### Basic Commands
+
+- `show dbs`
+  - List all databases.
+    By default, system databases `admin` and `local` are present.
+- `db`
+  - Show the currently active database.
+- `use <database_name>`
+
+  - Switch to the specified database (creating it if it does not exist).
+    > Note: If a database has no data inserted yet, `show dbs` will not display it.
+
+- Inserting data
+
+```shell
+# Insert a document into the students collection
+db.students.insertOne({"id":"1","name":"Tom"})
+
+# Show collections in the current database
+show collections
+# Query all documents in the students collection
+> db.students.find()
+> Output:
+{ "_id" : ObjectId("5c2e19bf5d2f7705c12fcb62"), "id" : "1", "name" : "Tom" }
+```
+
+**Of course, running commands in the shell is just a first look. In real applications we perform CRUD operations through languages such as Node.js or Ruby.**
+
+- **_Next, let's perform simple CRUD operations using Mongoose_**
+
+## Node.js + MongoDB: CRUD with Mongoose
+
+### Preface
+
+- Design the collection schema (table structure).
+- Field names correspond to attributes of the document structure.
+- Constraints ensure field integrity and prevent dirty data.
+  - Follow-up to the previous post: https://blog.csdn.net/Chad97/article/details/85720537
+  - [Official API Docs](https://mongoosejs.com/docs/guide.html)
+
+#### Official Example
+
+```js
+var mongoose = require("mongoose") // Official example
+var Schema = mongoose.Schema
+var blogSchema = new Schema({
+  title: String,
+  author: String,
+  body: String,
+  comments: [{ body: String, date: Date }],
+  date: { type: Date, default: Date.now },
+  hidden: Boolean,
+  meta: {
+    votes: Number,
+    favs: Number,
+  },
+})
+```
+
+#### A Quick Example
+
+```js
+var mongoose = require("mongoose")
+var Schema = mongoose.Schema
+// Connect to the database
+// The target database does not need to exist yet; it is created automatically upon inserting the first document
+mongoose.connect("mongodb://localhost:27017/itcast")
+
+// Design the document schema
+var userSchema = new Schema({
+  username: {
+    type: String,
+    require: true, // Required field
+  },
+  password: {
+    type: String,
+    require: true,
+  },
+  email: {
+    type: String,
+  },
+})
+```
+
+- Publishing a Schema as a Model
+
+  - `mongoose.model()` compiles a schema into a Model.
+
+    - First argument: a capitalized singular noun string representing the model name. Mongoose automatically converts it to a lowercase plural collection name (for example, `User` => `users`).
+
+  - Second argument: the Schema definition.
+
+    - Return value: the Model constructor.
+
+    **`var User = mongoose.model('User', userSchema)`**
+
+- Create (Insert Data)
+  - Instantiate a new document object with `new`.
+  - Call `instance.save()` to persist it.
+
+```js
+var admin = new User({
+  username: "zx",
+  password: "321",
+  email: "zx@ad.com",
+})
+admin.save(function(err, ret) {
+  if (err) {
+    console.log("Save failed")
+  } else {
+    console.log("Saved successfully")
+    console.log(ret)
+  }
+})
+```
+
+- Read (Query Data)
+
+```js
+		User.find(function (err,ret) { // Query all documents
+		    if (err) {
+		        console.log('Query failed');
+		    } else {
+		        console.log(ret)
+		    }
+		})
+
+		User.find({ // Conditional query: pass a filter object as the first argument
+		        username: 'zx'
+		    },
+		    function (err, ret) {
+		        if (err) {
+		            console.log('Query failed');
+		        } else {
+		            console.log(ret)
+		        }
+		    })
+		// Note: find() always returns an array
+
+		User.findOne({ // Returns a single document matching the filter (or the first document if omitted)
+		    username: 'zx'
+		    },
+		    function (err,ret) {
+		        if (err) {
+		            console.log('Query failed');
+		        } else {
+		            console.log(ret);
+		        }
+		    }
+		)
+```
+
+- Update Data
+
+```js
+User.findByIdAndUpdate(
+  "5c2f01c67677e410308a223a",
+  {
+    username: "updated_admin",
+    password: "666666",
+  },
+  function(err, ret) {
+    if (err) {
+      console.log("Update failed")
+    } else {
+      console.log("Updated successfully")
+      console.log(ret) // Returns the document before the update
+    }
+  }
+)
+```
+
+- Delete Data
+
+```js
+User.remove(
+  {
+    username: "zx",
+  },
+  function(err, ret) {
+    if (err) {
+      console.log("Delete failed")
+    } else {
+      console.log("Deleted successfully")
+      console.log(ret)
+    }
+  }
+)
+```
+
+### Bonus: MySQL in Node.js
+
+- `npm i --S mysql` (install the package)
+
+```js
+var mysql = require("mysql")
+
+// 1. Create a connection
+var connection = mysql.createConnection({
+  host: "localhost",
+  user: "root",
+  password: "root",
+  database: "users", // Database name
+})
+
+// 2. Connect to the database (open the fridge door)
+connection.connect()
+
+// 3. Execute query (put the elephant in the fridge)
+connection.query("SELECT * FROM `users`", function(error, results, fields) {
+  if (error) throw error
+  console.log("The solution is: ", results)
+})
+
+// connection.query('INSERT INTO users VALUES(NULL, "admin", "123456")', function (error, results, fields) {
+//   if (error) throw error;
+//   console.log('The solution is: ', results);
+// });
+
+// 4. Close the connection (close the fridge door)
+connection.end()
+```

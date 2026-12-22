@@ -1,0 +1,540 @@
+---
+title: 'A Basic Guide to Shell Scripting'
+date: '2020-02-04'
+lang: en
+tags:
+  - Shell
+categories:
+  - Shell
+draft: false
+summary: >-
+  A beginner-friendly reference to Bash shell scripting fundamentals: variables,
+  string manipulation, script arguments, arrays, arithmetic and conditional
+  operators, echo and printf formatting, control flow (if/for/while/until/case),
+  functions, and sourcing external shell modules.
+authors:
+  - default
+---
+
+## Motivation
+
+> Stuck at home during the outbreak with some spare time, I decided to organize my `shell` notes into one clean guide.
+
+[Source Code](https://github.com/Chad97/My-notes/tree/master/shell) (feel free to leave a star on GitHub)
+
+### The Shell Environment
+
+> `Shell` is a scripting language, and the Shell itself is a program written in C that acts as a bridge between the user and Linux. It functions as both a command language and a programming language.
+
+> On common operating systems such as macOS (OS X), opening Terminal gives you direct access to the `shell (Bash shell)`. On Windows you have `cmd` (or bash environments), while on `Linux`, the `shell` is a first-class environment.
+
+Regardless of your specialty, every developer uses `shell` commands sooner or later. This guide organizes the fundamentals in one place.
+
+Let us dive right in!
+
+## Start
+
+As a scripting language, `shell` shares the same core building blocks as other languages:
+
+- Variables
+- Data structures
+- Operators
+- Control flow
+- Functions
+- Built-in utilities
+
+---
+
+### Variables
+
+```bash
+my_var='new.ruoduan.cn'
+```
+
+- Assigning variables from command output
+
+```bash
+for file in `ls /etc`
+# Iterates over filenames under /etc
+```
+
+- Read-only variables
+
+```bash
+redVar="abc"
+readonly redVar
+redVar="213"
+```
+
+`This variable is read only.`
+
+- Deleting variables
+
+```bash
+del_var='to be deleted'
+unset del_var
+echo $del_var
+```
+
+Produces empty output.
+
+- String interpolation and concatenation
+
+```bash
+name='ruoduan'
+echo "my name is ${name} !"
+echo 'my name is $name !'
+```
+
+Double quotes expand variables and support escape characters, while single quotes treat everything literally.
+
+- String length
+  `echo ${#name}`
+
+- Substring slicing (similar to Python)
+  `echo ${name:3:1}`
+
+- Finding a substring index
+  ``echo `expr index "$name" r` # outputs 1``
+
+### Passing Arguments
+
+`arguments.sh`
+
+```bash
+echo "Shell argument passing demo!";
+echo "Script filename: $0";
+echo "First argument: $1";
+echo "Second argument: $2";
+echo "Third argument: $3";
+```
+
+Run in terminal: `bash arguments.sh 1 2 3`
+
+Output:
+
+```
+Shell argument passing demo!
+Script filename: arguments.sh
+First argument: 1
+Second argument: 2
+Third argument: 3
+```
+
+Special parameter variables:
+
+| Symbol | Description |
+| :--- | :--- |
+| `$#` | Number of arguments passed to the script |
+| `$*` | All arguments passed to the script as a single string. When wrapped in double quotes (`"$*"`), expands as `"$1 $2 ... $n"`. |
+| `$$` | Process ID (PID) of the currently running script |
+| `$!` | Process ID (PID) of the last background process |
+| `$@` | Similar to `$*`, but preserves each argument individually when quoted: `"$@"` expands as `"$1" "$2" ... "$n"`. |
+| `$-` | Current options active in the Shell (same as the `set` command) |
+| `$?` | Exit status of the last executed command (`0` means success; any non-zero value indicates an error) |
+
+- Example
+
+```bash
+echo -e "\n Shell argument passing demo!";
+echo "First argument: $1";
+
+echo "Argument count: $#";
+echo "All arguments as one string: $*";
+```
+
+Output:
+
+```
+Shell argument passing demo!
+First argument: 1
+Argument count: 3
+All arguments as one string: 1 2 3
+```
+
+### Arrays
+
+Fairly straightforward, covered in one quick script:
+
+`arr.sh`
+
+```bash
+my_array=(A B "C" D)
+
+array_name[0]=value0
+array_name[1]=value1
+array_name[2]=value2
+
+echo $array_name[1]
+
+# Retrieve all elements in an array
+# Use @ or * to expand all array elements
+
+echo "All elements in array: ${array_name[*]} "
+
+# Retrieve array length
+echo "Array length: ${#array_name[*]} "
+```
+
+Output:
+
+```
+value0[1]
+All elements in array: value0 value1 value2
+Array length: 3
+```
+
+### Operators
+
+> Shell operators fall into the following categories:
+
+- Arithmetic operators
+- Relational operators
+- Boolean operators
+- String operators
+- File test operators
+
+> Native Bash does not perform simple arithmetic inline by default, so utilities such as `awk` and `expr` are commonly used, with `expr` being the most frequent.
+
+```bash
+val=`expr 3 + 3`
+echo "Sum of the two numbers: $val"
+```
+
+`Sum of the two numbers: 6`
+
+Arithmetic operations:
+
+```bash
+a=30
+b=60
+val=`expr $a + $b`
+echo "a + b : $val"
+val=`expr $a - $b`
+echo "a - b : $val"
+val=`expr $a \* $b`
+echo "a * b : $val"
+val=`expr $b / $a`
+echo "b / a : $val"
+val=`expr $b % $a`
+echo "b % a : $val"
+
+if [ $a == $b ]
+then
+   echo "a equals b"
+fi
+if [ $a != $b ]
+then
+   echo "a does not equal b"
+fi
+```
+
+Output:
+
+```
+Sum of the two numbers: 6
+a + b : 90
+a - b : -30
+a * b : 1800
+b / a : 2
+b % a : 0
+a does not equal b
+```
+
+For examples of the remaining operator categories, check the [source repository](https://github.com/ruoduan-hub/My-notes/tree/master/shell).
+
+### Shell `echo`
+
+```bash
+echo 'la la la ~ ha ha ha'
+
+# Interpret escape sequences
+echo -e 'la la la ~ \n ha ha ha'
+
+# Read input into a variable
+# Similar to input() in Python
+read name
+echo "$name It is a test"
+
+# Redirect output to a file
+echo -e "Output redirected into a file\n" > myfile.log
+
+# Print command execution output
+echo `date`
+```
+
+Simple and direct.
+
+### Shell `printf`
+
+Syntax:
+`printf format-string [arguments...]`
+
+- `format-string`: format specification string
+- `arguments`: list of values to format
+
+```bash
+echo "Hello, Shell"
+printf "Hello, Shell\n"
+
+# Formatted table output
+printf "%-10s %-8s %-4s\n" Name Gender Weight_kg
+printf "%-10s %-8s %-4.2f\n" XiaoMi Male 66.1234
+printf "%-10s %-8s %-4.2f\n" XiaoHong Male 48.6543
+printf "%-10s %-8s %-4.2f\n" XiaoKang Female 47.9876
+```
+
+Output:
+
+```bash
+Hello, Shell
+Hello, Shell
+Name       Gender   Weight_kg
+XiaoMi     Male     66.12
+XiaoHong   Male     48.65
+XiaoKang   Female   47.99
+```
+
+- `%s`, `%c`, `%d`, and `%f` are format specifiers.
+
+- `%-10s` specifies a field width of 10 characters (`-` left-aligns; omitting it right-aligns). Shorter values are padded with spaces, while longer strings are printed in full.
+
+- `%-4.2f` formats a floating-point number with `.2` keeping 2 decimal places.
+
+### Control Flow
+
+- `if` / `elif`
+
+```bash
+if [ $a == $b ]
+then
+   echo "a equals b"
+elif [ $a -gt $b ]
+then
+   echo "a is greater than b"
+elif [ $a -lt $b ]
+then
+   echo "a is less than b"
+else
+   echo "No condition matched"
+fi
+```
+
+In Shell, conditional blocks start with `if` and close with `fi`.
+
+- `if` / `else`
+  `if else` statements are frequently paired with the `test` command:
+
+```bash
+num1=$[2*3]
+num2=$[1+5]
+if test $[num1] -eq $[num2]
+then
+    echo 'The two numbers are equal!'
+else
+    echo 'The two numbers are not equal!'
+fi
+
+# for loop
+for loop in 1 2 3 4 5
+do
+    echo "The value is: $loop"
+done
+```
+
+Output:
+
+```bash
+The value is 1
+The value is 2
+The value is 3
+The value is 4
+The value is 5
+```
+
+- `while` loop
+
+```bash
+int=1
+while(( $int<=6 ))
+do
+    echo $int
+    let "int++"
+done
+```
+
+Output:
+
+```
+1
+2
+3
+4
+5
+6
+```
+
+- Infinite loops
+
+```bash
+while true
+do
+    command
+done
+```
+
+or
+
+`for (( ; ; ))`
+
+- `until` loop
+
+```bash
+until [ ! $a -lt 10 ]
+do
+   echo $a
+   a=`expr $a + 1`
+done
+```
+
+- `case`
+
+```bash
+echo 'Enter a number between 1 and 4:'
+echo 'You entered:'
+read aNum
+case $aNum in
+    1)  echo 'You chose 1'
+    ;;
+    2)  echo 'You chose 2'
+    ;;
+    3)  echo 'You chose 3'
+    ;;
+    4)  echo 'You chose 4'
+    ;;
+    *)  echo 'You did not enter a number between 1 and 4'
+    ;;
+esac
+```
+
+- `break` and `continue`
+  `continue` behaves like `break`, except instead of exiting the entire loop, it only skips the remainder of the current iteration.
+
+- `case ... esac`
+
+```bash
+site="a"
+case "$site" in
+   "a") echo "is a"
+   ;;
+   "b") echo "is b"
+   ;;
+   "c") echo "is c"
+   ;;
+esac
+```
+
+### Functions
+
+```bash
+demoFun () {
+    echo "Function executed"
+}
+demoFun
+```
+
+- Function return values
+
+```bash
+returnFun () {
+    echo 'Return the sum of two numbers'
+    echo 'Enter the first number'
+    read aNum
+    echo 'Enter the second number'
+    read bNum
+    echo "$aNum plus $bNum"
+    return $(($aNum+$bNum))
+}
+
+returnFun
+echo "The sum of the two numbers is $? !"
+```
+
+A function's return value is retrieved via `$?` immediately after invoking it.
+Note: every function must be defined before it is called, meaning function definitions must appear earlier in the script before the shell interpreter encounters any call to them.
+
+- Function parameters
+
+  Very similar to script arguments above:
+
+```bash
+funWithParam(){
+    echo "1st parameter: $1 !"
+    echo "2nd parameter: $2 !"
+    echo "err - 10th parameter without braces: $10 !"
+    echo "10th parameter: ${10} !"
+    echo "11th parameter: ${11} !"
+    echo "Total parameters: $# !"
+    echo "All parameters as one string: $* !"
+}
+
+funWithParam 1 2 3 4 5 6 7 8 9 66 99
+```
+
+Output:
+
+```
+1st parameter: 1 !
+2nd parameter: 2 !
+err - 10th parameter without braces: 10 !
+10th parameter: 66 !
+11th parameter: 99 !
+Total parameters: 11 !
+All parameters as one string: 1 2 3 4 5 6 7 8 9 66 99 !
+```
+
+**_When `n >= 10`, you must use `${n}` to access the parameter._**
+
+- Parameter reference table
+
+| Symbol | Description |
+| :--- | :--- |
+| `$#` | Number of arguments passed to the script or function |
+| `$*` | All arguments passed to the script as a single string |
+| `$$` | Process ID (PID) of the currently running script |
+| `$!` | Process ID (PID) of the last background process |
+| `$@` | Same as `$*`, except quoting preserves each argument individually |
+| `$-` | Current options active in the Shell (same as `set`) |
+| `$?` | Exit status of the last command (`0` means no error; any other value indicates an error) |
+
+### Shell File Modules
+
+Works quite similarly to ES5 script inclusion:
+
+`test1.sh`
+
+```bash
+file_name='data from test1'
+```
+
+`test2.sh`
+
+```bash
+. ./test1.sh
+# or
+# source ./test1.sh
+
+echo $file_name
+```
+
+Output: `data from test1`
+
+---
+
+That covers the essentials of Shell scripting. Full examples live in the [guide source repository](https://github.com/ruoduan-hub/My-notes/tree/master/shell).
+
+Writing takes effort; a GitHub star is always appreciated!
+
+Vim cheat sheet:
+
+![Vim cheat sheet](/static/blog/shell基本指南/vi-vim-cheat-sheet-sch.png)

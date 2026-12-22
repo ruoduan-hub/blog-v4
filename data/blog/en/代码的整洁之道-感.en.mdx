@@ -1,0 +1,130 @@
+---
+title: "Reading Notes & Reflections on Clean Code"
+date: '2020-06-05'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Reading notes and reflections on Robert C. Martin's Clean Code, covering the Boy Scout Rule, meaningful naming for variables/classes/methods, writing small single-responsibility functions, and disciplined commenting practices.
+authors:
+  - default
+---
+
+
+
+## Background
+
+> Lately I wanted to read a programming book that wasn't just a syntax reference, something that genuinely improves engineering craft. I decided to pick up Robert C. Martin's *Clean Code* from my reading list.
+>
+> Recording my reading notes and reflections here. 📖
+
+
+
+
+
+### The Boy Scout Rule
+
+![The Boy Scout Rule](https://i.loli.net/2021/09/15/EqdxpPsQwcB9AS4.jpg)
+
+
+
+> Whenever we pick up a new requirement or feature, we should review existing code structure first instead of piling more code onto what is already there.
+>
+> In practice, most companies follow their own self-proclaimed "agile development" under heavy delivery pressure, making this hard to uphold (myself included). Personally, I think that is one reason open-source community projects often maintain higher code quality than internal company codebases.
+
+
+
+### Meaningful Names
+
+1. Avoid mental mapping: single-letter names like `i` and `k` easily collide with loop indices `i`, `j`, `k`.
+2. Use meaningful names
+
+![Meaningful naming](https://i.loli.net/2021/09/15/2aqCZxjLuVJFWpU.jpg)
+
+3. Class names
+
+> Classes and objects should have noun or noun-phrase names like `Customer`, `WikiPage`, or `Account`. Avoid vague names like `Manager`, `Data`, or `Info`. A class name should never be a verb.
+
+
+
+4. Method names
+
+![Method names](https://i.loli.net/2021/09/15/1DMHOJLIAod4zWX.jpg)
+
+
+
+### Functions
+
+![Bad function example](https://i.loli.net/2021/09/15/7FGOhAkBSl1M5Tc.jpg)
+
+
+
+> Above is an example snippet of messy code.
+
+
+
+- After refactoring
+
+
+
+![Refactored function code 1](https://i.loli.net/2021/09/15/FYJsMtgA4buOQH3.jpg)
+
+
+
+- You can roughly guess what the unrefactored version does, yet the details stay murky. In the refactored version below, the intent jumps off the page immediately.
+
+---
+
+
+
+- Good functions share several clear traits:
+
+  - **Small**: The first rule of functions is that they should be small. Lines should not stretch to 150 characters, nor should functions span 100 lines; around 20 lines is ideal.
+
+  - **Blocks and Indenting**: Blocks inside `if`, `switch`, and `while` statements should ideally be one line long, likely a function call. Nesting depth inside a function should not exceed one or two levels.
+
+    > Pre-ES5 JavaScript was notorious on this front, plagued by callback hell and deeply nested closures.
+
+  - **Do One Thing**: Write functions with low coupling so each function does one thing well (Single Responsibility Principle).
+
+  - **Switch Statements**: Keeping a `switch` statement small is hard, even with only two cases. By nature, `switch` does N things. Still, we can bury every `switch` in a low-level abstraction and ensure it is never repeated.
+
+  - **Use Descriptive Names**
+
+  - **Function Arguments**: The ideal number of arguments is zero (niladic), next is one (monadic), closely followed by two (dyadic). Avoid three or more arguments wherever possible; when multiple inputs are genuinely required, wrap them in an object or class.
+
+  - **Structured Programming**: Every function and every block within it should have one entry and one exit, meaning a single `return` statement and no `break` or `continue` inside loops. However, in small functions, an occasional early `return`, `break`, or `continue` does no harm, which is all the more reason to keep functions crisp and compact.
+
+
+
+- Takeaway:
+
+> Every system is built from a domain-specific language designed by programmers to describe that system.
+
+
+
+---
+
+### Comments
+
+1. Replace obvious comments with clear names
+
+```java
+// Format matched kk:mm EEE, MM, dd, yyyy 
+
+Pattern timeMatcger = PAatern.compile(
+```
+
+Comments like this can occasionally help, yet communicating intent through descriptive function or variable names (such as `responderBeingTested`) is far better.
+
+
+
+2. Explanation of intent
+3. Clarification: when an abstraction is dense or verbose, concisely clarify parameter or return semantics.
+4. Warning of consequences: alert fellow engineers to non-obvious side effects.
+5. TODO comments: record pending work in code where IDEs can surface it cleanly.
+6. Attribution / bylines: helpful when tracing ownership.
+7. **Commented-out code: a terrible habit; delete it instead (version control remembers it).**

@@ -3,13 +3,43 @@
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
+import type { Locale } from 'i18n/config'
+import { useLocale } from 'i18n/locale-context'
 
 interface ColorTokenCopyButtonProps {
   value: string
   label: string
+  locale?: Locale
 }
 
-export function ColorTokenCopyButton({ value, label }: ColorTokenCopyButtonProps) {
+const COPY: Record<
+  Locale,
+  {
+    copiedLabel: string
+    copiedAria: (label: string) => string
+    copyAria: (label: string, value: string) => string
+    copyTitle: (value: string) => string
+  }
+> = {
+  zh: {
+    copiedLabel: 'COPIED',
+    copiedAria: (label) => `已复制 ${label}`,
+    copyAria: (label, value) => `复制 ${label}: ${value}`,
+    copyTitle: (value) => `复制 ${value}`,
+  },
+  en: {
+    copiedLabel: 'COPIED',
+    copiedAria: (label) => `Copied ${label}`,
+    copyAria: (label, value) => `Copy ${label}: ${value}`,
+    copyTitle: (value) => `Copy ${value}`,
+  },
+}
+
+export function ColorTokenCopyButton({ value, label, locale }: ColorTokenCopyButtonProps) {
+  const contextLocale = useLocale()
+  const activeLocale = locale ?? contextLocale
+  const copy = COPY[activeLocale]
+
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<number | null>(null)
 
@@ -36,8 +66,8 @@ export function ColorTokenCopyButton({ value, label }: ColorTokenCopyButtonProps
     <button
       type="button"
       onClick={handleCopy}
-      aria-label={copied ? `已复制 ${label}` : `复制 ${label}: ${value}`}
-      title={`复制 ${value}`}
+      aria-label={copied ? copy.copiedAria(label) : copy.copyAria(label, value)}
+      title={copy.copyTitle(value)}
       className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-none border px-1.5 font-mono text-[10px] font-medium tracking-wider uppercase transition-colors active:scale-[0.98] ${
         copied
           ? 'border-primary-600 bg-primary-600 text-white'
@@ -49,7 +79,7 @@ export function ColorTokenCopyButton({ value, label }: ColorTokenCopyButtonProps
       ) : (
         <Copy aria-hidden="true" className="size-3 shrink-0" strokeWidth={1.75} />
       )}
-      <span>{copied ? 'COPIED' : label}</span>
+      <span>{copied ? copy.copiedLabel : label}</span>
     </button>
   )
 }

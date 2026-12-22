@@ -1,0 +1,213 @@
+---
+title: 'MobX Basics: Quick-Start Hands-On Guide'
+date: '2019-07-01'
+lang: en
+tags:
+  - React
+categories:
+  - React
+draft: false
+summary: >-
+  A concise, practical quick-start guide to MobX 5 and React 16.8 using ES7 decorators. Covers observable, action, computed, configure, and observer with a clean parent-child counter demo and companion GitHub repository.
+authors:
+  - default
+---
+
+## MobX Basics: Quick-Start Hands-On Guide
+
+If you saw my earlier Redux guide, you can check it out here: [Redux tutorial](https://blog.csdn.net/ruoduan-hub/article/details/89522403).
+
+This guide walks you through the core usage of MobX in plain terms. While it already covers most everyday development needs, consult the [official MobX docs](https://cn.mobx.js.org/) for full reference details.
+
+Companion [demo repository](https://github.com/ruoduan-hub/mobx-basic): https://github.com/Chad97/mobx-basic
+
+> If this helps you get up and running quickly, feel free to leave a star on the repo.
+
+### Overview
+
+1. This walkthrough uses MobX 5 and React 16.8. Some APIs (such as strict mode configuration) differ across older or newer versions.
+2. Original tutorial; please credit the source if reposting.
+
+First, a quick look at the official description:
+
+> MobX is a battle-tested library that makes state management simple and scalable by transparently applying functional reactive programming (TFRP). The philosophy behind MobX is straightforward:
+
+An easy mental model is to think of MobX like an Excel spreadsheet that automatically recalculates dependent cells.
+![mobx](/static/blog/mobx-basic/mobx1.png)
+
+#### What You Will Learn:
+
+**`observable`, `autorun`, `computed`, `action`, `configure` (from `mobx`)**<br />**`observer` (from `mobx-react`)**
+
+#### Setup
+
+Because this guide uses ES7 decorator syntax (`@`), you need Babel decorator support configured (recommended).
+Alternatively, you can check the [decorators documentation](https://cn.mobx.js.org/refguide/modifiers.html) for non-decorator syntax.
+
+1. Install packages: `yarn add mobx mobx-react`
+2. Enable ES7 `@` decorator support in Babel:
+   - Run `yarn eject` to expose configuration
+   - Install Babel decorator plugins:
+     `yarn add babel-plugin-transform-decorators-legacy --dev`
+     `yarn add @babel/plugin-proposal-decorators`
+3. Configure Babel / Webpack:
+
+```json
+"babel": {
+    "plugins": [
+      [
+        "@babel/plugin-proposal-decorators",
+        {
+          "legacy": true
+        }
+      ],
+      [
+        "@babel/plugin-proposal-class-properties",
+        {
+          "loose": true
+        }
+      ]
+    ],
+    "presets": [
+      "react-app"
+    ]
+  }
+```
+
+#### Getting Started
+
+---
+
+##### Creating the Observable State Container
+
+Create a `state.js` file (call it `store.js` if you prefer; here I just named it `state.js`):
+
+```js
+import { observable, autorun, computed, action, configure } from "mobx"
+configure(true) // Enable strict mode
+
+class MyState {
+  @observable num1 = 0
+  @observable num2 = 100
+
+  @action addNum1 = () => {
+    this.num1++
+  }
+
+  @action addNum2 = () => {
+    this.num2++
+  }
+
+  @action empty = () => {
+    this.num1 = 0
+    this.num2 = 0
+  }
+
+  @computed get total() {
+    return this.num1 + this.num2
+  }
+}
+
+const newState = new MyState()
+
+export default newState
+```
+
+- Notice we mark `num1` and `num2` with `@observable`.
+- We define three `@action` methods: `addNum1`, `addNum2`, and `empty`.
+- We derive `total` with `@computed`.
+- Finally, we instantiate `newState` and export it.
+
+If you have used Redux before, this feels refreshingly direct, just with a more object-oriented style.
+
+##### Triggering State Updates in Components
+
+Create a parent component `Mobx.jsx`:
+
+```js
+import React from "react"
+import { observer } from "mobx-react"
+
+import newState from "./state"
+
+import AllNum from "./child/AllNum"
+import Main from "./child/Main"
+
+@observer
+class Mobx extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = {}
+  }
+
+  render() {
+    return (
+      <>
+        <AllNum store={newState} />
+        <br />
+        <hr />
+        <Main store={newState} />
+        <br />
+        <hr />
+        <button onClick={newState.empty}>Reset</button>
+      </>
+    )
+  }
+}
+
+export default Mobx
+```
+
+- We import `newState` and wire `newState.empty` directly to the button's `onClick`.
+- We pass `newState` down to child components via `store` props.
+
+##### Two Child Components
+
+`AllNum.jsx`:
+
+```js
+import React from "react"
+import { observer } from "mobx-react"
+
+const AllNum = observer(props => <div>num1 + num2 = {props.store.total}</div>)
+
+export default AllNum
+```
+
+`Main.jsx`:
+
+```js
+import React from "react"
+import { observer } from "mobx-react"
+
+const Main = observer(props => (
+  <div>
+    <p>num1 = {props.store.num1}</p>
+    <p>num2 = {props.store.num2}</p>
+    <div>
+      <button style={{ marginRight: "5em" }} onClick={props.store.addNum1}>
+        num1 + 1
+      </button>
+      <button onClick={props.store.addNum2}>num2 + 1</button>
+    </div>
+  </div>
+))
+
+export default Main
+```
+
+- Both children receive `newState` via `props.store`.
+
+Of course, if your component tree is deeply nested and prop drilling gets tedious, you can distribute `newState` through `React Context` instead (see the [React Context documentation](https://react.docschina.org/docs/context.html)).
+
+#### How MobX Works Under the Hood
+
+Here is the official data-flow diagram:
+![mobx-flow](/static/blog/mobx-basic/mobx-flow.png)
+Compared to Redux, MobX is immediately approachable and keeps boilerplate minimal thanks to its object-oriented reactive model.
+
+Redux tutorial link: https://blog.csdn.net/ruoduan-hub/article/details/89522403
+
+Feel free to clone the demo repo for reference:
+https://github.com/ruoduan-hub/mobx-basic
+Drop a star if you find it helpful.

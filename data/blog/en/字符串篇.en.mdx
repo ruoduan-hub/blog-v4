@@ -1,0 +1,190 @@
+---
+title: 'LeetCode: Conquering Data Structures in 3 Weeks - Strings'
+date: '2021-08-07'
+lang: en
+tags:
+  - Notes
+categories:
+  - LeetCode 3-Week Data Structures
+draft: false
+summary: >-
+  Day 6 of the 3-week LeetCode Data Structures series in TypeScript, covering
+  First Unique Character in a String, Ransom Note, and Valid Anagram using hash
+  maps, string operations, sorting, and Unicode code points.
+authors:
+  - default
+---
+
+**This is Day 5 of my August Writing Challenge. For event details, see: [August Writing Challenge](https://juejin.cn/post/6987962113788493831 "https://juejin.cn/post/6987962113788493831")**
+
+> All problems in this post come from [LeetCode](https://leetcode-cn.com/)
+>
+> Written in `TypeScript`
+>
+> Collected in the column [Conquering Data Structures in 3 Weeks - LeetCode](https://juejin.cn/column/6987569745008525343)
+>
+> All code and walkthroughs are available in the [GitHub repository](https://github.com/ruoduan-hub/algorithm_py)
+
+## DAY6
+
+### 1. First Unique Character in a String
+
+    Given a string, find the first non-repeating character in it and return its index. If it does not exist, return -1.
+
+    Examples:
+
+    s = "leetcode"
+    return 0
+
+    s = "loveleetcode"
+    return 2
+
+#### Approach 1: Hash Table Lookup
+
+> Straightforward enough that extra solutions are unnecessary.
+
+```ts
+function firstUniqChar(s: string): number {
+  let map = {}
+
+  for (let i of s) {
+    map[i] ? (map[i] += 1) : (map[i] = 1)
+  }
+
+  for (let i = 0; i < s.length; i++) if (map[s[i]] === 1) return i
+
+  return -1
+}
+```
+
+### 2. Ransom Note
+
+    Given a ransom note string and a magazine string, determine whether ransomNote can be constructed from the characters in magazine. Return true if it can, or false otherwise.
+
+    (Note: To avoid revealing handwriting, each letter needed for the ransom note is cut from the magazine. Each character in magazine can only be used once in ransomNote.)
+
+    Example 1:
+
+    Input: ransomNote = "a", magazine = "b"
+    Output: false
+    Example 2:
+
+    Input: ransomNote = "aa", magazine = "ab"
+    Output: false
+    Example 3:
+
+    Input: ransomNote = "aa", magazine = "aab"
+    Output: true
+
+    Note:
+    You may assume both strings contain only lowercase English letters.
+
+#### Approach 1: String Manipulation
+
+```ts
+function canConstruct(ransomNote: string, magazine: string): boolean {
+  for (let s of ransomNote) {
+    // If magazine does not contain the needed character, return false immediately
+    if (magazine.indexOf(s) === -1) return false
+    // Remove the matched character once used
+    magazine = magazine.replace(s, '')
+  }
+
+  return true
+}
+```
+
+#### Approach 2: Hash Table Lookup
+
+```ts
+function canConstruct(ransomNote: string, magazine: string): boolean {
+  // Build a frequency map
+  const map = new Map()
+  // Record character counts required by ransomNote
+  for (let s of ransomNote) {
+    map.has(s) ? map.set(s, map.get(s) + 1) : map.set(s, 1)
+  }
+  // Decrement counts using characters available in magazine
+  for (let s of magazine) {
+    if (map.get(s)) map.set(s, map.get(s) - 1)
+  }
+
+  // If any required character still has a positive count, return false
+  for (let v of map.values()) {
+    if (v) return false
+  }
+
+  return true
+}
+```
+
+### 3. Valid Anagram
+
+    Given two strings s and t, write a function to determine if t is an anagram of s.
+
+    Note: s and t are anagrams if every character appears the same number of times in both strings.
+
+    Example 1:
+
+    Input: s = "anagram", t = "nagaram"
+    Output: true
+    Example 2:
+
+    Input: s = "rat", t = "car"
+    Output: false
+
+    Constraints:
+
+    1 &lt;= s.length, t.length &lt;= 5 * 10^4
+    s and t consist of lowercase English letters.
+
+    Follow-up: What if the inputs contain Unicode characters? How would you adapt your solution to such a case?
+
+#### Approach 1: Sorting
+
+```ts
+function isAnagram(s: string, t: string): boolean {
+  // Convert to array -> sort -> join back to string; compare equality
+  return s.length == t.length && [...s].sort().join('') === [...t].sort().join('')
+}
+```
+
+#### Approach 2: Hash Table (Unicode Code Points)
+
+> Follow-up: handling Unicode characters
+>
+> This approach is a bit of a trick using character code points from the `Unicode` table.
+
+```ts
+function isAnagram(s: string, t: string): boolean {
+  // Unequal lengths cannot be anagrams
+  if (s.length !== t.length) {
+    return false
+  }
+
+  // Initialize an array for the 26 lowercase letters
+  const arr = new Array(26).fill(0)
+
+  /**
+   * Offset each Unicode code point by subtracting 'a'
+   * e.g., 'a' -> 97 -> 0; 'b' -> 98 -> 1 (non-negative indices)
+   */
+  for (let i = 0; i < s.length; ++i) {
+    arr[s.codePointAt(i) - 'a'.codePointAt(0)]++
+  }
+
+  // Decrement using t's characters; any negative count means a mismatch
+  for (let i = 0; i < t.length; ++i) {
+    arr[t.codePointAt(i) - 'a'.codePointAt(0)]--
+    if (arr[t.codePointAt(i) - 'a'.codePointAt(0)] < 0) {
+      return false
+    }
+  }
+
+  return true
+}
+```
+
+> Today's problems are relatively straightforward, mainly applying earlier `hash table` and `queue`-style frequency techniques to strings.
+>
+> Next time we move on to slightly trickier `linked list` and recursion problems.

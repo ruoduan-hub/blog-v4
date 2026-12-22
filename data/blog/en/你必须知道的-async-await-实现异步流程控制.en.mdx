@@ -1,0 +1,157 @@
+---
+title: 'What You Need to Know: Asynchronous Flow Control with async/await'
+date: '2019-06-17'
+lang: en
+tags:
+  - ECMA-JavaScript
+categories:
+  - ECMA JavaScript
+draft: false
+summary: >-
+  A concise walkthrough of how async/await builds on Promises and Generators for asynchronous flow control, covering async return values, how await handles Promise vs. non-Promise expressions, and sequential execution of timed tasks.
+authors:
+  - default
+---
+
+#### `async`/`await`
+
+> `async` is a keyword introduced after ES6, closely tied to `Promise` and `Generator`. Literally meaning "asynchronous," `async`/`await` serves as syntactic sugar over Generator `yield` for managing asynchronous operations.
+>
+> For a comprehensive reference, see Ruan Yifeng's *ECMAScript 6 Primer*.
+
+Here we demonstrate how `async`/`await` works in practice.
+
+#### `async`
+
+```js
+const helloFn = async () => {
+  return "helloAsync"
+}
+console.log(helloFn) // Promise {<resolved>: "helloAsync"}
+```
+
+A function marked with `async` always returns a `Promise` object.
+
+Because it returns a `Promise`, we can consume its result with `.then()`:
+
+```js
+const helloFn = async () => {
+  return "helloAsync"
+}
+helloFn().then(s => {
+  console.log(s) // helloAsync
+})
+```
+
+> Pretty simple, right? It is just a Promise under the hood. So how does it control asynchronous execution flow?
+
+#### `await`
+
+> Just as `yield` can only appear inside a Generator function, `await` cannot be used standalone and must appear inside an `async` function. Literally meaning "wait," what does `await` wait for? It waits for the result of the expression that follows it.
+
+- Look at this example simulating an async task with `setTimeout`:
+
+```js
+function testAwait() {
+  return new Promise(resolve => {
+    setTimeout(function() {
+      console.log("testAwait")
+      resolve()
+    }, 1000)
+  })
+}
+async function helloAsync() {
+  await testAwait()
+  console.log("helloAsync")
+}
+helloAsync()
+// testAwait
+// helloAsync
+```
+
+Let's trace this step by step:
+
+1. `testAwait()` creates and returns a `Promise` that simulates a 1-second async task with `setTimeout`, logging `"testAwait"` before calling `resolve()`.
+
+2. Inside `helloAsync()`, `await testAwait()` pauses execution right there, waiting for `testAwait` to finish and resolve before moving on to the next line.
+
+Running it prints the following after 1 second:
+
+```
+testAwait
+helloAsync
+```
+
+Now the role of `await` is clear: it suspends the surrounding `async` function until the awaited Promise resolves.
+
+**Can `await` only be followed by a `Promise`? No: it can also take strings, booleans, numbers, or plain functions.**
+
+```js
+function testAwait() {
+  setTimeout(function() {
+    console.log("testAwait")
+  }, 1000)
+}
+async function helloAsync() {
+  await testAwait()
+  console.log("helloAsync")
+}
+helloAsync()
+```
+
+- Output:
+  `helloAsync`
+  `testAwait`
+
+No error is thrown, showing that `await` accepts non-Promise values, though the execution behavior differs. `await` handles the two cases differently:
+
+1. For a `Promise`, `await` pauses the `async` function until the Promise resolves, unwraps the resolved value as the result of the `await` expression, and then resumes the remaining code.
+
+2. For a non-Promise value or regular function call, `await` simply takes the immediate return value without waiting for any internal callbacks or timers.
+
+#### A Small Sequential Example
+
+```js
+const aa = (resolve, reject) =>
+  new Promise((resolve, reject) => {
+    setTimeout(() => {
+      console.log(1)
+      resolve("ok")
+    }, 2000)
+  })
+
+const bb = () =>
+  new Promise((resolve, reject) => {
+    setTimeout(() => {
+      console.log(2)
+      resolve("ok")
+    }, 1000)
+  })
+
+const cc = () =>
+  new Promise((resolve, reject) => {
+    setTimeout(() => {
+      console.log(3)
+      resolve("ok")
+    }, 500)
+  })
+
+const mm = async () => {
+  await aa().then(s => {
+    console.log(s)
+  })
+  await bb().then(s => {
+    console.log(s)
+  })
+  await cc().then(s => {
+    console.log(s)
+  })
+}
+
+mm()
+```
+
+In this example, the three timers have delays of 2000ms, 1000ms, and 500ms. Without flow control they would log `3`, `2`, `1`. To enforce strict `1`, `2`, `3` execution order:
+
+1. Wrap each asynchronous operation in a `Promise`.
+2. Use `await` to pause between steps so they execute strictly in sequence.

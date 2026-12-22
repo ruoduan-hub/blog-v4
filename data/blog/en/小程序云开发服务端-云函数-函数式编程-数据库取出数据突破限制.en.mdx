@@ -1,0 +1,70 @@
+---
+title: 'Mini Program Cloud Functions: Bypassing the Database Query Limit with Functional Batch Fetching'
+date: '2019-11-14'
+lang: en
+tags:
+  - web-other
+categories:
+  - web-other
+draft: false
+summary: >-
+  How to fetch all records from a WeChat Mini Program Cloud Database collection beyond the default 100-item limit in a cloud function by counting total records, batching skip/limit queries into Promises, and combining results with Promise.all and reduce.
+authors:
+  - default
+---
+
+> Fetching every item from a collection: because Cloud Database enforces a default `limit` of 100 records per query, a single request may not retrieve all records and you need to fetch them in batches:
+
+### Steps
+
+1. Define the maximum batch size: `MAX_LIMIT` in the example below.
+2. Fetch the total document count: `countResult.total`.
+3. Divide the total count by `MAX_LIMIT` and round up (`Math.ceil`) to get the number of batches `batchTimes`.
+4. Key step:
+   - Loop across `batchTimes` and use `skip()` to query each page from the database.
+   - Store each returned `Promise` in the `tasks` array.
+5. Prepare a container `data` for the combined records.
+6. Combine the results:
+   - Wait for all queries with `Promise.all(tasks)`.
+   - Merge the pages with `reduce((acc, cur) => ...)`.
+
+Note: Most database operations are asynchronous, and WeChat Mini Program Cloud Functions currently run on Node.js 8.
+
+### Example
+
+```js
+// Cloud function entry file
+const cloud = require('wx-server-sdk')
+cloud.init()
+// Initialize cloud database
+const db = cloud.database()
+const MAX_LIMIT = 100
+
+exports.main = async (event, context) => {
+  // Database collection reference
+  const playCollection = await db.collection("playlist")
+  // Total document count in the collection
+  const countResult = await db.collection('playlist').count()
+  const total = countResult.total
+  // Calculate how many batches are needed
+  const batchTimes = Math.ceil(total / 100)
+  // Array holding all read operation Promises
+  const tasks = []
+  for (let i = 0; i < batchTimes; i++) {
+    const promise = db.collection('playlist').skip(i * MAX_LIMIT).limit(MAX_LIMIT).get()
+    tasks.push(promise)
+  }
+
+  let data = {
+    data: []
+  }
+  // Merge all batch results
+  if (tasks.length > 0) {
+    (await Promise.all(tasks)).reduce((acc, cur) => {
+      return {
+        data: acc.data.concat(cur.data),
+      }
+    })
+  }
+
+```

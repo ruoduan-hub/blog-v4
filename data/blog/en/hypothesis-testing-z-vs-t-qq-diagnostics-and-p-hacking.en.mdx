@@ -1,0 +1,200 @@
+---
+title: 'Deep Dive into Hypothesis Testing: Z-Test vs. Welch t-Test Boundaries, Q-Q Diagnostics, and Monte Carlo p-Hacking Simulation'
+date: '2026-09-27'
+lang: en
+tags:
+  - Statistics
+  - Hypothesis-Testing
+  - R
+categories:
+  - Statistics
+images:
+  - /static/images/blog/ai-stat-hypothesis-tails.png
+draft: false
+summary: >-
+  A rigorous breakdown of the mathematical framework of hypothesis testing and Type I/II error trade-offs, deriving the exact boundaries between one-/two-sample Z-tests and Welch-Satterthwaite t-tests (explaining why R omits a built-in z.test), integrating the 2016 ASA p-value statement and faceted Q-Q diagnostics on MASS::birthwt, and reproducing p-Hacking false-positive collapse via Monte Carlo simulation in R.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **Why R deliberately omits a built-in `z.test()`**: in real-world problems, the true population standard deviation $\sigma$ is almost never known. Even when $n \ge 30$, substituting the sample standard deviation $s$ for $\sigma$ introduces extra uncertainty best modeled by the $t$ distribution, and independent two-sample comparisons should default to Welch's t-test (Delacre et al., 2017).
+> - **A p-value is a conditional probability, not the probability that the null is true**: following the six principles of the ASA (2016) statement, a p-value measures the probability of observing data at least as extreme assuming $H_0$ holds, and must be read alongside effect sizes, 95% confidence intervals, and statistical power.
+> - **Q-Q plots beat black-box normality tests**: using `ggplot2` faceted `stat_qq() + stat_qq_line()` on `MASS::birthwt` (infant birth weight grouped by maternal smoking) exposes subgroup skewness and tail heaviness directly.
+> - **Repeated data peeking guarantees false positives (p-Hacking)**: in a simulated world where $H_0$ is strictly true, running 100 uncorrected trials at $\alpha = 0.05$ expects 5 "significant" hits, and under a fixed seed, trial 6 already dips below $p < 0.05$.
+
+While troubleshooting an A/B testing platform anomaly for a team recently, I saw that they plotted daily p-values across 14 consecutive days as a line chart and shipped the variant to 100% traffic the moment any single day dipped below `0.05`. Post-launch, the core metric not only failed to lift, it slid straight back to baseline. Around the same time, another colleague comparing two independent groups of 80 users went hunting for a third-party `z.test()` package because "the textbook says use a Z-test when $n > 30$."
+
+Both pitfalls are textbook engineering traps: the first falls straight into data peeking (p-Hacking), while the second blindly recites an outdated lookup-table shortcut from the pre-computer era. Starting from the mathematical skeleton of hypothesis testing, this note lays out the exact boundaries between Z-tests and Welch's t-test, the 2016 ASA p-value principles, faceted Q-Q diagnostics, and a hands-on Monte Carlo p-Hacking reproduction in R.
+
+## The Rigorous Logic of Hypothesis Testing: How Error Rates, Power, and Standard Error Interact
+
+Classical frequentist hypothesis testing (merging the Neyman-Pearson and Fisher frameworks) is essentially a proof by contradiction governed by an explicit error budget. Before touching the data, you must state mutually exclusive **Null ($H_0$, typically no difference or status quo)** and **Alternative ($H_1$)** hypotheses, and lock in a one-tailed (sensitive to one direction only) or two-tailed (sensitive to deviations in either direction) test along with the significance level $\alpha$ (commonly $0.01, 0.02, 0.05, 0.10$).
+
+![Hypothesis testing decision flow and Z-test vs. Welch t-test selection boundaries](/static/images/blog/svg-st-04-hypothesis-decision.svg)
+
+Every statistical decision trades off two mutually exclusive errors: **Type I Error** (probability $\alpha$) rejects $H_0$ when $H_0$ is actually true (false positive); **Type II Error** (probability $\beta$) fails to reject $H_0$ when $H_1$ is true (false negative). **Statistical Power**, defined as $1 - \beta$, measures the probability of detecting a real effect when it exists (Cohen, 1988). As Lakens (2022) argues in *Collabra: Psychology*, prospective power analysis anchored to the Smallest Effect Size of Interest (SESOI) must happen before data collection; otherwise, underpowered experiments waste resources and drastically overestimate true effects whenever they happen to reach significance.
+
+![Two-tailed rejection regions, Type I error, and statistical power distributions](/static/images/blog/ai-stat-hypothesis-tails.png)
+
+As shown above, for a fixed sample size $n$, shrinking $\alpha$ (pushing rejection thresholds outward) inevitably shrinks the detection region under $H_1$, raising $\beta$ and reducing power. The only lever that lowers $\alpha$ and $\beta$ **simultaneously** is increasing sample size $n$ to tighten the standard error $\text{SE} = \sigma / \sqrt{n}$, pulling the $H_0$ and $H_1$ sampling distributions further apart.
+
+## Mathematical Boundaries of Z-Test vs. Welch t-Test: Why Does Base R Have No `z.test()`?
+
+Many people walk away from the Central Limit Theorem (CLT) remembering a half-baked rule: "use a Z-test if population variance is known or $n > 30$; use a t-test for small samples." In modern statistical computing, that shortcut is obsolete.
+
+### One-Sample and Two-Sample Z-Test Formulas (Strictly When $\sigma$ Is Known)
+
+Only when the true population standard deviation $\sigma$ is known with certainty (for example, a calibrated industrial instrument or a complete population census) do we test whether a sample mean $\bar{x}$ deviates from $\mu_0$, or whether two independent city means differ, using the standard normal statistic:
+
+$$z_{\text{obs}} = \frac{\bar{x} - \mu_0}{\sigma / \sqrt{n}} \quad (\text{one-sample}), \qquad z_{\text{obs}} = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{\frac{\sigma_1^2}{n_1} + \frac{\sigma_2^2}{n_2}}} \quad (\text{two-sample})$$
+
+At $\alpha = 0.05$, the standard normal critical values are $\pm 1.96$ (two-tailed) and $\pm 1.645$ (one-tailed). Whenever $|z_{\text{obs}}|$ crosses the threshold, we reject $H_0$.
+
+### Why Welch's t-Test Should Almost Always Be Your Default
+
+In real research and engineering, the true population standard deviation $\sigma$ is practically never known; we estimate it using the sample standard deviation $s$. Because $s$ itself has sampling variability, the standardized ratio no longer follows a standard normal distribution but a heavier-tailed **Student's t distribution**:
+
+$$t_{\text{obs}} = \frac{\bar{x} - \mu_0}{s / \sqrt{n}} \sim t(df = n - 1)$$
+
+For independent two-sample comparisons, forcing an equal-variance assumption (Student's pooled-variance t-test) causes Type I error rates to spiral out of control whenever true variances differ and group sizes are unbalanced. **Welch's t-test** drops the equal-variance assumption entirely, computing the standard error from each group's own variance and approximating effective degrees of freedom via the **Welch-Satterthwaite equation**:
+
+$$t_{\text{Welch}} = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}}}, \qquad df \approx \frac{\left(\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}\right)^2}{\frac{(s_1^2/n_1)^2}{n_1 - 1} + \frac{(s_2^2/n_2)^2}{n_2 - 1}}$$
+
+Through systematic simulations in the *International Review of Social Psychology*, Delacre, Lakens, and Leys (2017) proved that **you should never run a variance-equality pre-test to choose between Student and Welch; simply default to Welch's t-test unconditionally**. It sacrifices virtually zero power when variances are equal and protects Type I error reliably when variances differ.
+
+This also explains why base R's `stats` package (R Core Team) deliberately omits a built-in `z.test()` and sets `var.equal = FALSE` by default in `t.test()`: even at $n = 500$, computing exact $t$-distribution p-values costs nothing computationally and smoothly converges to the normal distribution as degrees of freedom grow. There is no longer any reason to fall back on a coarse Z approximation just to avoid flipping through a printed t-table.
+
+### Worked Hand Calculation: Z-Test vs. Welch t-Test in a Two-Sample Comparison
+
+To ground the formulas in concrete numbers, suppose we sample $n_1 = 36$ adult men from City A with mean height $\bar{x}_1 = 176.8\text{ cm}$ ($s_1 = 6.2\text{ cm}$) and $n_2 = 28$ adult men from City B with mean height $\bar{x}_2 = 173.4\text{ cm}$ ($s_2 = 8.5\text{ cm}$), testing whether the two city means differ at two-sided $\alpha = 0.05$ ($H_0: \mu_1 = \mu_2$ vs. $H_1: \mu_1 \neq \mu_2$).
+
+First, compute the standard error of the difference in means:
+
+$$\text{SE} = \sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}} = \sqrt{\frac{6.2^2}{36} + \frac{8.5^2}{28}} = \sqrt{1.0678 + 2.5804} \approx 1.910\text{ cm}$$
+
+Next, compute the Welch test statistic:
+
+$$t_{\text{Welch}} = \frac{176.8 - 173.4}{1.910} \approx 1.780$$
+
+Here, mistakenly using the Z critical value $1.96$ happens to give the same non-rejection decision since $1.780 < 1.96$, yet near the boundary the degrees-of-freedom penalty decides the outcome. By Welch-Satterthwaite, the effective degrees of freedom are:
+
+$$df \approx \frac{(1.0678 + 2.5804)^2}{\frac{1.0678^2}{35} + \frac{2.5804^2}{27}} = \frac{13.309}{0.0326 + 0.2466} \approx 47.7$$
+
+Notice that $df = 47.7$ is noticeably smaller than the pooled Student t-test's $n_1 + n_2 - 2 = 62$. The two-sided critical value $t_{0.975, 47.7} \approx 2.011$ is correspondingly more conservative than $1.96$, giving a 95% confidence interval of $3.4 \pm 2.011 \times 1.910 = [-0.44,\; 7.24]\text{ cm}$.
+
+### Duality Between Confidence Intervals and Two-Sided Tests, and the Red Line Against Post-Hoc One-Tailing
+
+This worked example highlights one of the cleanest mathematical dualities in frequentist inference: **at significance level $\alpha$, a two-sided test fails to reject $H_0: \mu_1 - \mu_2 = 0$ if and only if the $(1 - \alpha)$ confidence interval for the mean difference includes 0**. Here, $[-0.44, 7.24]$ straddles 0, which is strictly equivalent to two-sided $p > 0.05$.
+
+In practice, however, people get tempted: seeing two-sided $p = 0.081$ miss the cutoff, they retroactively switch to a one-sided hypothesis $H_1: \mu_1 > \mu_2$, slicing the p-value in half to $0.0405$ and declaring victory. Peeking at the data's direction before choosing a one-tailed test puts both left and right $5\%$ tails into your effective post-hoc rejection region, quietly doubling your true Type I error rate from $5\%$ to **$10\%$**. Unless an unshakable physical or business constraint exists before data collection (for instance, only elevated drug toxicity triggers action while the opposite direction has zero operational consequence), always default to two-sided tests.
+
+| Test Type | When to Use | Degrees of Freedom $df$ | Base R Implementation & Notes |
+| :--- | :--- | :--- | :--- |
+| One-/Two-Sample Z-Test | Population $\sigma$ strictly known (very rare) | None (Standard Normal) | Not built in; compute manually with `2 * pnorm(-abs(z))` |
+| One-Sample t-Test | $\sigma$ unknown, roughly normal or large $n$ | $n - 1$ | `t.test(x, mu = mu0)` |
+| Independent Two-Sample Welch t-Test | $\sigma_1, \sigma_2$ unknown and allowed to differ | Welch-Satterthwaite | `t.test(y ~ g)` (default `var.equal = FALSE`, preferred) |
+| Paired Samples t-Test | Within-subject differences $d_i$ roughly normal | $n_{\text{pairs}} - 1$ | `t.test(x, y, paired = TRUE)` |
+
+## How to Interpret p-Values Correctly: Core Guardrails from the 2016 ASA Statement
+
+Formally, a p-value is **the probability of obtaining a test statistic at least as extreme as the one observed, assuming the null hypothesis $H_0$ is true**, equivalently the smallest significance level $\alpha$ at which $H_0$ would be rejected.
+
+Wasserstein and Lazar (2016), speaking for the American Statistical Association (ASA) in *The American Statistician*, codified six principles. I keep the three most frequently violated rules taped beside my desk:
+
+1. **A p-value is not the probability that $H_0$ is true**: $p = 0.03$ never means "there is only a 3% chance the null is true" or "a 97% chance our claim is true." Confusing $P(\text{Data} \mid H_0)$ with $P(H_0 \mid \text{Data})$ is the top logical flaw in analytical reports.
+2. **A p-value does not measure effect size or scientific importance**: push sample size into the millions and even a 0.05% click-through blip produces $p < 0.0001$. Launch decisions must inspect whether the **point estimate and 95% confidence interval** clear the minimum business threshold.
+3. **Transparent reporting of all tests is mandatory**: hiding 20 non-significant runs and publishing only the lone $p = 0.042$ strips the p-value of its probabilistic calibration.
+
+## Faceted Q-Q Diagnostics and Monte Carlo p-Hacking Reproduction (Hands-On in R)
+
+Before running a two-sample t-test, how do you quickly check whether each group looks reasonably normal? Using R's built-in `MASS::birthwt` clinical dataset (comparing maternal smoking during pregnancy `smoke` against newborn birth weight `bwt`), plotting faceted `stat_qq() + stat_qq_line()` in `ggplot2` is far more informative than staring at a single Shapiro-Wilk p-value.
+
+Even more illuminating is reproducing **p-Hacking** directly. Simmons, Nelson, and Simonsohn (2011) showed in *Psychological Science* that undisclosed researcher degrees of freedom (repeated peeking, optional stopping, cherry-picking metrics) reliably manufacture statistically significant results out of pure noise.
+
+![Animated Monte Carlo simulation showing repeated sampling under a true null triggering p-Hacking false positives](/static/images/blog/p-hacking-simulation.gif)
+
+As the simulation above demonstrates, when $H_0$ is 100% true (population mean truly equals $\mu_0 = 1.2$, $\sigma = 5$, drawing $n = 20$ independent observations per trial), running 100 one-sample t-tests produces p-values uniformly distributed on $[0, 1]$, meaning **roughly 5% of trials (about 5 out of 100) will inevitably cross the $\alpha = 0.05$ line purely by random chance**. If an analyst peeks as samples arrive or cherry-picks the crossing trial (for example, trial 6 under the fixed seed below), the resulting "finding" is pure noise.
+
+Here is the complete runnable R script covering faceted Q-Q diagnostics plus Welch's t-test on `MASS::birthwt`, prospective power analysis, and the `replicate(100, ...)` p-Hacking simulation:
+
+```r
+# ============================================================
+# 1. MASS::birthwt faceted Q-Q normality diagnostics + Welch t-test
+# ============================================================
+library(MASS)
+data("birthwt")
+
+bw_df <- birthwt
+bw_df$smoke_f <- factor(bw_df$smoke, levels = c(0, 1),
+                        labels = c("Non-Smoker", "Smoker"))
+
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  library(ggplot2)
+  ggplot(bw_df, aes(sample = bwt)) +
+    stat_qq(color = "#2563eb", alpha = 0.75) +
+    stat_qq_line(color = "#dc2626", linewidth = 0.9) +
+    facet_grid(. ~ smoke_f) +
+    labs(
+      title = "Normal Q-Q Diagnostic Plots of Birth Weight by Maternal Smoking",
+      x = "Theoretical Normal Quantiles",
+      y = "Observed Birth Weight (g)"
+    ) +
+    theme_minimal(base_size = 12)
+}
+
+# After confirming both groups are roughly normal without extreme heavy tails, run default Welch t-test
+welch_res <- t.test(bwt ~ smoke_f, data = bw_df, var.equal = FALSE)
+welch_res
+
+# ============================================================
+# 2. Prospective statistical power & sample size planning (power.t.test)
+# ============================================================
+# Target detecting at least a 250g birth weight gap, sd ~ 700g, alpha=0.05, power=0.80
+power.t.test(delta = 250, sd = 700, sig.level = 0.05,
+             power = 0.80, type = "two.sample", alternative = "two.sided")
+
+# ============================================================
+# 3. Monte Carlo p-Hacking reproduction: false positives under a true H0
+# ============================================================
+set.seed(123)
+mu_true <- 1.2
+sigma_true <- 5
+n_sample <- 20
+n_trials <- 100
+
+# Draw from a normal population whose true mean equals mu_true, testing H0: mu == 1.2
+p_values <- replicate(n_trials, {
+  x <- rnorm(n_sample, mean = mu_true, sd = sigma_true)
+  t.test(x, mu = mu_true)$p.value
+})
+
+false_positives <- which(p_values < 0.05)
+cat("Total false positives out of 100 true-H0 trials:", length(false_positives), "\n")
+cat("Trial indices with p < 0.05:", false_positives, "\n")
+cat("First false-positive trial p-value:", round(p_values[false_positives[1]], 4), "\n")
+```
+
+Running Section 3 under `set.seed(123)` shows that even though $H_0$ is completely true, trial 6 immediately produces $p < 0.05$, and multiple false positives emerge across the 100 trials.
+
+### Curing p-Hacking at the Root: How Multiple-Testing Corrections Work
+
+When business needs legitimately require testing $m$ independent metrics or subgroups simultaneously, you cannot let the family-wise false positive rate inflate unchecked (at $m = 20$, the chance of at least one false positive hits $1 - 0.95^{20} \approx 64.2\%$). Two principled adjustment families handle this directly in R via a single call to `p.adjust(p_values, method = ...)`:
+
+1. **Controlling the Family-Wise Error Rate (FWER)**: the classic **Bonferroni correction** tightens the threshold to $\alpha / m$ (equivalently multiplying each p-value by $m$, capped at 1), while the step-down **Holm-Bonferroni** method (`method = "holm"`) achieves strictly higher power under the same guarantee. Use FWER control in strict confirmatory settings like clinical trials where even a single false positive is unacceptable.
+2. **Controlling the False Discovery Rate (FDR)**: the **Benjamini-Hochberg (BH) procedure** (`method = "BH"`) sorts all $m$ p-values as $p_{(1)} \le \dots \le p_{(m)}$ and finds the largest index $k$ satisfying $p_{(k)} \le \frac{k}{m} q$, bounding the expected share of false positives among all rejected hypotheses below $q$ (e.g., 5%). It strikes a practical balance between false-positive control and detection power in high-dimensional screening and multi-metric A/B testing.
+
+That is why **pre-committing sample size, preregistering analysis plans, and applying multiple-comparison corrections** are never bureaucratic overhead; they are the only guardrails against fooling yourself.
+
+## Engineering Review: Delivering a Bulletproof Hypothesis Test Conclusion
+
+Every time I run `t.test()` in a project, I verify four non-negotiable items before sharing conclusions: first, confirm subgroup distributions with faceted Q-Q plots instead of running tests blind; second, default to Welch's t-test for independent two-sample comparisons; third, report the point estimate, 95% confidence interval, degrees of freedom, exact p-value, and effect size together; and fourth, apply multiple-testing adjustment whenever scanning across multiple groups or metrics. Guarding those four gates turns hypothesis testing from a star-hunting exercise into a reliable scientific decision engine.
+
+## References
+
+1. Wasserstein, R. L., & Lazar, N. A. (2016). The ASA Statement on p-Values: Context, Process, and Purpose. *The American Statistician*, 70(2), 129-133. https://doi.org/10.1080/00031305.2016.1154108
+2. Delacre, M., Lakens, D., & Leys, C. (2017). Why Psychologists Should by Default Use Welch's t-test Instead of Student's t-test. *International Review of Social Psychology*, 30(1), 92-101. https://doi.org/10.5334/irsp.82
+3. Simmons, J. P., Nelson, L. D., & Simonsohn, U. (2011). False-Positive Psychology: Undisclosed Flexibility in Data Collection and Analysis Allows Presenting Anything as Significant. *Psychological Science*, 22(11), 1359-1366. https://doi.org/10.1177/0956797611417632
+4. Lakens, D. (2022). Sample Size Justification. *Collabra: Psychology*, 8(1), 33267. https://doi.org/10.1525/collabra.33267
+5. Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2nd ed.). Lawrence Erlbaum Associates. https://doi.org/10.4324/9780203771587
+6. R Core Team. *Student's t-Test (`t.test`)* (R Reference Manual). https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html

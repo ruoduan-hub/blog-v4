@@ -3,8 +3,36 @@
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
+import type { Locale } from 'i18n/config'
+import { useLocale } from 'i18n/locale-context'
+
+const COPY: Record<
+  Locale,
+  {
+    copy: string
+    copied: string
+    copyAriaLabel: string
+    copiedAriaLabel: string
+  }
+> = {
+  zh: {
+    copy: '复制',
+    copied: '已复制',
+    copyAriaLabel: '复制代码',
+    copiedAriaLabel: '已复制代码',
+  },
+  en: {
+    copy: 'Copy',
+    copied: 'Copied',
+    copyAriaLabel: 'Copy code',
+    copiedAriaLabel: 'Code copied',
+  },
+}
 
 export default function Pre({ children }: { children: React.ReactNode }) {
+  const locale = useLocale()
+  const copy = COPY[locale]
+
   const preRef = useRef<HTMLPreElement>(null)
   const timerRef = useRef<number | null>(null)
   const [copied, setCopied] = useState(false)
@@ -42,8 +70,8 @@ export default function Pre({ children }: { children: React.ReactNode }) {
           CODE
         </span>
         <button
-          aria-label={copied ? '已复制代码' : '复制代码'}
-          title={copied ? '已复制代码' : '复制代码'}
+          aria-label={copied ? copy.copiedAriaLabel : copy.copyAriaLabel}
+          title={copied ? copy.copiedAriaLabel : copy.copyAriaLabel}
           className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-none border px-2.5 font-mono text-[11px] font-medium transition-colors active:scale-[0.98] ${
             copied
               ? 'border-primary-600 bg-primary-600 text-white'
@@ -57,7 +85,7 @@ export default function Pre({ children }: { children: React.ReactNode }) {
           ) : (
             <Copy aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
           )}
-          <span>{copied ? '已复制' : '复制'}</span>
+          <span>{copied ? copy.copied : copy.copy}</span>
         </button>
       </div>
       <pre ref={preRef} className="my-0! rounded-none! border-0! bg-transparent!">

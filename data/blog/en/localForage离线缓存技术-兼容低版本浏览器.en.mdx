@@ -1,0 +1,194 @@
+---
+title: 'localForage Offline Storage (Legacy Browser Compatible)'
+date: '2019-07-05'
+lang: en
+tags:
+  - Code-Tools
+categories:
+  - Code-Tools
+draft: false
+summary: >-
+  An introduction and API quick reference for localForage, Mozilla's asynchronous offline storage library with a localStorage-like API, automatic fallback across IndexedDB, WebSQL, and localStorage, and native support for non-string data types including Arrays, Objects, Blobs, and TypedArrays.
+authors:
+  - default
+---
+
+## localForage Offline Storage
+
+localForage is a JavaScript library that improves the offline experience of web applications via asynchronous storage with a simple `localStorage`-like API. Unlike `localStorage`, it can store a wide variety of data types rather than just strings.
+
+localForage ships with a graceful fallback strategy: if a browser does not support IndexedDB or WebSQL, it falls back automatically to `localStorage`. It works across all major browsers: Chrome, Firefox, IE, and Safari (including Safari Mobile).
+
+> [localForage Documentation](https://localforage.docschina.org/#api-setitem)
+
+I ran into this while maintaining an older `.NET` web app that needed to pass substantial, structured order payloads between pages. HTML5 offline storage was the right fit, yet a portion of the user base was still on older browsers. That led me to Mozilla's `localForage`.
+
+Best of all, it handles complex data structures directly (not just plain strings) while keeping the API clean and familiar.
+
+### Supported Data Types
+
+- `Array`
+- `ArrayBuffer`
+- `Blob`
+- `Float32Array`
+- `Float64Array`
+- `Int8Array`
+- `Int16Array`
+- `Int32Array`
+- `Number`
+- `Object`
+- `Uint8Array`
+- `Uint8ClampedArray`
+- `Uint16Array`
+- `Uint32Array`
+- `String`
+  > When `localStorage` or WebSQL is used as the backend driver, binary data is serialized before saving (and deserialized on retrieval), which increases storage size for binary payloads.
+
+### `setItem` - Storing Values
+
+```js
+localforage
+  .setItem("somekey", "some value")
+  .then(function(value) {
+    // Runs after the value has been stored
+    console.log(value)
+  })
+  .catch(function(err) {
+    // Runs if an error occurs
+    console.log(err)
+  })
+
+// Unlike localStorage, you can store non-string types directly
+localforage
+  .setItem("my array", [1, 2, "three"])
+  .then(function(value) {
+    // Logs `1`
+    console.log(value[0])
+  })
+  .catch(function(err) {
+    // Runs if an error occurs
+    console.log(err)
+  })
+
+// You can even store binary data returned from an AJAX request
+req = new XMLHttpRequest()
+req.open("GET", "/photo.jpg", true)
+req.responseType = "arraybuffer"
+
+req.addEventListener("readystatechange", function() {
+  if (req.readyState === 4) {
+    // Request complete
+    localforage
+      .setItem("photo", req.response)
+      .then(function(image) {
+        // Produces a valid blob URI usable in an <img> tag
+        var blob = new Blob([image])
+        var imageURI = window.URL.createObjectURL(blob)
+      })
+      .catch(function(err) {
+        // Runs if an error occurs
+        console.log(err)
+      })
+  }
+})
+```
+
+### `getItem` - Reading Values
+
+```js
+localforage
+  .getItem("somekey")
+  .then(function(value) {
+    // Runs once the value is loaded from offline storage
+    console.log(value)
+  })
+  .catch(function(err) {
+    // Runs if an error occurs
+    console.log(err)
+  })
+
+// Callback version:
+localforage.getItem("somekey", function(err, value) {
+  // Runs once the value is loaded from offline storage
+  console.log(value)
+})
+```
+
+### `removeItem` - Removing a Key
+
+```js
+localforage
+  .removeItem("somekey")
+  .then(function() {
+    // Runs after the key has been removed
+    console.log("Key is cleared!")
+  })
+  .catch(function(err) {
+    // Runs if an error occurs
+    console.log(err)
+  })
+```
+
+### `clear` - Clearing All Entries
+
+```js
+localforage
+  .clear()
+  .then(function() {
+    // Runs after the entire store has been cleared
+    console.log("Database is now empty.")
+  })
+  .catch(function(err) {
+    // Runs if an error occurs
+    console.log(err)
+  })
+```
+
+### `length` - Counting Stored Keys
+
+```js
+localforage
+  .length()
+  .then(function(numberOfKeys) {
+    // Logs the total number of keys in storage
+    console.log(numberOfKeys)
+  })
+  .catch(function(err) {
+    // Runs if an error occurs
+    console.log(err)
+  })
+```
+
+### `key` - Getting a Key Name by Index
+
+```js
+localforage
+  .key(2)
+  .then(function(keyName) {
+    // Key name at index 2
+    console.log(keyName)
+  })
+  .catch(function(err) {
+    // Runs if an error occurs
+    console.log(err)
+  })
+```
+
+### `keys` - Listing All Keys
+
+```js
+localforage
+  .keys()
+  .then(function(keys) {
+    // Array containing all stored key names
+    console.log(keys)
+  })
+  .catch(function(err) {
+    // Runs if an error occurs
+    console.log(err)
+  })
+```
+
+## Done
+
+> Always check the official documentation for the latest API details.

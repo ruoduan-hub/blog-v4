@@ -1,0 +1,46 @@
+---
+title: 'Fixing WeChat Mini Program WebView Back-Navigation Refresh Issues on iOS'
+date: '2024-05-21'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  In certain iOS versions (such as iOS 17+) inside WeChat Mini Program WebView,
+  navigating back serves a cached page without triggering a re-render, ignoring
+  pageshow and React effects. Configuring Cache-Control no-cache headers in
+  Nginx resolves the issue cleanly.
+authors:
+  - default
+---
+
+## Background
+
+In certain iOS versions (the one I hit was iOS 17+), navigating back inside a WeChat Mini Program WebView does not trigger a re-render. Neither `pageshow` listeners nor framework effects fire as expected.
+
+After trying various workarounds, I found that wrapping the app in an `iframe` does work, but that introduces too much complexity. It effectively creates three nested layers: `WeChat WebView => iframe => Project A => ProjectB`, which makes cross-layer communication painful.
+
+## Solution
+
+After multiple rounds of testing, I found that on specific iOS versions, WeChat Mini Program caches the current page on back navigation, so going back never triggers a fresh render. The fix is to configure `Cache-Control` directly in Nginx for that project so the browser does not cache the page:
+
+```yaml
+# Nginx Config
+...
+
+location /ProjectA {
+    add_header Cache-Control "no-cache, no-store, must-revalidate";
+    add_header Pragma "no-cache";
+    add_header Expires 0;
+}
+
+...
+```
+
+- `Cache-Control "no-cache, no-store, must-revalidate";` tells the browser not to store a cached copy of the page and to request fresh content from the server every time.
+
+- `add_header Pragma "no-cache";`: `Pragma` is a legacy HTTP/1.0 directive for older browsers, instructing them not to cache the page.
+
+- `add_header Expires 0;`: setting the value to `0` marks the expiration time in the past so the browser immediately treats the response as stale and avoids caching the page.

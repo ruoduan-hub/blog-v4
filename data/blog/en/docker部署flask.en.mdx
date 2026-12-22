@@ -1,0 +1,230 @@
+---
+title: 'Deploying Flask with Docker'
+date: '2022-08-05'
+lang: en
+tags:
+  - Python
+categories:
+  - Python
+draft: false
+summary: >-
+  Step-by-step notes on deploying a production Flask application using Gunicorn with Gevent async workers, writing a Dockerfile, building and pushing the image to Docker Hub, and running the container on a remote server.
+authors:
+  - default
+---
+
+## Deploying Flask with Docker
+> Lately I have been building a side project in a Monorepo (`(Flask + React) + (Python + TypeScript)`). Documenting the deployment workflow here for future reference.
+
+<img src="https://s2.loli.net/2022/08/05/ZJg4A6Ml39Fvu5z.png" alt="docker" data-zoom="50" />
+
+### WSGI Server
+
+> Unlike services built on `javax.servlet.Servlet`, Go, or PHP, Python web applications speak **WSGI** (**Python Web Server Gateway Interface**).
+
+### Gunicorn and Gevent
+
+- [Gunicorn](https://gunicorn.org/) ("Green Unicorn") is a Python WSGI HTTP server for UNIX, using a pre-fork worker model ported from Ruby's Unicorn project. It supports both [eventlet](https://eventlet.net/) and [greenlet](https://greenlet.readthedocs.io/en/latest/).
+- [Gevent](http://www.gevent.org/) is a Python concurrent networking library that uses [greenlet](https://greenlet.readthedocs.io/en/latest/) on top of the [libev](http://software.schmorp.de/pkg/libev.html) event loop to provide a high-level synchronous API.
+
+Gunicorn serves WSGI applications, but its default worker model (`-k sync`) is synchronous and blocking, which struggles under high concurrency. Pairing Gunicorn with Gevent boosts concurrency to form a high-throughput production server.
+
+> We combine Gunicorn and Gevent to run our production application server.
+
+### Docker
+
+> Not much explanation needed here: containerization provides a reproducible runtime environment for the server.
+
+A quick refresher on core Dockerfile instructions:
+
+1. `FROM`
+
+> Format: `FROM <image>`
+
+Must be the first instruction in a Dockerfile; defines the base image and container runtime.
+
+2. `RUN`
+
+> Format: `RUN <command>` or `RUN ["executable", "param1", "param2"]`
+
+Executes build-time commands inside the current image layer.
+
+3. `CMD`
+
+> Format: `CMD ["executable", "param1", "param2"]`
+
+Specifies the default command executed when the container starts.
+
+4. `ENV`
+
+> `ENV`
+
+Sets environment variables available both to subsequent `RUN` instructions and at container runtime.
+
+5. `COPY`
+
+> Format: `COPY <src> <dest>`
+
+Copies files or directories from the local build context (relative to the Dockerfile) into the container filesystem. Prefer `COPY` for local files.
+
+6. `WORKDIR`
+
+> Format: `WORKDIR /path/to/workdir`
+
+Sets the working directory for subsequent `RUN`, `CMD`, and `ENTRYPOINT` instructions. Multiple `WORKDIR` directives can be chained, with relative paths resolving from the previous working directory.
+
+...
+
+[Docker Dockerfile Reference](https://docs.docker.com/engine/reference/builder/#from)
+
+---
+
+- Let's get started.
+
+### Installing and Configuring Gunicorn + Gevent
+
+```shell
+pip3 install gunicorn gevent
+```
+
+Create `/gunicorn.conf.py` in the project root:
+
+```
+touch gunicorn.conf.py
+
+vim gunicorn.conf.py
+```
+
+```python
+workers = 5    # Number of concurrent worker processes; tune according to traffic and CPU cores
+worker_class = "gevent"   # Use gevent for asynchronous request handling and higher throughput
+bind = "0.0.0.0:5000"
+```
+
+Now test it locally:
+
+```
+gunicorn app:app -c gunicorn.conf.py
+```
+
+If it starts cleanly, the service is live and accessible at `http://localhost:5000/`.
+
+![Gunicorn server running Flask locally](https://s2.loli.net/2022/08/05/S24ZUdXbChOxJ71.png)
+
+**If any errors appear, fix them according to the error output.**
+
+---
+
+Next, let's package the Flask app into a Docker image and deploy the container on a server.
+
+### Building the Image
+
+#### requirements.txt
+
+> First, create a `/requirements.txt` file so the container can install the required Python packages.
+
+```
+pip3 install -r requirements.txt
+```
+
+Alternatively, generate it with `pipreqs`, which captures only the dependencies actually imported by the current project (recommended):
+
+```bash
+pip3 install pipreqs
+
+pipreqs ./ --encoding=utf-8
+```
+
+#### Creating the Dockerfile
+
+```dockerfile
+FROM python:3.9
+WORKDIR ~/docker-project/
+
+COPY requirements.txt ./
+RUN pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+COPY . .
+
+CMD ["gunicorn", "app:app", "-c", "./gunicorn.conf.py"]
+```
+
+- Build the image:
+
+```bash
+sudo docker build -t testflask:0.1 .
+```
+
+> This will take a moment while dependencies install.
+
+- Verify the built image:
+
+```bash
+sudo docker images
+```
+
+> You should now see the newly built `testflask` image in the list.
+
+Run it locally for a quick smoke test:
+
+```bash
+sudo docker run -it --rm -p 5000:5000 testflask:0.1
+```
+
+Once the container runs cleanly, the next step is pushing the image to a registry, pulling it on the server, and starting the container there.
+
+#### Pushing the Image
+
+- [Log in to Docker Hub](https://hub.docker.com/)
+
+- Create a repository / project:
+
+<img src="https://s2.loli.net/2022/08/05/kZYfbNTSPHOonME.png" alt="Docker Hub repository creation step 1" data-zoom="50" />
+
+<img src="https://s2.loli.net/2022/08/05/NFqZxKmMsfWk4Gb.png" alt="Docker Hub repository creation step 2" data-zoom="50" />
+
+- Re-tag the image:
+
+> Format: `docker tag SOURCE_IMAGE[:TAG] TARGET_IMAGE[:TAG]`
+
+```bash
+docker tag testflask:0.1 youName/testflask:0.1 
+```
+
+Note that the image tag prefix must match your Docker Hub username, as indicated on the repository creation page.
+
+- Push the image:
+
+> Format: `docker push [OPTIONS] NAME[:TAG]`
+
+```bash
+docker push youName/testflask:0.1 
+```
+
+---
+
+### Running the Container on the Server
+
+> Prerequisite: Docker is installed on the target server.
+
+```bash
+sudo apt-get install docker.io
+```
+
+> For other operating systems, follow the official installation guide:
+
+[Docker Linux Install Docs](https://docs.docker.com/desktop/install/linux-install/)
+
+- Pull the image:
+
+```bash
+docker pull youName/testflask:0.1 
+```
+
+- Start the container:
+
+```bash
+docker run -d  -p 80:5000  youName/testflask:0.1 
+```
+
+> This maps host port 80 to container port 5000. Once port 80 is opened in your cloud security group, the service is publicly accessible.

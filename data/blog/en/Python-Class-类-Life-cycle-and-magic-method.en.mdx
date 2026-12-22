@@ -1,0 +1,138 @@
+---
+title: 'Python Class Lifecycle and Magic Methods'
+date: '2019-08-31'
+lang: en
+tags:
+  - Python
+categories:
+  - Python
+draft: false
+summary: >-
+  Quick reference and runnable examples covering Python class lifecycle (__init__ and __del__) alongside core magic methods including __str__, __repr__, __getattr__, and __call__.
+authors:
+  - default
+---
+
+## Built-in Attributes and Magic Methods
+
+| Method Name     | Type   | Purpose                                                                                                   |
+| --------------- | ------ | --------------------------------------------------------------------------------------------------------- |
+| `__init__`      | Method | Automatically invoked when a class is instantiated                                                        |
+| `__del__`       | Method | Automatically invoked right before an object is destroyed in memory                                       |
+| `__str__`       | Method | Invoked when printing an instance; returns a user-friendly string representation                          |
+| `__repr__`      | Method | Similar to `__str__`, but returns an unambiguous representation intended for developers                   |
+| `__getattr__`   | Method | Invoked when accessing an attribute that does not exist on the instance                                   |
+| `__call__`      | Method | Makes an instance callable like a function (effectively overloading the parentheses call operator `()`)   |
+
+[Reference: Python 3 Standard Library](https://docs.python.org/zh-cn/3/library/index.html)
+
+## Object Lifecycle
+
+- An object's lifecycle begins when you call `ClassName()`.
+- Its lifecycle ends once `__del__` is invoked.
+- Throughout its lifetime, you can access the object's attributes and invoke its methods.
+
+Example:
+
+```python
+class Cat:
+    def __init__(self, name):
+        self.name = name
+        print('Here he comes!')
+
+    def __del__(self):
+        print('There he goes!')
+
+# tom is a global variable
+tom = Cat('Tom')
+print(tom.name)
+print('-' * 50)
+```
+
+Output:
+
+```
+Here he comes!
+Tom
+--------------------------------------------------
+There he goes!
+```
+
+Now let's explicitly delete `tom` with `del`:
+
+```python
+-- omit --
+
+# tom is a global variable
+tom = Cat('Tom')
+print(tom.name)
+del tom
+print('-' * 50)
+```
+
+```
+Here he comes!
+Tom
+There he goes!
+--------------------------------------------------
+```
+
+## Class Magic Methods
+
+The table above summarizes their roles; here is a complete runnable example demonstrating each one:
+
+```python
+class Cat:
+    # Automatically invoked when a class is instantiated
+    def __init__(self, name):
+        self.name = name
+        print('%s: Here he comes!' % self.name)
+
+    # Automatically invoked right before an object is destroyed in memory
+    def __del__(self):
+        print('There he goes!')
+
+    # Invoked when printing an instance (user-facing output)
+    def __str__(self):
+        return 'I am a Cat instance'
+
+    # Similar to __str__, intended for developers
+    def __repr__(self):
+        return '__repr__'
+
+    # Invoked when accessing a non-existent attribute
+    def __getattr__(self, item):
+        item = 'A'
+        print('Attribute not found, defaulting to %s' % item)
+
+    # Makes the instance callable like a function (overloading ())
+    def __call__(self, *args, **kwargs):
+        print('I am %s, invoked as a function via __call__' % args)
+
+
+# tom is a global variable
+tom = Cat('Tom')
+print(tom.name)
+# del tom
+print('-' * 50)
+print(tom)
+tom.sex
+print('*' * 50)
+tom('Tim')
+
+```
+
+If you don't want to run it yourself, here is the output:
+
+```
+Tom: Here he comes!
+Tom
+--------------------------------------------------
+I am a Cat instance
+Attribute not found, defaulting to A
+**************************************************
+I am Tim, invoked as a function via __call__
+There he goes!
+```
+
+Note that without defining `__call__`, invoking an instance directly like `tom('Tim')` will raise a `TypeError`.

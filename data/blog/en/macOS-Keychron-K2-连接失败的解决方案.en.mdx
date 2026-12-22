@@ -1,0 +1,38 @@
+---
+title: 'Fixing Keychron K2 Bluetooth Pairing Failures on macOS'
+date: '2020-12-10'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  A quick workaround for macOS Bluetooth pairing failures and intermittent wake-from-sleep disconnects with the Keychron K2 mechanical keyboard by removing com.apple.Bluetooth.plist and rebooting.
+authors:
+  - default
+---
+
+### Fixing Keychron K2 Bluetooth Pairing Failures on macOS
+
+![Keychron K2 mechanical keyboard](https://i.loli.net/2021/09/15/2A1OzsP7k5XWLDB.jpg)
+
+#### Background
+
+> Got recommended the Keychron K2 and really liked using it, so I bought a second one and got one for my younger brother as well.
+
+- However, a couple of issues popped up in daily use:
+  1. After sitting idle and entering power-saving sleep mode, typing becomes intermittent and unstable upon waking.
+  2. After clicking Bluetooth pairing, macOS spins for a long time and ultimately reports pairing failed.
+
+---
+
+#### Solution
+
+> Open Finder, press `Command + Shift + G` to bring up the "Go to Folder" dialog, enter `/Library/Preferences`, and open the Preferences folder.
+>
+> Locate `com.apple.Bluetooth.plist` and delete it directly. Enter your system password when prompted. (This file stores saved macOS Bluetooth device configurations; feel free to back it up first if you prefer.)
+>
+> Next, turn off Bluetooth, restart your Mac, put the keyboard into Bluetooth pairing mode, open macOS Bluetooth settings, and select your keyboard; it should pair cleanly now.
+
+- Note that this is only a temporary workaround, as the root cause appears to be on the macOS side.

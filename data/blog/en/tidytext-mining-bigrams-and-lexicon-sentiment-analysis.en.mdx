@@ -1,0 +1,230 @@
+---
+title: 'Tidytext Mining in Practice: Stop-Word Negation Traps, Bigram Co-Occurrence Audits, and Lexicon Sentiment Boundaries'
+date: '2026-12-04'
+lang: en
+tags:
+  - Data-Science
+  - R
+  - Tidyverse
+categories:
+  - Data Science
+draft: false
+images:
+  - /static/images/blog/ai-ds-text-mining.png
+summary: >-
+  Builds an end-to-end tidy text mining pipeline with tidyverse, tidytext, and
+  janeaustenr, dissecting unnest_tokens mechanics and the polarity-inversion trap
+  caused by blindly removing standard stop words that include negation triggers.
+  Demonstrates exact frequency bar charts, bigram negation auditing, TF-IDF
+  extraction, and the semantic boundaries of the Bing, NRC, and AFINN lexicons.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - The Tidy Text paradigm introduced by Julia Silge and David Robinson (2016, 2017) flattens unstructured text into a "one-token-per-row" table, letting text cleaning, frequency counts, TF-IDF, and sentiment analysis reuse the full `dplyr` and `ggplot2` ecosystem directly.
+> - The sneakiest fatal bug in text preprocessing is **blindly running `anti_join(stop_words)`**: standard English stop-word lists contain negation triggers such as `"not"`, `"no"`, `"never"`, and `"without"`. Stripping them before sentiment analysis flips `"not good"` and `"never happy"` straight into glowing positive reviews!
+> - When visualizing high-frequency words, a descending sorted bar chart (`slice_max` + `geom_col` + `coord_flip`) far outperforms a word cloud in perceptual accuracy (word clouds should be restricted to quick visual overviews). To surface document-distinctive terms across a corpus, use `bind_tf_idf()` to down-weight ubiquitous cross-document words.
+> - The Bing (binary), NRC (8 emotions + positive/negative), and AFINN (`-5` to `+5` integer intensity) lexicons are transparent and zero-cost to train, but hit hard boundaries around negation, sarcasm, domain polysemy (such as `"sick"` or `"unpredictable"`), and uncalibrated net scores.
+
+When tackling unstructured text analysis, many practitioners immediately jump to expensive LLM APIs or heavy deep learning frameworks, overlooking the value of running a transparent, auditable, sub-second statistical text mining pipeline first to understand the corpus. Conversely, others running lexicon sentiment analysis in R copy a three-line snippet off the web, strip stop words, join a lexicon, subtract negative counts from positive counts, and call it done, never noticing they deleted `"not"` from hundreds of `"not happy"` reviews and artificially inflated positive sentiment. Using `tidyverse`, `tidytext`, and the `janeaustenr` corpus, this note walks through the eight-step tidy text pipeline, the stop-word negation trap, bigram co-occurrence auditing, TF-IDF math, and the practical boundaries of the three major sentiment lexicons.
+
+## Why Does "One-Token-Per-Row" Transform Text Mining Workflows in R?
+
+Before `tidytext`, traditional R text packages (such as `tm` and early `quanteda` workflows) centered around sparse Document-Term Matrices (DTMs). While matrices suit linear algebra and topic modeling, they clash with standard tabular workflows: grouping by chapter, author, or date to plot trends, or joining external metadata tables, required constant back-and-forth conversion between sparse matrices and `data.frame` objects.
+
+Julia Silge and David Robinson (2016) in the *Journal of Open Source Software* and their 2017 book *Text Mining with R: A Tidy Approach* brought Hadley Wickham's tidy data principles directly to NLP, establishing an eight-step end-to-end text pipeline: **Raw text -> Clean -> Tokenise -> Stop words -> Frequencies -> Bigrams -> Sentiment -> Interpret**.
+
+![Tidytext mining pipeline, bigram negation auditing, and multi-lexicon sentiment analysis workflow](/static/images/blog/svg-ds-08-tidytext-sentiment.svg)
+
+The engine driving this entire pipeline is `unnest_tokens(word, text)`. Feed it a `tibble` containing raw text alongside metadata columns (such as book title, chapter number, line number, or review timestamp), and it performs four operations in one pass: (1) splits text at the chosen granularity (words by default, or `ngrams`, sentences, and paragraphs); (2) converts all English letters to lowercase; (3) strips punctuation automatically; and (4) carries every metadata column from the original row onto every emitted token row.
+
+## Why Can Stop-Word Filtering Backfire? Negation Inversion and Accurate Frequency Charts
+
+Right after `unnest_tokens()`, the usual next step is filtering out low-signal function words (`the`, `of`, `and`) and pure numeric noise (`filter(!str_detect(word, "^[0-9]+$"))`). Yet before running `anti_join(stop_words)`, watch out for a trap I have hit in real projects: **`tidytext::stop_words` combines the SMART, Snowball, and Onix lexicons, and right inside that table sit core negation words including `"not"`, `"no"`, `"never"`, `"without"`, and `"cannot"`!**
+
+If you are only doing **topic frequency counts** (seeing which concrete entities a corpus discusses), dropping `"not"` is harmless. If you plan to run **sentiment analysis** next, an indiscriminate `anti_join(stop_words)` causes polarity inversion: `"The service was not good and never reliable"` gets stripped down to `"good"` and `"reliable"`, and a lexicon happily scores this negative complaint as strong praise!
+
+Good engineering practice customizes a task-specific stop-word allowlist or explicitly retains negation triggers for a bigram polarity audit. Equally important, when visualizing frequent terms, follow Cleveland and McGill's visual perception principles: **use a frequency-sorted horizontal bar chart (`slice_max(n, n = 15)` + `geom_col()` + `coord_flip()`) for exact frequency comparison, and demote word clouds strictly to "quick visual overview only" sketches** (because word clouds encode counts via font area and unordered placement, making precise visual comparison impossible).
+
+![Conceptual illustration of tidy text mining and lexicon sentiment analysis](/static/images/blog/ai-ds-text-mining.png)
+
+The R script below uses Jane Austen's six classic novels (`janeaustenr::austen_books()`) to demonstrate line-tracked tokenization, regex numeric filtering, a negation-preserving custom stop-word filter, and cross-novel TF-IDF extraction:
+
+```r
+library(tidyverse)
+library(tidytext)
+library(janeaustenr)
+
+# 1. Attach line numbers and chapter metadata per novel to build the tidy text base
+austen_lines <- austen_books() |>
+  mutate(
+    linenumber = row_number(),
+    chapter = cumsum(str_detect(text, regex("^chapter [\\divxlc]", ignore_case = TRUE))),
+    .by = book
+  )
+
+# 2. Tokenize + drop pure numbers + apply custom stop words preserving core negations
+negation_keep <- c("not", "no", "never", "without", "cannot", "hardly")
+safe_stop_words <- stop_words |>
+  filter(!word %in% negation_keep)
+
+austen_tokens <- austen_lines |>
+  unnest_tokens(word, text) |>
+  filter(!str_detect(word, "^[0-9]+$")) |>
+  anti_join(safe_stop_words, by = join_by(word))
+
+# 3. Exact high-frequency bar chart (exclude negations to inspect content words, Top 12)
+austen_tokens |>
+  filter(!word %in% negation_keep) |>
+  count(word, sort = TRUE) |>
+  slice_max(n, n = 12) |>
+  mutate(word = fct_reorder(word, n)) |>
+  ggplot(aes(x = n, y = word)) +
+  geom_col(fill = "#0072B2", width = 0.68) +
+  geom_text(aes(label = scales::comma(n)), hjust = -0.15, size = 3.4) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(
+    title = "Top 12 Content Words Across Jane Austen's Novels (Bar Chart Over Word Cloud)",
+    x = "Frequency (Count)", y = NULL
+  ) +
+  theme_minimal(base_size = 12)
+
+# 4. Cross-novel TF-IDF: surface the most distinctive terms unique to each book
+austen_tfidf <- austen_lines |>
+  unnest_tokens(word, text) |>
+  count(book, word, sort = TRUE) |>
+  bind_tf_idf(word, book, n) |>
+  slice_max(tf_idf, n = 5, by = book)
+
+print(austen_tfidf)
+```
+
+Mathematically, `bind_tf_idf()` multiplies term frequency $\text{tf}(t, d)$ by inverse document frequency $\text{idf}(t) = \ln(N / n_t)$. Common words appearing in all six novels (such as `"miss"`, `"time"`, and `"lady"`) have $n_t = N = 6$, so $\ln(6/6) = 0$ and their TF-IDF drops cleanly to zero. Meanwhile, each novel's signature character names and motifs (like `darcy` and `bennet` in *Pride & Prejudice*, or `woodhouse` and `weston` in *Emma*) rise straight to the top.
+
+## Bigram Co-Occurrence and Negation Auditing Pipeline
+
+Single words (unigrams) discard word-order context completely. To recover local phrase collocations and negation modifiers, we upgrade tokenization granularity to **Bigrams (consecutive two-word sequences)**. The standard tidy bigram pipeline runs in four steps: `unnest_tokens(bigram, text, token = "ngrams", n = 2)` -> `separate_wider_delim()` into `word1` and `word2` -> branch for phrase cleaning or targeted auditing -> `unite()` back together.
+
+With this structure, we can **quantify exactly how much lexicon sentiment scoring gets tripped up by negation**: filter to bigrams where `word1` is a negation trigger (`"not"`, `"no"`, `"never"`, `"without"`), join `word2` against the AFINN sentiment lexicon, and compute how much "inverted misattributed score" each negated term contributes across the corpus.
+
+```r
+# Build a bigram pipeline: audit AFINN sentiment misattribution caused by negation
+austen_bigrams <- austen_lines |>
+  unnest_tokens(bigram, text, token = "ngrams", n = 2) |>
+  filter(!is.na(bigram)) |>
+  separate_wider_delim(bigram, delim = " ", names = c("word1", "word2"))
+
+# 1. Clean meaningful phrases: remove stop words and digits on both sides, then unite()
+clean_bigrams <- austen_bigrams |>
+  filter(
+    !word1 %in% stop_words$word,
+    !word2 %in% stop_words$word,
+    !str_detect(word1, "^[0-9]+$"),
+    !str_detect(word2, "^[0-9]+$")
+  ) |>
+  unite(bigram, word1, word2, sep = " ") |>
+  count(book, bigram, sort = TRUE)
+
+# 2. Negation trigger audit: find "not + sentiment word" pairs distorting scores most
+negation_triggers <- c("not", "no", "never", "without")
+
+negated_impact <- austen_bigrams |>
+  filter(word1 %in% negation_triggers) |>
+  inner_join(get_sentiments("afinn"), by = join_by(word2 == word)) |>
+  count(word1, word2, value, sort = TRUE) |>
+  mutate(misattributed_score = n * value) |>
+  arrange(desc(abs(misattributed_score)))
+
+head(negated_impact, 12)
+```
+
+Running `negated_impact` produces eye-opening numbers: across Austen's novels, `"not like"`, `"no great"`, `"not happy"`, `"not good"`, and `"never better"` appear repeatedly. A unigram lexicon adds `+3` for `"not good"` when the context is negative, and subtracts `-3` for `"not bad"` when the tone is mildly favorable. Printing this quantitative negation audit table makes a far stronger case than hand-waving that "lexicons have limitations."
+
+### Lexicon Coverage Auditing and Document Length Normalization
+
+Beyond negation inversion, two additional engineering details are routinely overlooked in lexicon scoring:
+- **Coverage Rate**: before trusting any sentiment score, measure what fraction of content words actually match the lexicon. In colloquial social media posts or specialized technical forums, general-purpose lexicon hit rates can dip below 8%, meaning a document's entire score hinges on two or three stray words with huge sampling variance.
+- **Length Normalization**: a 2,000-word movie review naturally matches far more lexicon words than a 15-word blurb. Comparing raw net scores (`positive - negative`) guarantees that long documents dominate both extreme positive and extreme negative tails. For cross-document comparisons, normalize by total token count or matched sentiment token count, computing **net sentiment per 100 words** or the polarity ratio $(P - N) / (P + N)$, and enforce a minimum matched-token threshold to filter noisy short snippets.
+
+## Choosing Between Bing, NRC, and AFINN: Four Hard Boundaries of Lexicon Methods
+
+Through `get_sentiments()`, `tidytext` wraps three well-known open-source English sentiment lexicons with distinct designs and output scales:
+
+| Lexicon | Academic Source | Dimensions and Scale | Key Strengths | Engineering Caveats |
+| :--- | :--- | :--- | :--- | :--- |
+| **Bing** | Hu & Liu (2004, KDD) | Binary: `positive` / `negative` (commonly encoded `+1` / `-1`) | Broad coverage of product review vocabulary; intuitive net sentiment trends | Cannot distinguish mild dissatisfaction from extreme outrage |
+| **NRC** | Mohammad & Turney (2013) | 8 fine-grained emotions (joy, trust, fear, anger, etc.) + 2 polarities | Multi-label emotion profiling suited to narrative arcs and opinion breakdowns | One word can carry multiple labels, so `inner_join()` legitimately multiplies row counts |
+| **AFINN** | Finn Årup Nielsen (2011) | Continuous integer intensity from `-5` (strongly negative) to `+5` (strongly positive) | Preserves sentiment intensity gradients for document or window aggregation | Smaller vocabulary (~2,477 words), leading to lower coverage in specialized domains |
+
+The example below compares Bing net sentiment and AFINN cumulative score side by side across 80-line narrative windows of *Pride & Prejudice*, while also profiling its NRC emotion distribution:
+
+```r
+# Compare Bing and AFINN narrative sentiment curves across 80-line windows in Pride & Prejudice
+pp_tokens <- austen_lines |>
+  filter(book == "Pride & Prejudice") |>
+  unnest_tokens(word, text) |>
+  mutate(section = linenumber %/% 80)
+
+bing_curve <- pp_tokens |>
+  inner_join(get_sentiments("bing"), by = join_by(word)) |>
+  count(section, sentiment) |>
+  pivot_wider(names_from = sentiment, values_from = n, values_fill = 0) |>
+  mutate(score = positive - negative, method = "Bing (pos - neg)") |>
+  select(section, score, method)
+
+afinn_curve <- pp_tokens |>
+  inner_join(get_sentiments("afinn"), by = join_by(word)) |>
+  summarise(score = sum(value), .by = section) |>
+  mutate(method = "AFINN (sum value)")
+
+# Combine both narrative arcs (peaks and troughs align closely, while zero baselines shift)
+bind_rows(bing_curve, afinn_curve) |>
+  ggplot(aes(x = section, y = score, fill = method)) +
+  geom_col(show.legend = FALSE) +
+  facet_wrap(~ method, ncol = 1, scales = "free_y") +
+  scale_fill_manual(values = c("Bing (pos - neg)" = "#0072B2", "AFINN (sum value)" = "#009E73")) +
+  labs(
+    title = "Pride & Prejudice Narrative Sentiment Arc: Bing vs. AFINN",
+    x = "Narrative Window (Every 80 Lines)", y = "Net Window Sentiment Score"
+  ) +
+  theme_minimal(base_size = 11)
+
+# NRC emotion profile (note: NRC maps words to multiple labels, so declare relationship = "many-to-many")
+nrc_profile <- pp_tokens |>
+  inner_join(
+    get_sentiments("nrc"),
+    by = join_by(word),
+    relationship = "many-to-many"
+  ) |>
+  count(sentiment, sort = TRUE)
+
+print(nrc_profile)
+```
+
+Before putting lexicon sentiment results into a formal report, state its **four hard boundaries** honestly rather than overselling the output:
+1. **Negation and contrast blind spots**: as shown above, unigram lookups cannot natively parse `"not good"` or `"expected great quality, got junk"`.
+2. **Sarcasm and metaphor failure**: ironic online reviews (such as `"Brilliant update, broke my Wi-Fi again!"`) fool every static lexicon.
+3. **Domain polysemy and slang OOV mismatch**: in streetwear or collectible communities, `"sick"` and `"insane"` signal high praise, yet lexicons score them strongly negative; `"unpredictable"` is positive in film reviews but a fatal flaw for software or airline reliability; newly coined slang and typos fall entirely out of vocabulary (OOV).
+4. **Net lexicon balance is not a calibrated probability**: a Bing score of `+8` simply means eight more positive hits than negative hits; it depends on document length and cannot be interpreted as "an 80% probability that the review is positive."
+
+Accordingly, the soundest engineering positioning is to treat `tidytext` lexicons plus bigram negation auditing as an **interpretable, zero-cost exploratory baseline and macro trend radar**. Only when the task requires high-accuracy per-review polarity classification, sarcasm handling, or aspect-level attribution should you step up to a domain-finetuned supervised classifier or pretrained Transformer on top of that baseline.
+
+## From Tidy Text to Topic Modeling and a Staged Model Upgrade Path
+
+Once a corpus scales to tens of thousands of user feedback entries or thousands of long documents, tidy token tables plug smoothly into unsupervised topic modeling and modern NLP pipelines. Within `tidytext`, a single call to `cast_dtm(document, word, n)` converts a tidy count table into the sparse Document-Term Matrix expected by `topicmodels`, fits Latent Dirichlet Allocation (LDA), and then calls `tidy(lda_model, matrix = "beta")` and `matrix = "gamma"` to pull topic-word probabilities and document-topic mixtures back into tidy tibbles ready for faceted `ggplot2` plots.
+
+In engineering practice, I follow a progressive three-stage text analysis ladder to avoid premature over-engineering:
+1. **Stage 1 (Exploration and Baseline)**: use `tidytext` for tokenization, custom stop-word cleaning, TF-IDF term extraction, and bigram negation audits to map corpus noise, frequent pain-point vocabulary, and negation/polysemy error rates in under 30 minutes.
+2. **Stage 2 (Lightweight Supervised Classification)**: when high-precision domain sentiment or intent classification is needed (such as financial research notes, clinical feedback, or software bug tickets) and 1,000 to 5,000 labeled examples are available, feed cleaned unigram + bigram TF-IDF features (fitting IDF strictly inside each training fold to prevent leakage) into regularized logistic regression or a linear SVM for a strong, millisecond-latency baseline.
+3. **Stage 3 (Contextual Deep Semantics)**: only when error analysis confirms that misclassifications cluster around subtle sarcasm, multi-sentence contrast, long-range negation, or fine-grained aspect sentiment (for example, "super fast shipping, but the screen has backlight bleed") should you introduce domain-finetuned RoBERTa/DeBERTa models or structured-prompt LLMs, measuring them strictly against Stage 2's cost-performance baseline.
+
+Combining the auditability of lexicons, the diagnostic power of bigram negation checks, and a staged upgrade ladder keeps text mining grounded: neither reduced to misleading naive word counts nor bloated with unnecessary black-box compute.
+
+## References
+
+1. Silge, J., & Robinson, D. (2016). *tidytext: Text Mining and Analysis Using Tidy Data Principles in R*. Journal of Open Source Software, 1(3), 37. https://doi.org/10.21105/joss.00037
+2. Silge, J., & Robinson, D. (2017). *Text Mining with R: A Tidy Approach*. O'Reilly Media. https://www.tidytextmining.com/
+3. Hu, M., & Liu, B. (2004). *Mining and Summarizing Customer Reviews*. Proceedings of the Tenth ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD '04), 168-177. https://doi.org/10.1145/1014052.1014073
+4. Mohammad, S. M., & Turney, P. D. (2013). *Crowdsourcing a Word-Emotion Association Lexicon*. Computational Intelligence, 29(3), 436-465. https://doi.org/10.1111/j.1467-8640.2012.00460.x
+5. Posit / Tidyverse Team. *tidytext Package Reference*. https://juliasilge.github.io/tidytext/

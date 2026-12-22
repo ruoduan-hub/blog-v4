@@ -3,16 +3,52 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useTheme } from 'next-themes'
 import { Check, Monitor, Moon, Sun } from 'lucide-react'
+import type { Locale } from 'i18n/config'
+import { useLocale } from 'i18n/locale-context'
 
 const emptySubscribe = () => () => {}
 
-const THEME_OPTIONS = [
-  { value: 'light', label: '浅色', icon: Sun },
-  { value: 'dark', label: '深色', icon: Moon },
-  { value: 'system', label: '跟随系统', icon: Monitor },
+const THEME_COPY: Record<
+  Locale,
+  {
+    ariaLabel: string
+    menuAriaLabel: string
+    light: string
+    dark: string
+    system: string
+  }
+> = {
+  zh: {
+    ariaLabel: '切换外观主题',
+    menuAriaLabel: '外观主题选项',
+    light: '浅色',
+    dark: '深色',
+    system: '跟随系统',
+  },
+  en: {
+    ariaLabel: 'Toggle color theme',
+    menuAriaLabel: 'Theme options',
+    light: 'Light',
+    dark: 'Dark',
+    system: 'System',
+  },
+}
+
+const THEME_ITEMS = [
+  { value: 'light', icon: Sun },
+  { value: 'dark', icon: Moon },
+  { value: 'system', icon: Monitor },
 ] as const
 
-const ThemeSwitch = () => {
+type ThemeSwitchProps = {
+  locale?: Locale
+}
+
+const ThemeSwitch = ({ locale }: ThemeSwitchProps) => {
+  const contextLocale = useLocale()
+  const activeLocale = locale ?? contextLocale
+  const copy = THEME_COPY[activeLocale]
+
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -89,7 +125,7 @@ const ThemeSwitch = () => {
       <button
         ref={buttonRef}
         type="button"
-        aria-label="切换外观主题"
+        aria-label={copy.ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -112,13 +148,14 @@ const ThemeSwitch = () => {
           id={menuId}
           role="menu"
           tabIndex={-1}
-          aria-label="外观主题选项"
+          aria-label={copy.menuAriaLabel}
           onKeyDown={handleMenuKeyDown}
           className="absolute top-full right-0 z-50 mt-2 w-40 origin-top-right divide-y divide-[#DFDFDA] rounded-none border border-[#C5C6C0] bg-[#FDFDFC] dark:divide-[#23262D] dark:border-[#343842] dark:bg-[#16181C]"
         >
-          {THEME_OPTIONS.map((option, index) => {
+          {THEME_ITEMS.map((option, index) => {
             const Icon = option.icon
             const isActive = currentTheme === option.value
+            const label = copy[option.value]
 
             return (
               <button
@@ -138,7 +175,7 @@ const ThemeSwitch = () => {
               >
                 <span className="flex items-center gap-2">
                   <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                  <span>{option.label}</span>
+                  <span>{label}</span>
                 </span>
                 {isActive && (
                   <Check

@@ -1,0 +1,301 @@
+---
+title: '5 Common Design Patterns in Web Development'
+date: '2020-08-22'
+lang: en
+tags:
+  - ECMA-JavaScript
+categories:
+  - ECMA-JavaScript
+draft: false
+summary: >-
+  A practical JavaScript guide to five classic design patterns in web
+  development: Singleton (lazy and eager initialization), Strategy, Observer,
+  Decorator, and Proxy (including ES6 Proxy), with concise runnable examples.
+authors:
+  - default
+---
+
+# What's This?
+
+> Design patterns are **reusable, general solutions to recurring problems** in software design and development. They are guiding principles and methodologies rather than ready-made snippets, though each language has idiomatic ways to implement them. Learning design patterns is primarily about understanding the underlying idea and the problem each pattern solves, distilled from decades of engineering experience, with code serving to solidify that intuition. We apply design patterns to **reuse code, make logic easier for others to understand, and improve reliability**.
+
+## **Singleton Pattern**
+
+> The Singleton pattern ensures a class or object has only a single instance and exposes a global access point to that instance.
+
+- **Implementation**: check whether an instance already exists; if it does, return it instead of creating a new one.
+- **Use cases**: scenarios where only one instance should exist across the app, such as a global modal or a shopping cart.
+
+### **Lazy vs. Eager Singleton Initialization:**
+
+- Lazy initialization
+
+```js
+let ShopCar = (function() {
+  let instance
+  function init() {
+    /* Define singleton internals here */
+
+    return {
+      buy(good) {
+        this.goods.push(good)
+      },
+      goods: [],
+    }
+  }
+  return {
+    getInstance: function() {
+      if (!instance) {
+        instance = init()
+      }
+      return instance
+    },
+  }
+})()
+let car1 = ShopCar.getInstance()
+let car2 = ShopCar.getInstance()
+car1.buy("Orange")
+car2.buy("Apple")
+console.log(car1.goods) // [ 'Orange', 'Apple' ]
+console.log(car1 === car2) // true
+```
+
+- Eager initialization
+
+```js
+var ShopCar = (function() {
+  var instance = init()
+  function init() {
+    /* Define singleton internals here */
+    return {
+      buy(good) {
+        this.goods.push(good)
+      },
+      goods: [],
+    }
+  }
+  return {
+    getInstance: function() {
+      return instance
+    },
+  }
+})()
+let car1 = ShopCar.getInstance()
+let car2 = ShopCar.getInstance()
+car1.buy("Orange")
+car2.buy("Apple")
+console.log(car1.goods) // [ 'Orange', 'Apple' ]
+console.log(car1 === car2) // true
+```
+
+> `Lazy initialization` does not create the instance at load time, making startup faster while incurring initialization cost on first runtime access. `Eager initialization` builds the instance upfront during module load, taking slightly longer to load while making subsequent lookups immediate.
+
+---
+
+## **Strategy Pattern**
+
+> The Strategy pattern defines a family of algorithms, encapsulates each one, and makes them interchangeable.
+
+- **Implementation**: define a set of interchangeable strategy objects encapsulating specific algorithms, and an invariant context function that delegates requests to the chosen strategy.
+- **Use cases**: business logic with many conditional branches or deeply nested conditions, where replacing `if/else` chains improves maintainability and readability, such as payment pricing or blog permission checks.
+
+```js
+// Define payment strategies
+var PaymentMethodStrategy = {
+  BankAccount: function(money) {
+    return money > 50 ? money * 0.7 : money
+  },
+  CreditCard: function(money) {
+    return money * 0.8
+  },
+  Alipay: function(money) {
+    return money
+  },
+}
+// Context function
+var userPay = function(selectedStrategy, money) {
+  return PaymentMethodStrategy[selectedStrategy](money)
+}
+console.log("Bank account price: " + userPay("BankAccount", 100)) // 70
+console.log("Alipay price: " + userPay("Alipay", 100)) // 100
+console.log("Credit card price: " + userPay("CreditCard", 100)) // 80
+```
+
+---
+
+## **Observer Pattern**
+
+> The Observer pattern (often associated with Publish-Subscribe) is a behavioral pattern that defines a one-to-many dependency between objects: multiple observers watch a single subject, and whenever the subject's state changes, all registered observers are notified automatically to take corresponding action.
+
+- **Implementation**: define a Subject and Observers; the Subject maintains a list of observers and notifies every observer whenever its state updates.
+- **Use cases**: whenever one object's state change must automatically notify related objects, refresh dependent state, or invoke callbacks. For example, a teacher who needs to send announcements to parents creates a group (observer list); sending a notice simply loops over the list without caring who specifically is inside.
+
+```js
+// Create a group storing announcements and notifying every parent (all observers) on change
+class Group {
+  constructor() {
+    this.message = "No announcements yet"
+    this.parents = []
+  }
+  getMessage() {
+    return this.message
+  }
+  setMassage(message) {
+    this.message = message
+    this.notifyAllObservers()
+  }
+  notifyAllObservers() {
+    this.parents.forEach(parent => {
+      parent.update()
+    })
+  }
+  attach(parent) {
+    this.parents.push(parent)
+  }
+}
+// Observer: each parent
+class Parent {
+  constructor(name, group) {
+    this.name = name
+    this.group = group
+    this.group.attach(this)
+  }
+  update() {
+    console.log(`${this.name} received notice: ${this.group.getMessage()}`)
+  }
+}
+let group = new Group()
+let t1 = new Parent("Mom Li", group)
+let t2 = new Parent("Dad Wang", group)
+let t3 = new Parent("Grandpa Zhang", group)
+group.setMassage("Parent-teacher meeting")
+group.setMassage("Sports day")
+
+/*
+Mom Li received notice: Parent-teacher meeting
+Dad Wang received notice: Parent-teacher meeting
+Grandpa Zhang received notice: Parent-teacher meeting
+
+Mom Li received notice: Sports day
+Dad Wang received notice: Sports day
+Grandpa Zhang received notice: Sports day
+*/
+```
+
+## **Decorator Pattern**
+
+> Dynamically attaches extra methods or properties tailored to specific scenarios without altering the original object's structure or behavior, enhancing its capabilities cleanly.
+
+- **Implementation**: create a decorator class or function that wraps an existing object or function and adds new capabilities without mutating the original.
+- **Use cases**: keeping an existing method untouched while layering additional behavior on top; decoupling logic by splitting functions into smaller reusable pieces and composing them onto a target for better reuse. Think of a power strip adapter or customizing a motorcycle.
+
+```js
+const Man = function() {
+  this.run = function() {
+    console.log("Running")
+  }
+}
+const Decorator = function(old) {
+  this.oldAbility = old.run
+  this.fly = function() {
+    console.log("Can fly")
+  }
+  this.newAbility = function() {
+    this.oldAbility()
+    this.fly()
+  }
+}
+const man = new Man()
+const superMan = new Decorator(man)
+superMan.fly() // Can fly
+```
+
+## **Proxy Pattern**
+
+> The Proxy pattern provides a surrogate object to control access to another object. In everyday terms, a proxy works just like an intermediary or agent.
+
+- **Implementation**: define a target object and a proxy; delegated operations pass through the proxy first.
+- **Use cases**: when a client cannot or should not access a target object directly, a proxy sits in between to filter requests or defer expensive object creation until genuinely needed. Examples include car brokers, personal shoppers, or a class representative collecting homework for a teacher.
+
+```js
+class Letter {
+  constructor(name) {
+    this.name = name
+  }
+}
+// Admirer XiaoMing
+let XiaoMing = {
+  name: "XiaoMing",
+  sendLetter(target) {
+    target.receiveLetter(this.name)
+  },
+}
+// Proxy XiaoHua
+let xiaoHua = {
+  receiveLetter(customer) {
+    // Wait until XiaoHong is in a good mood before creating and delivering the love letter
+    XiaoHong.listenGoodMood(() => {
+      XiaoHong.receiveLetter(new Letter(customer + "'s love letter"))
+    })
+  },
+}
+// Crush XiaoHong
+let XiaoHong = {
+  name: "XiaoHong",
+  receiveLetter(letter) {
+    console.log(this.name + " received: " + letter.name)
+  },
+  listenGoodMood(fn) {
+    setTimeout(() => {
+      fn()
+    }, 1000)
+  },
+}
+XiaoMing.sendLetter(xiaoHua) // XiaoHong received: XiaoMing's love letter
+```
+
+> `Proxy` is a built-in ES6 feature designed specifically for interception and proxying. Vue 3.0 replaced `Object.defineProperty` with `Proxy` for its reactivity system.
+
+```js
+var proxy = new Proxy(target, handler);
+```
+
+`Now let us model another scenario with Proxy: to protect failing students, the class representative only reveals passing scores from the grade sheet. When a student appeals a grade, the score can only be updated if the revised score is more than 10 points higher than the original.`
+
+```js
+const scoreList = {
+  wang: 90,
+  li: 60,
+  wu: 100,
+}
+
+const yyProxy = new Proxy(scoreList, {
+  get: function(scoreList, name) {
+    if (scoreList[name] > 69) {
+      console.log("Display score")
+      return scoreList[name]
+    } else {
+      console.log("Failing scores cannot be displayed")
+    }
+  },
+  set: function(scoreList, name, val) {
+    if (val - scoreList[name] > 10) {
+      console.log("Score updated")
+      scoreList[name] = val
+    } else {
+      console.log("Score cannot be modified")
+    }
+  },
+})
+
+yyProxy["wang"] = 98 // Score cannot be modified
+yyProxy["li"] = 80 // Score updated
+```
+
+## Summary
+
+> I used to think design patterns were intimidating, distant software engineering rules. Then I realized I had been using them all along!
+>
+> All of the patterns introduced here are widely used across real-world applications. Ultimately, though, they are just conceptual tools. As a developer, whether to apply a pattern comes down to one test: does it make your code easier to implement and maintain?
+
+> Reposted from Juejin: https://juejin.im/post/6859506910652006414#heading-13

@@ -1,0 +1,43 @@
+---
+title: 'Notes: Setting a Global ".gitignore" in Git'
+date: '2020-04-20'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  How to configure a global ~/.gitignore file using git config --global
+  core.excludesfile so IDE and OS metadata files are ignored across every
+  repository without editing each project's .gitignore.
+authors:
+  - default
+---
+
+### Motivation
+
+> Every time you switch IDEs, editors, or operating systems, tools generate files that Git should ignore.
+> Editing each project's `.gitignore` over and over is tedious; it is much cleaner to keep shared ignore rules in a global configuration.
+
+### Workflow
+
+- `git config --global core.excludesfile '~/.gitignore'`
+
+> Generate a global `~/.gitignore`
+
+- `vim .gitignore`
+
+A small example:
+
+```shell
+.idea
+.sonar
+.DS_Store
+```
+
+### Removing Redundant Tracked Files from the Repository
+
+`git rm --cached -r .idea/`
+
+PS: https://www.gitignore.io/ generates `.gitignore` templates.

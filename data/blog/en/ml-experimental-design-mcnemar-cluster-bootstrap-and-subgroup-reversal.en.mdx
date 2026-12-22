@@ -1,0 +1,213 @@
+---
+title: 'AI Experimental Design and Uncertainty Auditing: Exact McNemar Test, Clustered Effective Sample Size, and Subgroup Reversal Traps'
+date: '2026-12-13'
+lang: en
+tags:
+  - Research-Methods
+  - Experimental-Design
+categories:
+  - Research Methods
+draft: false
+images:
+  - /static/images/blog/cluster-bootstrap-uncertainty.gif
+summary: >-
+  Centered on a deployment decision comparing Model A (80.0%) vs. Model B (82.5%) across 240 images from 6 unseen sites, this note derives and reproduces the exact McNemar test (p ~ 0.441), clustered effective sample size (N=6), and Cluster Bootstrap interval (-4.2 to +9.2 pp), while dissecting the subgroup reversal trap where harsh-site accuracy collapses to 72.5%.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **An aggregate accuracy gain of `+2.5 pp` is far from sufficient for a launch decision**: across 240 images from 6 unseen held-out sites, Model B (`82.5%`) looks ahead of Model A (`80.0%`), yet digging into paired significance, clustered uncertainty, and subgroup slices reverses the conclusion completely.
+> - **The exact McNemar test focuses strictly on discordant pairs**: Model A and Model B disagree on only 42 samples (18 where only A is right, 24 where only B is right), yielding a two-sided exact binomial p-value of $p \approx 0.441$; not only is this non-significant, $p > 0.05$ never proves equivalence between two models.
+> - **Under clustered data, the effective sample size is 6, not 240**: images are nested within 6 independent sites, so sample-level tests violate independence; running Cluster Bootstrap at the site level widens the sensitivity interval for that `+2.5 pp` gain to **$-4.2$ to $+9.2\text{ pp}$**, straddling zero comfortably.
+> - **Aggregate averages mask catastrophic subgroup reversal**: splitting by operating environment reveals that Model B jumps to `92.5%` (Recall `90%`) on clean, strong-network sites, but plunges to **`72.5%` (Recall `70%`)** on weak-network / harsh sites, regressing sharply behind baseline Model A.
+
+Suppose you are sitting in a technical review meeting today and the algorithm team puts a crisp set of external validation numbers on the big screen: across **6 unseen test sites held out by site group, totaling 240 real-world images**, the legacy baseline **Model A achieves `80.0%` accuracy**, while the newly upgraded **Model B reaches `82.5%` accuracy** (a gain of `+2.5 percentage points`), and recall on the high-risk target class improves from `75.0%` to `80.0%` (missed detections drop from 30 to 24, with `84.2%` precision).
+
+Here is the question: **looking at this seemingly green-across-the-board `+2.5 pp` lead, would you sign off on replacing Model A with Model B in full production?**
+
+If you nodded immediately, you may have just approved a production incident. As the closing note of this research methodology series, this post walks step by step through this concrete case: the four core decisions of rigorous AI controlled experiments, the exact McNemar paired test, clustered effective sample size and Cluster Bootstrap uncertainty auditing, and the most deceptive failure mode of all, **Subgroup Reversal**.
+
+## What Four Core Decisions Must a Rigorous AI Controlled Experiment Guard?
+
+**Throwing two models at the same test set and reading off accuracy only scratches the surface; a rigorous AI controlled experiment must clear four sequential gates (Design, Measure, Challenge, Report), and the third gate (actively hunting for counter-evidence) often decides whether the conclusion holds up.**
+
+1. **01 Design**: Guarantee fair comparison and cluster holdout integrity. In this case, all 12 collection sites are strictly partitioned into **6 development sites (training and hyperparameter tuning)** and **6 unseen held-out test sites (40 images per site, 240 in total)**, completely eliminating cross-split leakage of shared site lighting, background, or camera hardware. Before running any significance test, you must also run a **Pre-Testing Data Audit** to screen out duplicate cross-split IDs and missing labels.
+2. **02 Measure**: Never stop at global accuracy. Break down per-class error counts, target-class Recall, Precision, and false-negative / false-positive distributions. Here, global accuracy is `80.0% vs 82.5%`, and target-class recall is `75.0% vs 80.0%` (assuming 120 positive and 120 negative images out of 240, missed positives drop from 30 to 24).
+3. **03 Challenge**: Actively stress-test your own good news by running paired statistical tests, cluster-level uncertainty resampling, and critical environment subgroup slice audits in sequence.
+4. **04 Report**: Regardless of whether the outcome matches expectations, present gains, counter-evidence, uncertainty intervals, and scope boundaries using a disciplined, restrained template.
+
+## How Does the Exact McNemar Paired Test Work, and Why Is $p > 0.05$ Not Equivalence?
+
+**When comparing Model A and Model B on the exact same 240 test images, their predictions are strictly paired. Rather than an independent-samples proportion test, you should run an exact McNemar test focused on the discordant pairs where the two models disagree.** Thomas G. Dietterich (1998) established the soundness of McNemar's test for paired model comparisons on a fixed test set in his foundational *Neural Computation* paper.
+
+Arrange the 240 held-out images into a $2 \times 2$ paired contingency table by correctness:
+
+- Samples where both models are right or both are wrong (198 images in total) carry no direct signal about which model is better.
+- What actually decides the comparison are the **42 Discordant Pairs**: **Model A right, Model B wrong ($n_{10}$) = 18 images**, and **Model A wrong, Model B right ($n_{01}$) = 24 images**.
+
+Under the null hypothesis $H_0$ (both models share the same error rate), each discordant sample falls into $n_{10}$ or $n_{01}$ with equal probability `0.5`, meaning $n_{10} \sim \text{Binomial}(n = 42, p = 0.5)$. Evaluating the two-sided exact binomial test directly gives:
+
+$$p = 2 \cdot \sum_{k=0}^{18} \binom{42}{k} (0.5)^{42} \approx 0.441$$
+
+Similarly, restricting the exact McNemar test to positive-class (target-class) discordant pairs (`9` where only A is right vs. `15` where only B is right, 24 discordant pairs total) yields a two-sided exact p-value of approximately **`0.307`**.
+
+Confronted with $p \approx 0.441$ and $p \approx 0.307$, two statistical intuitions must never be blurred:
+
+1. **$p > 0.05$ never proves that two models are equivalent**: it only indicates that given the current sample size and disagreement volume, the observed `+2.5 pp` lead is completely plausible under random sampling fluctuation, leaving insufficient evidence to reject $H_0$.
+2. **A sample-level McNemar test itself violates independence under clustered data**: the 240 images are not 240 independent draws from the population; they are tightly nested inside 6 test sites. The 40 images within a single site share lighting, weather, and capture hardware, introducing positive intraclass correlation, which causes sample-level tests to **underestimate true variance**.
+
+## Why Is the Effective Sample Size 6 Instead of 240? Cluster Bootstrap Explained
+
+**When data is held out by site group, the true Effective Sample Size governing cross-site generalization uncertainty is the number of independent sites $N = 6$, not the raw image count of 240.** Christopher A. Field and A. H. Welsh (2007) laid out the theory and practice of Cluster Bootstrap in *Journal of the Royal Statistical Society: Series B*: to faithfully reflect between-cluster variability, each bootstrap replicate must never resample individual images with replacement. Instead, you **resample 6 whole sites (clusters) with replacement**, then compute the aggregate accuracy difference $\Delta = \text{Acc}_B - \text{Acc}_A$ across the resampled sites.
+
+![Animated demonstration of Cluster Bootstrap resampling distribution and uncertainty interval crossing zero](/static/images/blog/cluster-bootstrap-uncertainty.gif)
+
+Watching the animated simulation above makes the impact of cluster-level uncertainty immediately tangible: once we treat the 6 held-out sites as intact resampling units across thousands of Cluster Bootstrap draws, that seemingly solid `+2.5 pp` point estimate expands into a sensitivity interval spanning **$-4.2\text{ pp}$ to $+9.2\text{ pp}$**, straddling `0` cleanly. In other words, on a fresh batch of unseen sites, Model B could plausibly win by more than 9 percentage points, or regress by more than 4 percentage points behind the legacy baseline.
+
+From mathematical statistics, why do "240 images nested in 6 sites" carry far less information than "240 truly independent images"? The underlying mechanism is the **Design Effect (DEFF)** and the **Intraclass Correlation Coefficient (ICC, $\rho$)**. With $m = 40$ images per site cluster sharing environmental lighting, camera angle, and sensor traits at positive correlation $\rho$, the design effect and effective sample size $N_{\text{eff}}$ satisfy:
+
+$$\text{DEFF} = 1 + (m - 1)\rho, \qquad N_{\text{eff}} = \frac{N_{\text{total}}}{\text{DEFF}} = \frac{240}{1 + 39\rho}$$
+
+Plugging in simple numbers is sobering: even with a modest within-site intraclass correlation of $\rho = 0.20$, the design effect jumps to $\text{DEFF} = 1 + 39 \times 0.20 = 8.8$, shrinking a nominal 240-image test set down to roughly 27 equivalent independent samples. When inter-site heterogeneity is severe (as in this case, where clean sites and harsh sites diverge dramatically and $\rho$ climbs higher), any standard error computed by treating the 240 images as independent Bernoulli trials severely understates uncertainty, producing deceptively narrow confidence intervals and false significance.
+
+This yields an immediate, practical experimental planning rule: **given a fixed budget to collect 240 additional test images, adding 12 brand-new unseen sites with 20 images each beats shooting 40 extra images inside the existing 6 sites.** Expanding the number of independent clusters $G$ shrinks cross-site generalization variance far more effectively than piling up correlated images in familiar sites.
+
+At the same time, keep **Dietterich's (1998)** boundary between fixed-test-set evaluation and repeated-training evaluation in view: our exact McNemar test and Cluster Bootstrap quantify uncertainty from test-site sampling alone, excluding training-side variance from random seeds, data ordering, and hyperparameter initialization. Whenever compute allows, retrain deep models across at least 3 to 5 distinct random seeds and layer cluster-level test uncertainty on top to tell genuine algorithmic gains apart from seed luck.
+
+## What Is Subgroup Reversal? The Fatal Regression Hidden by Aggregate Averages
+
+**If a Cluster Bootstrap interval spanning zero flashes a yellow warning light, slicing the 6 test sites by real operating environment exposes Subgroup Reversal, flashing a hard red stop light against full rollout.**
+
+![Diagram showing aggregate metrics masking severe subgroup reversal and the four-step experimental decision architecture](/static/images/blog/svg-rm-09-exp-subgroup-reversal.svg)
+
+As illustrated above, the 6 unseen test sites actually represent two sharply contrasting real-world slices: **3 strong-network / clean capture sites (120 images)** and **3 weak-network / harsh capture sites (120 images)**. Once performance is broken down by environment slice, a striking reversal jumps off the page:
+
+| Evaluation Slice | Sample Size | Model A (Baseline) Acc / Recall | Model B (New Model) Acc / Recall | Net Delta (B - A) | Deployment Risk Assessment |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Global Aggregate (All 6 Sites)** | 240 images | `80.0%` / `75.0%` | `82.5%` / `80.0%` | `+2.5 pp` / `+5.0 pp` | Looks better overall; easy to misread and approve |
+| **Strong-Network / Clean Sites (3 Sites)** | 120 images | `80.0%` / `75.0%` | **`92.5%` / `90.0%`** | `+12.5 pp` / `+15.0 pp` | Large jump under ideal conditions |
+| **Weak-Network / Harsh Sites (3 Sites)** | 120 images | `80.0%` / `75.0%` | **`72.5%` / `70.0%`** | **`-7.5 pp` / `-5.0 pp`** | **Severe regression; collapse on vulnerable scenarios** |
+
+One glance at this table dissolves the entire mystery: Model B won `+2.5 pp` overall only because it racked up `+12.5 pp` on already easy, clean sites, **averaging away a `-7.5 pp` collapse on weak-network, compression-degraded, or harsh-lighting sites**. Just as D. Sculley et al. (2018) warned in their ICLR 2018 paper on empirical rigor, without systematic subgroup error auditing, aggregate averages become the most dangerous fig leaf in ML evaluation. Replacing Model A across the board right now would hit frontline users in harsh field conditions (the exact group needing decision support most) with a surge in missed detections.
+
+## Complete Python Audit Script: Pre-Audit, Exact McNemar, Cluster Bootstrap, and Subgroup Slicing
+
+The self-contained Python script below reproduces the entire paired evaluation audit for these 6 sites and 240 images: pre-testing data integrity assertions, exact McNemar tests (overall and positive class), 10,000-replicate site-level Cluster Bootstrap intervals, and the subgroup reversal breakdown. You can drop it straight into any binary classification model comparison:
+
+```python
+import numpy as np
+import pandas as pd
+from scipy.stats import binomtest
+
+
+def build_paired_eval_table() -> pd.DataFrame:
+    """
+    Construct the exact paired evaluation table for 6 unseen held-out sites (240 images), reproducing:
+    - Global Acc: A=80.0%, B=82.5% (+2.5 pp); Recall: A=75.0%, B=80.0%
+    - Discordant pairs: A-only=18, B-only=24 (positive class: A-only=9, B-only=15)
+    - Subgroup reversal: clean sites B=92.5% (Recall 90%), harsh sites B=72.5% (Recall 70%)
+    """
+    records = []
+    site_configs = [
+        # (site_id, env, n_pos_a1_b1, n_pos_a1_b0, n_pos_a0_b1, n_pos_a0_b0,
+        #                n_neg_a1_b1, n_neg_a1_b0, n_neg_a0_b1, n_neg_a0_b0)
+        ("SITE_C1", "clean", 15, 0, 3, 2, 17, 0, 2, 1),
+        ("SITE_C2", "clean", 15, 0, 3, 2, 17, 0, 2, 1),
+        ("SITE_C3", "clean", 15, 0, 3, 2, 17, 0, 2, 1),
+        ("SITE_H1", "harsh", 12, 3, 2, 3, 14, 3, 1, 2),
+        ("SITE_H2", "harsh", 12, 3, 2, 3, 14, 3, 1, 2),
+        ("SITE_H3", "harsh", 12, 3, 2, 3, 14, 3, 1, 2),
+    ]
+    idx = 0
+    for sid, env, p11, p10, p01, p00, n11, n10, n01, n00 in site_configs:
+        for y, counts in [(1, [(1, 1, p11), (1, 0, p10), (0, 1, p01), (0, 0, p00)]),
+                          (0, [(1, 1, n11), (1, 0, n10), (0, 1, n01), (0, 0, n00)])]:
+            for a_ok, b_ok, cnt in counts:
+                for _ in range(cnt):
+                    idx += 1
+                    records.append({
+                        "image_id": f"IMG_{idx:04d}",
+                        "site_id": sid,
+                        "env_subgroup": env,
+                        "y_true": y,
+                        "pred_a": y if a_ok else 1 - y,
+                        "pred_b": y if b_ok else 1 - y,
+                    })
+    return pd.DataFrame(records)
+
+
+def run_experimental_audit(df: pd.DataFrame, n_boot: int = 10000, seed: int = 42) -> None:
+    # 1. Pre-testing data integrity audit
+    assert df["image_id"].is_unique, "Duplicate image_id detected; deduplicate first!"
+    assert not df[["y_true", "pred_a", "pred_b"]].isna().any().any(), "Missing labels or predictions detected!"
+
+    a_ok = (df["pred_a"] == df["y_true"]).to_numpy()
+    b_ok = (df["pred_b"] == df["y_true"]).to_numpy()
+    y_true = df["y_true"].to_numpy()
+
+    # 2. Exact McNemar paired test (all samples and positive class)
+    n10 = int(np.sum(a_ok & (~b_ok)))
+    n01 = int(np.sum((~a_ok) & b_ok))
+    p_all = binomtest(min(n10, n01), n=n10 + n01, p=0.5, alternative="two-sided").pvalue
+
+    pos_mask = y_true == 1
+    p_n10 = int(np.sum(a_ok[pos_mask] & (~b_ok[pos_mask])))
+    p_n01 = int(np.sum((~a_ok[pos_mask]) & b_ok[pos_mask]))
+    p_pos = binomtest(min(p_n10, p_n01), n=p_n10 + p_n01, p=0.5, alternative="two-sided").pvalue
+
+    print(f"[Global Metrics] Acc A={a_ok.mean()*100:.1f}%, Acc B={b_ok.mean()*100:.1f}% "
+          f"(Delta={(b_ok.mean()-a_ok.mean())*100:+.1f} pp)")
+    print(f"[Exact McNemar All] A-only={n10}, B-only={n01}, exact p={p_all:.3f}")
+    print(f"[Exact McNemar Pos] A-only={p_n10}, B-only={p_n01}, exact p={p_pos:.3f}")
+
+    # 3. Cluster-level Bootstrap (resampling the 6 independent sites as intact units)
+    site_deltas = df.groupby("site_id").apply(
+        lambda g: (g["pred_b"] == g["y_true"]).mean() - (g["pred_a"] == g["y_true"]).mean(),
+        include_groups=False,
+    ).to_numpy()
+    rng = np.random.default_rng(seed)
+    boot_means = rng.choice(site_deltas, size=(n_boot, len(site_deltas)), replace=True).mean(axis=1)
+    ci_lo, ci_hi = np.percentile(boot_means * 100, [2.5, 97.5])
+    print(f"[Cluster Bootstrap (N_sites={len(site_deltas)})] 95% interval: [{ci_lo:+.1f}, {ci_hi:+.1f}] pp")
+
+    # 4. Subgroup reversal audit
+    print("\n[Subgroup Slice Audit]")
+    for env, g in df.groupby("env_subgroup"):
+        acc_a = (g["pred_a"] == g["y_true"]).mean() * 100
+        acc_b = (g["pred_b"] == g["y_true"]).mean() * 100
+        pos_g = g[g["y_true"] == 1]
+        rec_a = (pos_g["pred_a"] == 1).mean() * 100
+        rec_b = (pos_g["pred_b"] == 1).mean() * 100
+        print(f"  - {env:5s} (n={len(g)}): A Acc={acc_a:.1f}% (Rec={rec_a:.1f}%) | "
+              f"B Acc={acc_b:.1f}% (Rec={rec_b:.1f}%) | DeltaAcc={acc_b-acc_a:+.1f} pp")
+
+
+if __name__ == "__main__":
+    eval_df = build_paired_eval_table()
+    run_experimental_audit(eval_df)
+```
+
+## Disciplined Five-Part Experimental Report Template: Gains, Counter-Evidence, and Boundaries
+
+**Once you have the full audit in hand, the most professional way to close is neither hiding bad slices nor discarding the new model outright, but reporting cleanly in five structured parts: `Decision Anchor -> Quantified Metrics -> Counter-Evidence Slice -> Uncertainty Interval -> Bounded Next Step`.**
+
+Applied to this case, a restrained report ready for a technical review board or a paper's Discussion section reads:
+
+> **Decision Conclusion**: Current evidence **does not support** replacing baseline Model A with Model B in full production.
+> **Core Metrics**: Across 6 unseen held-out sites (240 images), Model B reaches `82.5%` global accuracy (vs. A `80.0%`, `+2.5 pp`) and `80.0%` target-class recall (vs. A `75.0%`).
+> **Key Counter-Evidence**: Slicing by environment reveals sharp subgroup reversal: Model B climbs to `92.5%` (Recall `90.0%`) on clean, strong-network sites, but drops to `72.5%` (Recall `70.0%`) on weak-network / harsh sites, regressing `-7.5 pp` behind baseline Model A.
+> **Uncertainty Quantification**: The paired exact McNemar test is non-significant (discordant pairs `18 vs 24`, $p \approx 0.441$); given an effective independent cluster sample size of only 6 sites, the Cluster Bootstrap 95% interval spans zero (`-4.2` to `+9.2 pp`).
+> **Bounded Next Step**: Hold full replacement, prioritize cross-site data collection and robust augmentation for harsh capture conditions, expand the number of independent test sites, and re-run controlled evaluation with an uncertainty-based abstention mechanism.
+
+Looking back across the entire nine-part research methodology series (from the first note's principle that "building a system is not validating a claim" all the way to this ninth note on clustered effective sample size and subgroup reversal), a single discipline connects every piece: **stay skeptical of data, stay restrained with metrics, and respect the complexity of real-world deployment.**
+
+Combining all nine notes into a practical self-check roadmap gives you five final guardrails for any graduate-level AI study or production evaluation. First, before starting, lock down problem scope and baselines with a six-element proposal and five RQ gates. Second, during literature review, ground tentative gaps with reproducible Boolean search logs, a PRISMA 2020 funnel, and a Source-to-Claim traceability matrix, never trusting unverified LLM citations. Third, during collection and cleaning, separate independent sampling units strictly, using cluster-level holdouts and quarantine logs to seal off leakage and re-identification risks. Fourth, during analysis and feature work, respect missingness semantics, ordinal scales, and asymmetric error costs, never conflating qualitative themes with ground truth or defaulting blindly to a `0.50` threshold. Fifth, during model comparison, run paired significance tests alongside cluster-level uncertainty quantification and mandatory vulnerable-subgroup slicing. Hold those five lines, and your experiments and papers will withstand both tough peer reviewers and real production traffic. Next time someone flashes a glowing aggregate accuracy bar chart in a review meeting, ask two questions first: what is the independent cluster sample size, and did the most fragile subgroup slice reverse?
+
+## References
+
+1. Dietterich, T. G. (1998). Approximate Statistical Tests for Comparing Supervised Classification Learning Algorithms. *Neural Computation*, 10(7), 1895-1923. https://doi.org/10.1162/089976698300017197
+2. Field, C. A., & Welsh, A. H. (2007). Bootstrapping clustered data. *Journal of the Royal Statistical Society: Series B (Statistical Methodology)*, 69(3), 369-390. https://doi.org/10.1111/j.1467-9868.2007.00593.x
+3. Kapoor, S., & Narayanan, A. (2023). Leakage and the reproducibility crisis in machine-learning-based science. *Patterns*, 4(9), 100804. https://doi.org/10.1016/j.patter.2023.100804
+4. Sculley, D., Snoek, J., Wiltschko, A., & Rahimi, A. (2018). Winner's Curse? On Pace, Progress, and Empirical Rigor. In *International Conference on Learning Representations (ICLR 2018)*. https://openreview.net/forum?id=r1x6X43ee
+5. Wasserstein, R. L., & Lazar, N. A. (2016). The ASA Statement on p-Values: Context, Process, and Purpose. *The American Statistician*, 70(2), 129-133. https://doi.org/10.1080/00031305.2016.1154108

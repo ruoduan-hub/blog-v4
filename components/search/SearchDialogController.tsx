@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useState } from 'react'
+import type { Locale } from 'i18n/config'
 import type { SearchConfig } from './SearchDialog'
 
 const LazySearchDialog = dynamic(() => import('./SearchDialog').then((mod) => mod.SearchDialog), {
@@ -14,7 +15,13 @@ export function openSearchDialog() {
   window.dispatchEvent(new Event(OPEN_SEARCH_EVENT))
 }
 
-export function SearchDialogController({ searchConfig }: { searchConfig?: SearchConfig }) {
+export function SearchDialogController({
+  searchConfig,
+  locale,
+}: {
+  searchConfig?: SearchConfig
+  locale?: Locale
+}) {
   const [isOpen, setIsOpen] = useState(false)
   const [hasRequestedDialog, setHasRequestedDialog] = useState(false)
 
@@ -47,5 +54,12 @@ export function SearchDialogController({ searchConfig }: { searchConfig?: Search
 
   if (!hasRequestedDialog) return null
 
-  return <LazySearchDialog isOpen={isOpen} onClose={closeSearch} searchConfig={searchConfig} />
+  return (
+    <LazySearchDialog
+      isOpen={isOpen}
+      onClose={closeSearch}
+      searchConfig={searchConfig}
+      locale={locale}
+    />
+  )
 }

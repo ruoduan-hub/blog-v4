@@ -1,0 +1,42 @@
+---
+title: 'Note: Fixing Windows Server 2019 IIS 401 Unauthorized Permission Errors'
+date: '2022-12-06'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Resolving Server Error in '/' Application and HTTP 401 Unauthorized access denied errors when deploying a frontend build to IIS on Windows Server 2019 by enabling Anonymous Authentication and granting folder permissions to IIS_IUSRS and IUSR.
+authors:
+  - default
+---
+
+### Background
+
+> While helping a client deploy a data dashboard onto an Alibaba Cloud Windows Server 2019 instance, copying the production build into the IIS web root triggered two errors:
+
+1. **Server Error in '/' Application**
+
+<img src="https://s2.loli.net/2022/12/06/nzwmy34FjgPIpZC.png" alt="image-20221206152535981" data-zoom="50" />
+
+1. **401 - Unauthorized: Access is denied due to invalid credentials**
+
+<img src="https://s2.loli.net/2022/12/06/L2c5K4skMEtaeGS.png" alt="image-20221206152624543" data-zoom="25" />
+
+### Solution
+
+1. Open the target site in IIS Manager -> **Authentication** -> enable **Anonymous Authentication**.
+2. Right-click the website folder -> **Properties** -> **Security** -> **Edit** -> **Add** -> add `IIS_IUSRS`.
+3. Right-click the website folder -> **Properties** -> **Security** -> **Edit** -> **Add** -> add `IUSR`.
+
+### Why `IUSR` and `IIS_IUSRS`?
+
+> `IUSR` is the built-in anonymous account that IIS uses by default when serving websites, which you can inspect under the site's Authentication settings.
+
+> When IIS launches a worker process, it needs an identity to run under, and `ApplicationPoolIdentity` (a member of the `IIS_IUSRS` group) is the default identity.
+>
+> `ApplicationPoolIdentity` is not a single static user account; it is a virtual identity generated per application pool in a one-to-one mapping. For example, the `DefaultAppPool` application pool runs as `IIS APPPOOL\DefaultAppPool`.
+>
+> Grouping all pool identities under `IIS_IUSRS` simplifies permission management significantly, since you do not have to configure separate ACL entries for every individual application pool identity across sites.

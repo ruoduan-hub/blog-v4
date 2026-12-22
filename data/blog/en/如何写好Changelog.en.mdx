@@ -1,0 +1,61 @@
+---
+title: 'How to Write a Good Changelog'
+date: '2020-05-14'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Why maintaining a clean, human-readable CHANGELOG.md matters for both software and collaborative documentation, along with core Keep a Changelog conventions for dates, Semantic Versioning, and change categories.
+authors:
+  - default
+---
+
+# How to Write a Good Changelog
+
+> At work we maintain many project documents that evolve through repeated iterations. Over time, it becomes easy to forget when and why a particular change was made, so authors need to keep a Changelog up to date to keep every collaborator aligned.
+
+Many people assume a changelog is only for code repositories. Yet whenever multiple people collaborate on a living document over a long period, a change log gives newcomers immediate context on how everything evolved.
+
+## What Is a Changelog?
+
+> A changelog is a curated, chronologically ordered list (newest first) of notable changes for each version of a project.
+
+For a concrete real-world example, take a look at how the popular open-source UI library [ant-design](https://github.com/ant-design/ant-design) maintains theirs: [Ant Design Changelog](https://github.com/ant-design/ant-design/blob/master/CHANGELOG.zh-CN.md).
+
+In large open-source projects, a concise, clearly structured `Changelog` makes a huge difference, and a few well-placed emoji make it even livelier.
+
+### Key Principles
+
+> A great Changelog should follow these guidelines:
+
+- [x] Written for humans, not machines. Keep the language plain and readable.
+- [x] Easy to jump directly to any section, so use Markdown format.
+- [x] Dedicate one section per version.
+- [x] List the latest version at the top and the oldest at the bottom.
+- [x] Format all dates as `YYYY-MM-DD` (for example, `2008-08-08` for the Beijing Olympics). It is internationally unambiguous across languages and even endorsed by [xkcd](http://xkcd.com/1179/).
+- [x] State clearly whether the project follows [Semantic Versioning](http://semver.org/).
+- [x] Every release entry should include:
+- [x] A release date (following the `YYYY-MM-DD` format above).
+- [x] Grouped change categories in English:
+- [x] `Added` for new features
+- [x] `Changed` for changes in existing functionality
+- [x] `Deprecated` for soon-to-be removed features
+- [x] `Removed` for now removed features
+- [x] `Fixed` for any bug fixes
+- [x] `Security` for vulnerability fixes
+
+- Regarding file naming, standardize directly on `CHANGELOG.md` (mind the capitalization).
+> `HISTORY.txt`, `HISTORY.md`, `History.md`, `NEWS.txt`, `NEWS.md`, `News.txt`, `RELEASES.txt`, `RELEASE.md`, `releases.md`: too many inconsistent naming variants.
+
+- There is also a dedicated specification for standardizing changelogs: [keepachangelog.com](https://keepachangelog.com/en/1.0.0/).
+
+### Fin
+
+---
+
+> Portions referenced from community resources.
+> Author: ruoduan
+> [Original Blog Post](https://www.ruoduan.cn/%E5%A6%82%E4%BD%95%E5%86%99%E5%A5%BDChangelog/)

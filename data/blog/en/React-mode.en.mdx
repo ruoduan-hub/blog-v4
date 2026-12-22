@@ -1,0 +1,797 @@
+---
+title: 'React Patterns [Advanced]: A Structured Guide to Core React Patterns'
+date: '2020-04-07'
+lang: en
+tags:
+  - React
+categories:
+  - React
+draft: false
+summary: >-
+  A practical guide to advanced React patterns compiled during a challenging job hunt, covering Context, Refs and DOM access, forwardRef, Fragments, Higher-Order Components (HOC), Portals, the Profiler API, the Diffing reconciliation algorithm, Render Props, and JSX internals.
+authors:
+  - default
+---
+
+## Background
+
+> During a brutally tough job-hunting season, I put together this core React guide to keep sharp and share with others.
+>
+> P.S. This article covers intermediate-to-advanced topics. If you are new to React, check out the [official React documentation](https://reactjs.org/docs/getting-started.html) first.
+
+## Table of Contents
+
+[toc]
+
+### 1. Context
+
+> `Context` provides a way to pass data through the component tree without having to pass `props` down manually at every level.
+
+#### Example
+
+```powershell
+Component A -- time data needs to be passed downward; passing via props causes tight coupling
+    Component B
+        Component C
+            Component D
+                ...
+
+```
+
+The standard solution is `Context`.
+
+To create a context, use `React.createContext`:
+
+`const ThemeContext = React.createContext('C_data');`
+
+With Hooks, consume a context via `useContext`:
+
+`const value = useContext(MyContext);`
+
+- API
+  - React.createContext
+    - `const MyContext = React.createContext(defaultValue);`
+  - Context.Provider
+    - `<MyContext.Provider value={/* some value */}>`
+
+```js
+// Create a context
+const DataContext = React.createContext('123');
+class App extends React.Component {
+  render() {
+    return (
+    // Use a Provider to pass the current value down the tree
+      <DataContext.Provider value="abc">
+        <A />
+      </DataContext.Provider>
+    );
+  }
+}
+
+// Intermediate components no longer need to pass theme down explicitly.
+function A() {
+  return (
+    <div>
+      <B />
+    </div>
+  );
+}
+
+class B extends React.Component {
+  // Current value is "abc"
+  // React looks up the tree for the nearest Provider and reads its value
+  static contextType = DataContext;
+  render() {
+    return <p/>this.context</p>;
+  }
+
+```
+
+---
+
+### 2. Refs & the DOM
+
+> Refs provide a way to access DOM nodes or React elements created in the `render` method.
+
+- Creating Refs
+
+```js
+React.createRef()
+// Hook syntax
+const refContainer = useRef(initialValue)
+```
+
+#### Example
+
+```js
+class MyComponent extends React.Component {
+  constructor(props) {
+    super(props)
+    this.myRef = React.createRef()
+  }
+  render() {
+    return <div ref={this.myRef} />
+  }
+}
+
+// Accessing the ref
+const node = this.myRef.current
+```
+
+### 3. Forwarding Refs (`forwardRef`)
+
+> To use refs with function components, use `forwardRef` (optionally combined with `useImperativeHandle`), or convert the component to a class component.
+
+Building on how Refs access DOM nodes, consider this question: how do we obtain a child component's `ref` from a parent component `<F_component />`?
+
+```js
+class MyComponent extends React.Component {
+  constructor(props) {
+    super(props)
+    this.ref = React.createRef()
+  }
+  // Here I can access the forwarded ref to the underlying `button`
+  render() {
+    return <F_component ref={this.ref} />
+  }
+}
+
+const F_component = React.forwardRef((props, ref) => (
+  <button ref={ref} className="F_component">
+    {props.children}
+  </button>
+))
+
+// You can now get a ref directly to the DOM button:
+const ref = React.createRef()
+;<F_component ref={ref}>Click me!</F_component>
+```
+
+1. We create a React ref by calling `React.createRef` and assign it to the `ref` variable.
+
+2. We pass our `ref` down to `<FancyButton ref={ref}>` by specifying it as a JSX attribute.
+
+3. React passes the `ref` to the `(props, ref) => ...` function inside `forwardRef` as its second argument.
+
+4. We forward this `ref` argument down to `<button ref={ref}>` by specifying it as a JSX attribute.
+
+5. When the ref is attached, `ref.current` points to the `<button>` DOM node.
+
+---
+
+### 4. Fragments
+
+> Fragments let you group a list of children without adding extra nodes to the DOM.
+
+Fragments in JSX: `<> ... </>`
+
+or
+
+```js
+<React.Fragment>
+  <ChildA />
+  <ChildB />
+  <ChildC />
+</React.Fragment>
+```
+
+- The short syntax `<></>` does not support `key`.
+
+---
+
+### 5. Higher-Order Components (HOC)
+
+> A higher-order component (HOC) is an advanced technique in React for reusing component logic. HOCs are not part of the React API per se; they are a pattern that emerges from React's compositional nature.
+
+That is the official concise definition. Let me add a plain-English explanation:
+
+You are probably already familiar with higher-order functions in JavaScript. A higher-order component is essentially the component equivalent of a higher-order function: a function that takes another function as an argument.
+
+In React, JSX functions are components. A higher-order component takes a component and returns a new component.
+
+#### Example
+
+Suppose we have a `MyComponent` that reads data from `localStorage` and renders it to the UI. We might write it like this:
+
+```js
+import React, { Component } from "react"
+
+class MyComponent extends Component {
+  componentWillMount() {
+    let data = localStorage.getItem("data")
+    this.setState({ data })
+  }
+
+  render() {
+    return <div>{this.state.data}</div>
+  }
+}
+```
+
+- Now let us encapsulate a higher-order component `withPersistentData` to reuse this logic:
+
+```js
+import React, { Component } from "react"
+
+function withPersistentData(WrappedComponent, key) {
+  return class extends Component {
+    componentWillMount() {
+      let data = localStorage.getItem(key)
+      this.setState({ data })
+    }
+
+    render() {
+      // Pass through any additional props to WrappedComponent via {...this.props}
+      return <WrappedComponent data={this.state.data} {...this.props} />
+    }
+  }
+}
+
+class MyComponent2 extends Component {
+  render() {
+    return <div>{this.props.data}</div>
+  }
+
+  // Other logic omitted...
+}
+
+class MyComponent3 extends Component {
+  render() {
+    return <div>{this.props.data}</div>
+  }
+
+  // Other logic omitted...
+}
+
+const MyComponent2WithPersistentData = withPersistentData(MyComponent2, "data")
+const MyComponent3WithPersistentData = withPersistentData(MyComponent3, "name")
+```
+
+> Note that an HOC does not modify the input component, nor does it use inheritance to copy its behavior. Instead, an HOC composes the original component by wrapping it in a container component. An HOC is a pure function with zero side effects.
+
+- HOC (Higher-Order Component) => Higher-Order Function
+  > In practice, we can apply additional React patterns to the wrapped component along the way, such as fetching data inside `componentWillMount`.
+
+> This also leads to the most common HOC function signature: `HOC([param])([WrappedComponent])`
+
+```js
+import React, { Component } from "react"
+
+const withPersistentData = key => WrappedComponent => {
+  return class extends Component {
+    componentWillMount() {
+      let data = localStorage.getItem(key)
+      this.setState({ data })
+    }
+
+    render() {
+      // Pass through any additional props to WrappedComponent via {...this.props}
+      return <WrappedComponent data={this.state.data} {...this.props} />
+    }
+  }
+}
+
+class MyComponent2 extends Component {
+  render() {
+    return <div>{this.props.data}</div>
+  }
+
+  // Other logic omitted...
+}
+
+class MyComponent3 extends Component {
+  render() {
+    return <div>{this.props.data}</div>
+  }
+
+  // Other logic omitted...
+}
+
+const MyComponent2WithPersistentData = withPersistentData("data")(MyComponent2)
+const MyComponent3WithPersistentData = withPersistentData("name")(MyComponent3)
+```
+
+- Because of its clean structure (separating regular config arguments from the wrapped component) and easy composability, this curried HOC style appears heavily in third-party libraries; `connect` in `react-redux` is a classic example.
+
+- #### Caveats
+
+- Do not use HOCs inside the `render` method
+
+  > React's diffing algorithm (called reconciliation) uses component identity to determine whether to update the existing subtree or throw it away and mount a new one. If the component returned from `render` is identical (`===`) to the component from the previous render, React recursively updates the subtree by diffing it with the new one. If they are not equal, the previous subtree is completely unmounted.
+
+- Bad Example
+
+```js
+render() {
+  // A new version of EnhancedComponent is created on every render
+  // EnhancedComponent1 !== EnhancedComponent2
+  const EnhancedComponent = enhance(MyComponent);
+  // That causes the entire subtree to unmount and remount each time!
+  return <EnhancedComponent />;
+}
+```
+
+- Always copy static methods over
+  > If you need to use static methods on the wrapped component, you must copy them manually onto the container component, because the new component returned by the HOC does not inherit any static methods of the original component.
+
+P.S. You can use [hoist-non-react-statics](https://github.com/mridgway/hoist-non-react-statics) to automate this.
+
+Of course, you can also copy them manually:
+
+```js
+function enhance(WrappedComponent) {
+  class Enhance extends React.Component {
+    /*...*/
+  }
+  // Must know exactly which method(s) to copy :(
+  Enhance.staticMethod = WrappedComponent.staticMethod
+  return Enhance
+}
+```
+
+- #### Another alternative is to export the static method separately from the component itself.
+
+```js
+// Instead of...
+MyComponent.someFunction = someFunction
+export default MyComponent
+
+// ...export the method separately...
+export { someFunction }
+
+// ...and in the consuming module, import both
+import MyComponent, { someFunction } from "./MyComponent.js"
+```
+
+---
+
+### 6. Portals
+
+> Portals provide a first-class way to render children into a DOM node that exists outside the DOM hierarchy of the parent component.
+
+```js
+ReactDOM.createPortal(child, container)
+```
+
+The first argument (`child`) is any renderable React child, such as an element, string, or fragment. The second argument (`container`) is a DOM element.
+
+P.S. A typical use case for portals is when a parent component has `overflow: hidden` or `z-index` styles, but you need the child to visually "break out" of its container, such as dialogs, hovercards, and tooltips.
+
+[Check out this live example on CodePen](https://codepen.io/gaearon/pen/yzMaBd?editors=1010)
+
+Skipping the HTML and CSS details (refer to the link above), here is the JavaScript portion:
+
+```js
+// Root node
+const appRoot = document.getElementById('app-root');
+// Target DOM node for portal insertion
+const modalRoot = document.getElementById('modal-root');
+
+// Create the Modal component
+class Modal extends React.Component {
+  constructor(props) {
+    super(props);
+    // Create a container DOM element
+    this.el = document.createElement('div');
+  }
+
+  componentDidMount() {
+    // Append the element into the modal root when mounted
+    modalRoot.appendChild(this.el);
+  }
+
+  componentWillUnmount() {
+    // Remove the container element when unmounted
+    modalRoot.removeChild(this.el);
+  }
+
+  render() {
+    // Use a Portal to render children into the external node
+    return ReactDOM.createPortal(
+      // Any valid React child: JSX, strings, arrays, etc.
+      this.props.children,
+      // A DOM element
+      this.el,
+    );
+  }
+}
+
+.
+class App extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = {showModal: false};
+
+    this.handleShow = this.handleShow.bind(this);
+    this.handleHide = this.handleHide.bind(this);
+  }
+
+  handleShow() {
+    this.setState({showModal: true});
+  }
+
+  handleHide() {
+    this.setState({showModal: false});
+  }
+
+  render() {
+    // Modal rendering logic
+    const modal = this.state.showModal ? (
+      <Modal>
+        <div className="modal">
+          <div>
+            With a portal, we can render content into a different
+            part of the DOM, as if it were any other React child.
+          </div>
+          This is being rendered inside the #modal-container div.
+          <button onClick={this.handleHide}>Hide modal</button>
+        </div>
+      </Modal>
+    ) : null;
+
+    return (
+      <div className="app">
+        This div has overflow: hidden.
+        <button onClick={this.handleShow}>Show modal</button>
+        {modal}
+      </div>
+    );
+  }
+}
+
+ReactDOM.render(<App />, appRoot);
+
+
+```
+
+### 7. Profiler & Profiler API (Performance Monitoring)
+
+> Profiler comes in two forms: the browser DevTools Profiler extension, and the Profiler API provided directly by React.
+
+Both are used for performance profiling.
+
+- [Refer to the official documentation for full Profiler API details](https://reactjs.org/docs/profiler.html)
+
+A quick overview:
+
+> A `Profiler` can be added anywhere in a React tree to measure the cost of rendering that part of the tree. It requires two props: an `id` (string) and an `onRender` callback (function) which React calls whenever a component within the tree "commits" an update.
+
+##### Example
+
+> For example, to profile a `Navigation` component and its descendants:
+
+```js
+render(
+  <App>
+    <Profiler id="Navigation" onRender={callback}>
+      <Navigation {...props} />
+    </Profiler>
+    <Main {...props} />
+  </App>
+)
+```
+
+- `onRender` callback
+
+```js
+function onRenderCallback(
+  id, // the "id" prop of the Profiler tree that has just committed
+  phase, // either "mount" (if the tree just mounted) or "update" (if it re-rendered)
+  actualDuration, // time spent rendering the committed update
+  baseDuration, // estimated time to render the entire subtree without memoization
+  startTime, // when React began rendering this update
+  commitTime, // when React committed this update
+  interactions // the Set of interactions belonging to this update
+) {
+  // Aggregate or log render timings...
+}
+```
+
+#### Browser Profiler Extension
+
+[Read this article on the React DevTools Profiler extension](https://zhuanlan.zhihu.com/p/45204569)
+
+---
+
+### 8. Diffing Algorithm
+
+> Generic tree-comparison algorithms have a complexity on the order of O(n^3), where n is the number of elements in the tree.
+
+[For algorithmic details, see this survey paper](https://grfia.dlsi.ua.es/ml/algorithms/references/editsurvey_bille.pdf)
+
+> If React used that algorithm directly, displaying 1,000 elements would require on the order of one billion comparisons. That is far too expensive. Instead, React implements a heuristic O(n) algorithm based on two assumptions:
+
+1. Two elements of different types will produce different trees.
+
+2. The developer can hint at which child elements may be stable across different renders with a `key` prop.
+
+That is why `key` matters so much for performance when rendering lists in React.
+
+If you have studied tree algorithms, you know that once we can identify each child subtree by a `key` (acting as an identifier), we unlock massive performance gains.
+
+**Element comparison mainly falls into two cases:**
+
+**1. Elements of Different Types**
+
+Whenever the root elements have different types, React tears down the old tree and builds the new tree from scratch, destroying the previous component's state. For example, when diffing:
+
+```js
+<div>
+  <Counter />
+</div>
+
+<span>
+  <Counter />
+</span>
+```
+
+React will destroy the old `Counter` component and mount a brand new one.
+
+**2. DOM Elements of the Same Type**
+
+When comparing two React DOM elements of the same type, React keeps the same underlying DOM node and only updates the changed attributes. For example:
+
+```js
+<div className="before" title="stuff" />
+
+<div className="after" title="stuff" />
+```
+
+By comparing these two elements, React knows to modify only the `className` attribute on the underlying DOM node.
+
+React then recurses on the children.
+
+##### Keys (Classic Interview Question Explained)
+
+> By default, when recursing on the children of a DOM node, React just iterates over both lists of children at the same time and generates a mutation whenever there is a difference.
+
+```js
+<ul>
+  <li>first</li>
+  <li>second</li>
+</ul>
+########################################## Append => `<li>third</li>`
+<ul>
+  <li>first</li>
+  <li>second</li>
+  <li>third</li>
+</ul>
+```
+
+Appending an element at the end of a list has minimal overhead.
+
+However, inserting an element at the beginning of a list is a different story:
+
+```js
+<ul>
+  <li>first</li>
+  <li>second</li>
+</ul>
+########################################## Prepend => `<li>third</li>`
+<ul>
+  <li>top third</li>
+  <li>first</li>
+  <li>second</li>
+
+</ul>
+```
+
+With a naive index-by-index comparison, inserting at the beginning of the list hurts performance because every subsequent child looks mutated and gets rebuilt.
+
+To solve this, React supports a `key` attribute. When children have keys, React uses the key to match children in the original tree with children in the subsequent tree. Adding keys makes the previously inefficient insertion fast:
+
+```js
+<ul>
+  <li key="2015">Duke</li>
+  <li key="2016">Villanova</li>
+</ul>
+
+<ul>
+  <li key="2014">Connecticut</li>
+  <li key="2015">Duke</li>
+  <li key="2016">Villanova</li>
+</ul>
+```
+
+Now React knows that only the element with key `'2014'` is new, and the elements with keys `'2015'` and `'2016'` simply moved.
+
+---
+
+### 9. Render Props
+
+> The term "render prop" refers to a technique for sharing code between React components using a prop whose value is a function.
+
+P.S. I got tripped up by this terminology once and froze for a moment. It is actually simple: `Render Props` is not a special `Render` API, it is a design pattern.
+
+Key takeaway: any prop that is a function a component uses to know what to render is technically a "render prop."
+
+#### Example
+
+> A component with a render prop takes a function that returns a React element and calls it instead of implementing its own render logic.
+
+```js
+<DataProvider render={data => <h1>Hello {data.target}</h1>} />
+```
+
+Libraries that use render props include `React Router`, `Downshift`, and `Formik`.
+
+Let us walk through an example:
+
+```js
+// Component that consumes the injected mouse coordinates
+class Cat extends React.Component {
+  render() {
+    const mouse = this.props.mouse
+    return (
+      <img
+        src="/cat.jpg"
+        style={{ position: "absolute", left: mouse.x, top: mouse.y }}
+      />
+    )
+  }
+}
+// Component that encapsulates mouse tracking and accepts a render prop
+class Mouse extends React.Component {
+  constructor(props) {
+    super(props)
+    this.handleMouseMove = this.handleMouseMove.bind(this)
+    this.state = { x: 0, y: 0 }
+  }
+
+  handleMouseMove(event) {
+    this.setState({
+      x: event.clientX,
+      y: event.clientY,
+    })
+  }
+
+  render() {
+    return (
+      <div style={{ height: "100vh" }} onMouseMove={this.handleMouseMove}>
+        // Instead of static presentation in Mouse, use `render` to dynamically determine what to render
+        {this.props.render(this.state)}
+      </div>
+    )
+  }
+}
+
+// Flexibly reuse Mouse state across components
+class MouseTracker extends React.Component {
+  render() {
+    return (
+      <div>
+        <h1>Move the mouse around!</h1>
+        <Mouse render={mouse => <Cat mouse={mouse} />} />
+      </div>
+    )
+  }
+}
+```
+
+---
+
+### 10. JSX in Depth (Quick Checklist for Surprise Interview Questions)
+
+P.S. This section is straightforward, so I am listing the key rules without lengthy explanations.
+
+- JSX is simply syntactic sugar for `React.createElement(component, props, ...children)`
+
+```js
+<MyButton color="blue" shadowSize={2}>
+  Click Me
+</MyButton>
+```
+
+> compiles into:
+
+```js
+React.createElement(MyButton, { color: "blue", shadowSize: 2 }, "Click Me")
+```
+
+If there are no children, you can use the self-closing tag form:
+
+```js
+;<div className="sidebar" />
+// compiles into:
+React.createElement("div", { className: "sidebar" })
+```
+
+- `React` must be in scope (in classic JSX transform)
+
+```js
+// Even though React and CustomButton are not directly referenced as variables, both must be imported:
+import React from "react"
+import CustomButton from "./CustomButton"
+function WarningButton() {
+  // return React.createElement(CustomButton, {color: 'red'}, null);
+  return <CustomButton color="red" />
+}
+```
+
+- Using dot notation for JSX types
+
+```js
+import React from "react"
+const MyComponents = {
+  DatePicker: function DatePicker(props) {
+    return <div>Imagine a {props.color} datepicker here.</div>
+  },
+}
+function BlueDatePicker() {
+  return <MyComponents.DatePicker color="blue" />
+}
+```
+
+- User-defined components must be capitalized
+  > Basic rule, no extra explanation needed.
+
+* JavaScript expressions as props
+
+```js
+<MyComponent foo={1 + 2 + 3 + 4} />
+```
+
+- `if` statements and `for` loops are not JavaScript expressions, so they cannot be used directly inside JSX
+  > Put conditional logic and loops outside JSX instead.
+
+```js
+function NumberDescriber(props) {
+  let description
+  if (props.number % 2 == 0) {
+    description = <strong>even</strong>
+  } else {
+    description = <i>odd</i>
+  }
+  return (
+    <div>
+      {props.number} is an {description} number
+    </div>
+  )
+}
+```
+
+- String literals
+
+```js
+// You can pass a string literal as a prop. These two JSX expressions are equivalent:
+<MyComponent message="hello world" />
+<MyComponent message={'hello world'} />
+```
+
+- Props default to `true`
+
+```js
+// If you pass no value for a prop, it defaults to true. These two JSX expressions are equivalent:
+<MyTextBox autocomplete />
+<MyTextBox autocomplete={true} />
+```
+
+- Spread attributes
+
+```js
+// If you already have props as an object, you can pass the whole object using the spread operator `...`. These two components are equivalent:
+function App1() {
+  return <Greeting firstName="Ben" lastName="Hector" />
+}
+function App2() {
+  const props = { firstName: "Ben", lastName: "Hector" }
+  return <Greeting {...props} />
+}
+// You can also pick specific props your component consumes while passing all remaining props down.
+const Button = props => {
+  const { kind, ...other } = props
+  const className = kind === "primary" ? "PrimaryButton" : "SecondaryButton"
+  return <button className={className} {...other} />
+}
+const App = () => {
+  return (
+    <div>
+      <Button kind="primary" onClick={() => console.log("clicked!")}>
+        Hello World!
+      </Button>
+    </div>
+  )
+}
+```
+
+- Booleans, `null`, and `undefined` are ignored during rendering

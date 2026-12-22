@@ -1,0 +1,50 @@
+---
+title: Sitemap Setup and Search Engine Submission
+date: '2021-02-21'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Quick notes on what an XML sitemap is, how to generate sitemap.xml in Gatsby with gatsby-plugin-sitemap, and where to submit it to Baidu and Google Search Console.
+authors:
+  - default
+---
+
+# sitemap
+
+> A Sitemap makes it easy for site owners to inform [search engines](https://baike.baidu.com/item/搜索引擎/104812) about pages on their site that are available for crawling.
+>
+> In its simplest form, a Sitemap is an [XML](https://baike.baidu.com/item/XML) file listing a site's URLs along with additional [metadata](https://baike.baidu.com/item/数据/33305) about each URL (when it was last updated, how often it changes, and its relative priority within the site), allowing search engines to crawl the site more intelligently.
+
+### Submit to Baidu
+
+[Baidu Search Resource Platform](https://ziyuan.baidu.com/linksubmit/index)
+
+### Submit to Google
+
+[Google Search Console](https://search.google.com/search-console)
+
+### `sitemap.xml`
+
+- Generating it in `gatsby`:
+
+- 1. Install the sitemap plugin: `npm install gatsby-plugin-sitemap`
+
+  2. Add it to your config:
+
+     ```js
+     // In your gatsby-config.js
+     siteMetadata: {
+       siteUrl: `https://www.example.com`,
+     },
+     plugins: [`gatsby-plugin-sitemap`]
+     ```
+
+- Running a build generates `sitemap.xml` inside your `public/` directory.
+
+- Submit that URL to both Baidu and Google.
+
+> For other stacks, you can generate a sitemap using an online crawler or a route-based generator and submit it the same way.

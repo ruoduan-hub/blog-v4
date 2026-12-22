@@ -1,0 +1,312 @@
+---
+title: 'LeetCode: Mastering Data Structures in 3 Weeks - Arrays (Part 1)'
+date: '2021-08-01'
+lang: en
+tags:
+  - Notes
+categories:
+  - 'LeetCode: 3-Week Data Structures'
+draft: false
+summary: >-
+  TypeScript solutions and walkthroughs for Days 1 and 2 of the LeetCode 3-Week Data Structures study plan, covering Contains Duplicate, Maximum Subarray, Two Sum, and Merge Sorted Array.
+authors:
+  - default
+---
+
+> > All problems in this post come from [LeetCode](https://leetcode-cn.com/)
+> >
+> > Implemented in `TypeScript`
+> >
+> > Collected in the series [3 Weeks to Master Data Structures - LeetCode](https://juejin.cn/column/6987569745008525343)
+> >
+> > All code and step-by-step notes are hosted in this [GitHub Repository](https://github.com/ruoduan-hub/algorithm_py)
+>
+>
+> ## Day 1
+>
+> ### 1. **Contains Duplicate**
+>
+> > Given an integer array `nums`, return `true` if any value appears at least twice in the array, and return `false` if every element is distinct.
+>
+> Examples:
+>
+> ```js
+> Example 1:
+>
+> Input: [1,2,3,1]
+> Output: true
+> Example 2:
+>
+> Input: [1,2,3,4]
+> Output: false
+> Example 3:
+>
+> Input: [1,1,1,3,3,4,3,2,4,2]
+> Output: true
+>
+> ```
+>
+> #### Approach 1: Set
+>
+> > Solve it cleanly using a `Set`.
+>
+> ```typescript
+> function containsDuplicate(nums: number[]): boolean {
+>     const setNums: Array<any> = [...new Set(nums)]
+>     return setNums.length !== nums.length
+> };
+> ```
+>
+> #### Approach 2: Trimmed Brute Force
+>
+> ```typescript
+> function containsDuplicate(nums: number[]): boolean {
+>     let newArr: Array<any> = [...nums]
+>     let res: boolean = false
+>     for(let i = 0; i < nums.length; i++){
+>         const item: any = newArr.splice(0, 1)[0]
+>         res = newArr.includes(item)
+>         if(res)break
+>     }
+>     return res
+> };
+>
+> ```
+>
+>
+> ### 2. Maximum Subarray
+>
+> > Given an integer array `nums`, find the contiguous subarray (containing at least one number) which has the largest sum and return its sum.
+>
+> ```
+> Example 1:
+>
+> Input: nums = [-2,1,-3,4,-1,2,1,-5,4]
+> Output: 6
+> Explanation: The contiguous subarray [4,-1,2,1] has the largest sum = 6.
+> Example 2:
+>
+> Input: nums = [1]
+> Output: 1
+> Example 3:
+>
+> Input: nums = [0]
+> Output: 0
+> Example 4:
+>
+> Input: nums = [-1]
+> Output: -1
+> Example 5:
+>
+> Input: nums = [-100000]
+> Output: -100000
+>
+> ```
+>
+> #### Approach 1: Dynamic Programming
+>
+> ```typescript
+> function maxSubArray(nums: number[]): number {
+>     let sum = 0;
+>     let ans = nums[0]
+>     for(const num of nums) {
+>         if(sum > 0) {
+>             sum += num
+>         } else {
+>             sum = num
+>         }
+>         ans = Math.max(ans, sum)
+>
+>     }
+>     return ans
+> };
+> ```
+>
+> ---
+>
+>
+> ## DAY 2
+>
+>
+> ### 1. Two Sum
+>
+> ```js
+> Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.
+>
+> You may assume that each input would have exactly one solution, and you may not use the same element twice.
+>
+> You can return the answer in any order.
+>
+>
+>
+> Example 1:
+>
+> Input: nums = [2,7,11,15], target = 9
+> Output: [0,1]
+> Explanation: Because nums[0] + nums[1] == 9, we return [0, 1].
+> Example 2:
+>
+> Input: nums = [3,2,4], target = 6
+> Output: [1,2]
+> Example 3:
+>
+> Input: nums = [3,3], target = 6
+> Output: [0,1]
+>
+> ```
+>
+> #### Approach 1: Brute Force
+>
+> > Direct brute force using two nested `for` loops.
+>
+> ```typescript
+>   function twoSum(nums: number[], target: number): number[] {
+>       for (let i = 0; i < nums.length - 1; i++) {
+>           for (let j = i + 1; j < nums.length; j++) {
+>               if (target === nums[j] + nums[i]) {
+>                   return [i, j];
+>               }
+>           }
+>       }
+>   }
+> ```
+>
+>
+> #### Approach 2: Hash Map Lookup
+>
+> > 1. Build a hash map storing `value` to `index`.
+> > 2. Scan the array once; check if `target - currentValue` exists in the map via `.has`, and return both indices when found.
+>
+>
+>  ```typescript
+>
+>  function twoSum(nums: number[], target: number): number[] {
+>     let map = new Map<number, number>()
+>     for (let i = 0; i < nums.length; i++) {
+>        if(map.has(target - nums[i])){
+>            // Return the stored index from the hash map and the current index
+>            return [map.get(target - nums[i]), i];
+>        } else {
+>            // Store value as key and index as value
+>            map.set(nums[i], i);
+>        }
+>     }
+>     return []
+> }
+>
+>  ```
+>
+>
+> ### 2. Merge Sorted Array
+>
+> > You are given two sorted integer arrays `nums1` and `nums2`. Merge `nums2` into `nums1` so that `nums1` becomes a single sorted array.
+> >
+> > The number of initialized elements in `nums1` and `nums2` are `m` and `n` respectively. Assume `nums1` has a total length of `m + n`, with enough space at the end to hold the elements from `nums2`.
+> >
+> >
+> >
+> > Example 1:
+> >
+> > Input: nums1 = [1,2,3,0,0,0], m = 3, nums2 = [2,5,6], n = 3
+> > Output: [1,2,2,3,5,6]
+> > Example 2:
+> >
+> > Input: nums1 = [1], m = 1, nums2 = [], n = 0
+> > Output: [1]
+>
+>
+>
+> #### Approach 1: Merge and Sort
+>
+> > Use built-in array methods directly.
+>
+> ```typescript
+> function merge(nums1: number[], m: number, nums2: number[], n: number): void {
+>     nums1.splice(m, nums1.length - m, ...nums2);
+>     nums1.sort((a, b) => a - b);
+> };
+> ```
+>
+>
+> #### Approach 2: Two Pointers
+>
+> > Every step of the two-pointer walkthrough is annotated directly in the code below.
+> >
+> > Pair it with the official diagram for clarity:
+>
+> ![Two Pointers](https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/4621acf7ec08468995683011c2168292~tplv-k3u1fbpfcp-zoom-1.image)
+>
+>
+> ```typescript
+> /**
+>  Do not return anything, modify nums1 in-place instead.
+>  */
+> function merge(nums1: number[], m: number, nums2: number[], n: number): void {
+>    // Define two pointers starting at 0 to traverse nums1 and nums2
+>    let p1 = 0, p2 = 0;
+>    // Auxiliary array to store sorted values
+>     const sorted = new Array(m + n).fill(0);
+>     // Current value selected in this iteration
+>     var cur: number;
+>
+>     // Traverse both arrays
+>     while (p1 < m || p2 < n) {
+>         if (p1 === m) {
+>             cur = nums2[p2++];
+>         } else if (p2 === n) {
+>             cur = nums1[p1++];
+>         } else if (nums1[p1] < nums2[p2]) {
+>             cur = nums1[p1++];
+>         } else {
+>             cur = nums2[p2++];
+>         }
+>
+>         sorted[p1 + p2 - 1] = cur;
+>     }
+>     for (let i = 0; i != m + n; ++i) {
+>         nums1[i] = sorted[i];
+>     }
+> };
+> ```
+>
+>
+> #### Approach 3: Reverse Two Pointers
+>
+>
+> > A space-optimized version of Approach 2 that saves the extra buffer. Since `nums1.length = m + n` and the trailing slots are empty, the unread elements of `nums1` and the write cursor never collide when filling `nums1` from the back.
+>
+> ```typescript
+> /**
+>  Do not return anything, modify nums1 in-place instead.
+>  */
+> function merge(nums1: number[], m: number, nums2: number[], n: number): void {
+>     // Start pointers from the end
+>     let p1 = m - 1
+>     let p2 = n - 1
+>     // Write cursor at the tail
+>     let tail = m + n - 1;
+>     // Current value selected in this iteration
+>     let cur: number;
+>
+>     while (p1 >= 0 || p2 >= 0) {
+>         if (p1 === -1) {
+>             cur = nums2[p2--];
+>         } else if (p2 === -1) {
+>             cur = nums1[p1--];
+>         } else if (nums1[p1] > nums2[p2]) {
+>             cur = nums1[p1--];
+>         } else {
+>             cur = nums2[p2--];
+>         }
+>         nums1[tail--] = cur;
+>     }
+> };
+>
+> ```
+>
+> ---
+>
+>
+> - Closing note
+>
+> > Ongoing series: [3 Weeks to Master Data Structures - LeetCode](https://juejin.cn/column/6987569745008525343 "https://juejin.cn/column/6987569745008525343")

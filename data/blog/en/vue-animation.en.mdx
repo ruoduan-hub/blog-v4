@@ -1,0 +1,206 @@
+---
+title: Vue Animations Quick Reference
+date: '2019-02-02'
+lang: en
+tags:
+  - VUE
+categories:
+  - Vue
+draft: false
+summary: >-
+  A concise reference note covering four ways to build animations in Vue: CSS transition classes, third-party libraries like animate.css, JavaScript lifecycle hooks, and list transitions with transition-group and v-move.
+authors:
+  - default
+---
+
+- Why add animations?
+  - Just because you need them, no explanation required.
+  - Keeping a quick, easy-to-find reference here.
+
+## 1. Transition Class Animations
+
+### 1. HTML Structure
+
+```js
+<div id="app">
+    <input type="button" value="Animate" @click="myAnimate">
+    <!-- Wrap the element to animate inside a transition component -->
+    <transition name="fade">
+      <div v-show="isshow">Animated block</div>
+    </transition>
+  </div>
+```
+
+### 2. Vue Instance (VM)
+
+```js
+// Create the Vue instance (ViewModel)
+var vm = new Vue({
+  el: "#app",
+  data: {
+    isshow: false,
+  },
+  methods: {
+    myAnimate() {
+      this.isshow = !this.isshow
+    },
+  },
+})
+```
+
+### 3. Define the Two Pairs of Transition Classes
+
+```css
+/* Define enter and leave transition states */
+/* Start state of enter transition and end state of leave transition */
+.v-enter,
+.v-leave-to {
+  transform: translateX(100px);
+  opacity: 0;
+}
+
+.v-enter-active,
+.v-leave-active {
+  transition: all 0.8s ease;
+}
+```
+
+---
+
+## 2. Animations with Third-Party CSS Libraries
+
+### 1. Import the Stylesheet
+
+```js
+<link rel="stylesheet" type="text/css" href="./lib/animate.css">
+```
+
+### 2. Configure `transition` and Its Attributes
+
+```html
+<div id="app">
+  <input type="button" value="toggle" @click="flag=!flag" />
+  <!-- Requirement: click once to show h3, click again to hide h3 -->
+  <transition
+    enter-active-class="bounceInRight"
+    leave-active-class="fadeOut"
+    :duration="{enter: 500, leave: 400}"
+  >
+    <!-- Use :duration="{ enter: 200, leave: 400 }" to set enter and leave durations separately -->
+    <h3 v-if="flag" class="animated">This is an H3</h3>
+  </transition>
+</div>
+```
+
+## 3. JavaScript Hook Animations
+
+### 1. Declare the `transition` Component and Three Lifecycle Hooks
+
+```html
+<div id="app">
+  <input type="button" value="Toggle Animation" @click="isshow = !isshow" />
+  <transition
+    @before-enter="beforeEnter"
+    @enter="enter"
+    @after-enter="afterEnter"
+  >
+    <div v-if="isshow" class="show">OK</div>
+  </transition>
+</div>
+```
+
+### 2. Define the Three Hook Methods
+
+```js
+methods: {
+        beforeEnter(el) { // Callback before enter animation starts
+          el.style.transform = 'translateX(500px)';
+        },
+        enter(el, done) { // Callback during enter animation
+          el.offsetWidth;
+          el.style.transform = 'translateX(0px)';
+          done();
+        },
+        afterEnter(el) { // Callback after enter animation finishes
+          this.isshow = !this.isshow;
+        }
+      }
+```
+
+### 3. Define Transition Duration and Styles
+
+```js
+.show{
+      transition: all 0.4s ease;
+    }
+```
+
+## 4. List Animations
+
+### 1. Define Transition Styles
+
+```css
+<style>
+    .list-enter,
+    .list-leave-to {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    .list-enter-active,
+    .list-leave-active {
+      transition: all 0.3s ease;
+    }
+</style>
+```
+
+### 2. Wrap the `v-for` List Inside `transition-group`
+
+```html
+<div id="app">
+  <input type="text" v-model="txt" @keyup.enter="add" />
+
+  <transition-group tag="ul" name="list">
+    <li v-for="(item, i) in list" :key="i">{{item}}</li>
+  </transition-group>
+</div>
+```
+
+### 3. Define the Vue Instance
+
+```js
+// Create the Vue instance (ViewModel)
+var vm = new Vue({
+  el: "#app",
+  data: {
+    txt: "",
+    list: [1, 2, 3, 4],
+  },
+  methods: {
+    add() {
+      this.list.push(this.txt)
+      this.txt = ""
+    },
+  },
+})
+```
+
+## List Move Transitions
+
+The `<transition-group>` component has one extra superpower: beyond entering and leaving animations, **it can smoothly animate position changes**. All you need is the `v-move` class, **which is applied while items change position**.
+
+- Combining `v-move` with `v-leave-active` makes list reordering and removals much smoother:
+
+```js
+.v-move{
+  transition: all 0.8s ease;
+}
+.v-leave-active{
+  position: absolute;
+}
+```
+
+## Wrapping Up
+
+- Animations come in handy in plenty of places: component switching, user interactions, DOM updates, and more.
+- Experiment with them and apply them where they fit.

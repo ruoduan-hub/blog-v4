@@ -1,0 +1,168 @@
+---
+title: 'Why a Working Demo Is Not Research: The Computing Research Lifecycle and a Six-Element Study Design Guide'
+date: '2026-07-02'
+lang: en
+tags:
+  - Research-Methods
+  - Academic-Writing
+  - Experimental-Design
+categories:
+  - Research Methods
+draft: false
+images:
+  - /static/images/blog/ai-rm-research-cycle.png
+summary: >-
+  Breaks down the core shift from engineering prototypes to rigorous computing research: distinguishes building a system from validating a falsifiable claim, maps the 4-step inquiry chain, 7-stage iterative research lifecycle, 5 RQ quality gates, Design Science Research (DSR), and a 6-element study design blueprint with a YAML pre-flight template and 4 trustworthiness dimensions.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **A working demo does not equal completed research**: Engineering delivers a functioning system under specific requirements, whereas research tests a falsifiable claim against an explicit Research Question (RQ) using fair baselines and unseen data.
+> - **Research is a nonlinear iterative loop**: From problem framing to reporting, the journey spans 7 core stages, with literature comparison and ethical reflection running continuously rather than as one-off pre-work paperwork.
+> - **Methodology is not the same as Methods**: Methodology explains *why* a given line of evidence is warranted, while methods are the concrete instruments (statistical tests, interviews, or design-science prototypes) used to execute it.
+> - **A six-element study plan locks failure boundaries up front**: Writing down question, evidence, procedure, analysis, quality gates, and ethical guardrails before writing the first training script prevents over 80% of downstream rework.
+
+When I first transitioned from pure software engineering into AI research and experimental reproduction, I fell into a classic trap. I spent two weeks building a mobile vision recognition prototype that hit nearly 95% accuracy on a few hundred test photos I shot myself, wrote up a long architecture doc, and felt confident I had done solid "research." When I showed it to an experienced colleague, they asked just three questions: What is your comparison baseline? How much does accuracy drop on unseen lighting and devices? And if your added module turns out to produce zero gain, where is your decision threshold written down?
+
+Those three questions made the divide unmistakable: **between "I can build it" and "I can rigorously test a scientific claim about it" lies an entire research methodology.** This note distills the computing research lifecycle, RQ quality gates, paradigm selection, and a six-element study design blueprint into a practical pre-flight checklist.
+
+## Why "Building a System" Does Not Equal "Doing Research"
+
+**The core output of computing engineering is working software meeting business requirements; the core output of computing research is rigorously validated, transferable, falsifiable new knowledge.** In her classic ICSE guide, Mary Shaw (2003) observed that the top reason computing and software engineering papers get rejected is not broken code, but authors mistaking an "engineering implementation log" for a "research contribution," lacking both a well-defined research question and peer-verifiable validation evidence.
+
+Placing engineering development and research inquiry side by side makes the contrast immediate:
+
+- **Different validation targets**: Engineering tests verify whether code satisfies specs (unit tests, load tests, SLA latency); research tests whether a hypothesis or design mechanism holds on unseen distributions against fair baselines while isolating confounding variables.
+- **Different stances on negative results**: A failed product launch means rework or rollback; in research, a rigorously designed experiment with fair baselines showing that a complex architecture does not beat a simple baseline under controlled compute is a valuable negative finding.
+- **Different evidence granularity**: Engineering postmortems often track global averages and uptime; research conclusions require subgroup error breakdowns, uncertainty intervals, and honest boundary statements detailing where conclusions break down.
+
+Once you see this divide, the universal four-step inquiry chain underlying all research becomes clear: **Problem (where is the real uncertainty?) -> Question (what exactly are we answering?) -> Evidence (what data and experiments can answer it?) -> Interpretation (within what boundaries do these results hold?)**. Any project that skips Problem and Evidence to jump straight into hyperparameter tuning is merely using compute to mask design flaws.
+
+![Conceptual illustration of computing research thinking and engineering verification loop](/static/images/blog/ai-rm-research-cycle.png)
+
+## The 7-Stage Computing Research Lifecycle and Iterative Loop
+
+**Real computing research is never a neat linear waterfall; it is an iterative loop cycling back across 7 core stages, with literature engagement and ethical review acting as continuous guardrails throughout.** Justin Zobel (2014) warns in the third edition of *Writing for Computer Science* that treating literature review as a one-time pre-proposal chore causes researchers to stumble over unexpected experimental anomalies that prior work already explained years earlier.
+
+Based on my work in systems design and empirical evaluation, the complete 7-stage research journey breaks down as follows:
+
+![Seven-stage iterative computing research journey with continuous literature and ethics rails](/static/images/blog/svg-rm-01-research-journey.svg)
+
+As illustrated above, the lifecycle consists of seven core stages flanked by two continuous tracks:
+
+1. **Problem**: Distill a genuine unknown from practical pain points or conflicting literature, separating "engineering lacks a tool" from "the field lacks verified knowledge."
+2. **Literature**: Systematically map the capabilities and failure modes of existing approaches to pinpoint an evidence-backed research gap rather than working in isolation.
+3. **Question**: Compress broad ambitions into 1 to 3 sharply bounded, measurable Research Questions (RQs), adding falsifiable quantitative hypotheses where appropriate.
+4. **Design**: Lock down the methodology, sampling unit, dataset split protocol, baselines, primary metrics, and statistical tests.
+5. **Collect / Build**: Gather and clean data according to protocol, or iteratively develop a prototype artifact under design-science rigor, maintaining auditable logs throughout.
+6. **Analyse**: Execute pre-analysis data audits, main and ablation comparisons, error slicing, and uncertainty quantification while guarding strictly against data leakage and over-interpretation.
+7. **Report**: Present the question, method, reproducibility details, positive/negative evidence, and limitations in a peer-auditable structure.
+
+The backward arrows in the diagram are crucial: when Stage 6 analysis reveals that your model collapses on low-light or poor-network slices, the scientific response is never quietly deleting those samples, but looping back to Stage 2 to inspect domain-shift literature or back to Stage 4 to refine stratified sampling and experimental design.
+
+## How to Judge Whether a Research Question (RQ) Passes: 5 Quality Gates
+
+**A weak research question renders all downstream coding and experiments pointless; a passing RQ must clear five hard gates: Clear, Focused, Answerable, Relevant, and Ethical.** When tightening my own project scopes, early drafts often read like marketing slogans, such as "How can AI comprehensively improve agriculture or software engineering efficiency?" Such questions define neither evaluation criteria nor operational boundaries, making falsifiable experimentation impossible.
+
+Run every draft RQ through these five gates to turn vague ideas into executable research questions:
+
+| Gate | Core Test | Failing Example | Passing Rewrite |
+| :--- | :--- | :--- | :--- |
+| **Clear** | Are terms unambiguous so every reader interprets them identically? | "Improve deep model field performance" | "Compare Macro-F1 and recall of Model A vs. Model B on uncontrolled low-light mobile photos" |
+| **Focused** | Is the scope narrow enough to complete within available time and compute? | "Solve visual recognition generalization" | "Measure cluster-level generalization drop across 240 held-out images from 6 unseen capture sites" |
+| **Answerable** | Can accessible data and clear metrics provide an empirical answer? | "Do developers truly enjoy AI code review?" | "Does adding context RAG change PR review suggestion acceptance rate and mean turnaround time?" |
+| **Relevant** | Does answering it close a literature gap or resolve a real engineering trade-off? | Re-comparing two obsolete ten-year-old baselines | Map the accuracy-latency Pareto frontier of quantized lightweight models on offline edge devices |
+| **Ethical** | Are data consent, anonymization, and misprediction harms controlled? | Scraping unauthorized private medical or user location logs | Collect de-identified feedback under informed consent with mandatory human review fallback |
+
+This also answers a common question: **Does every study require formal statistical hypotheses?** No. If your central claim is a quantitative comparison (e.g., "On unseen holdout sites, Model B with domain adaptation achieves higher target-class recall than baseline Model A"), locking down null $H_0$ and alternative $H_1$ up front prevents post-hoc storytelling. If your study is exploratory qualitative work (e.g., "Under what conditions do on-call engineers reject alert-system recommendations?"), forcing rigid quantitative hypotheses too early can blind you to unexpected insights.
+
+## Methodology vs. Methods: Four Research Paradigms and Design Science (DSR)
+
+**Methodology is the underlying rationale justifying your epistemic path and evidence standards; Methods are the concrete instruments used to execute it (surveys, interviews, cross-validation, ANOVA).** Many technical write-ups conflate the two, filling a "Methodology" section with "I used Python, PyTorch, and Scikit-learn." That lists tools without ever explaining why the experimental logic supports the claim.
+
+Computing and AI projects typically map onto four overlapping research archetypes:
+
+1. **Exploratory**: Probes poorly understood phenomena to discover variables, surface pain points, and generate testable hypotheses (e.g., studying how teams misuse a new AI coding assistant).
+2. **Descriptive**: Systematically characterizes distributions and baselines of a system, dataset, or population (e.g., auditing label noise and long-tail skew across public benchmarks).
+3. **Experimental**: Manipulates independent variables with control groups and randomized/stratified splits to test causal effects of algorithms or interventions on target metrics.
+4. **Applied / Design Science Research (DSR)**: Often the best fit for computing systems, algorithmic frameworks, and interactive tools. Alan R. Hevner et al. (2004) established 7 DSR guidelines in *MIS Quarterly*, binding the creation of innovative artifacts (models, methods, prototypes) tightly to rigorous utility evaluation. Ken Peffers et al. (2007) operationalized this in *Journal of Management Information Systems* as the 6-step DSRM process: **Problem Identification & Motivation -> Define Solution Objectives -> Design & Development -> Demonstration -> Evaluation -> Communication**.
+
+The three empirical method families (quantitative, qualitative, and mixed methods) serve these paradigms as execution tools. Keep one rule firm when choosing methods: never force a human-trust adoption question into pure numeric scores simply because you prefer writing Python, and never staple unrelated benchmark tables and casual interview quotes together just to call a study "mixed methods." I will unpack quantitative, qualitative, and mixed-method trade-offs in depth in the second note of this series.
+
+## The Six-Element Study Design Blueprint (with YAML Pre-Flight Template)
+
+**Before spinning up GPUs or sending out a single survey, compressing your study into a written six-element plan (Question, Evidence, Procedure, Analysis, Quality, Ethics) is the cheapest anti-rework insurance available.** Whether for an independent technical investigation or a graduate thesis proposal, every solid blueprint fills all six slots:
+
+| Plan Element | Questions It Must Answer Explicitly | Common Shortcuts to Avoid |
+| :--- | :--- | :--- |
+| **1. Question** | Exact RQs, In/Out-of-Scope boundaries, and optional hypotheses | Overly broad scope; moving goalposts mid-experiment |
+| **2. Evidence** | Required data, comparison baselines, and quantitative success/failure criteria | Comparing only to a dummy baseline, or cherry-picking metrics post-hoc |
+| **3. Procedure** | Sampling units, train/test isolation, and artifact iteration/demo protocol | Ignoring clustered leakage by randomly splitting records from the same entity |
+| **4. Analysis** | Descriptive stats, inferential tests, ablations, or qualitative codebook | Reporting only a single-seed global accuracy average |
+| **5. Quality** | Safeguards for validity, reliability, and full code/environment reproducibility | Leaving random seeds unfixed; omitting cleaning and drop logs |
+| **6. Ethics** | Informed consent, de-identification, error cost assessment, and GenAI boundaries | Scraping first and asking later; pasting sensitive data into public cloud LLMs |
+
+Whenever I initialize a new research repository, I place a version-controlled `study_design_plan.yaml` at the repo root so every scope change leaves an auditable Git commit trail:
+
+```yaml
+# study_design_plan.yaml
+# Six-element structured pre-flight blueprint before coding or experiments
+project_id: "rm-01-edge-vision-study"
+research_type: "Design Science Research (DSRM) + Empirical Controlled Evaluation"
+
+elements:
+  question:
+    rq_primary: "On uncontrolled mobile images from unseen capture sites, does lightweight Model B with illumination-invariant feature augmentation improve Macro-F1 over baseline Model A without reducing recall on poor-network slices?"
+    hypothesis_h0: "On the unseen-site holdout set, Model B and Model A exhibit no significant difference in paired prediction error rate or target-class recall."
+    out_of_scope:
+      - "Excludes multimodal sensor fusion"
+      - "Does not claim autonomous execution replacing human experts"
+
+  evidence:
+    baselines:
+      - "DummyClassifier (most_frequent lower bound)"
+      - "Standard MobileNetV3 Baseline Model A (equal tuning budget)"
+    primary_metrics: ["Macro-F1", "Target-Class Recall", "Subgroup Recall (Harsh vs Clean)"]
+
+  procedure:
+    split_strategy: "Group-level Holdout (whole-site holdout by site_id: 6 dev sites / 6 unseen test sites)"
+    leakage_guards:
+      - "Fit all normalization and augmentation parameters strictly within training sites"
+      - "Audit perceptual image hashes across splits to block multi-angle same-object leakage"
+
+  analysis:
+    statistical_tests:
+      - "Paired sample difference: Exact McNemar test (sample-level reference only)"
+      - "Cluster-level uncertainty: Cluster Bootstrap by site_id (10,000 resamples)"
+    subgroup_audit: "Mandatory stratified reporting across lighting conditions and network/capture quality"
+
+  quality_trustworthiness:
+    validity: "External site holdout protects external validity; multi-metric error analysis protects construct validity"
+    reliability: "Fix random seeds [42, 1024, 2026] and report variance"
+    reproducibility: "Pin requirements.txt, raw dataset SHA256 hashes, and preprocessing audit scripts"
+
+  ethics_and_genai:
+    privacy: "Strip GPS coordinates and device serial numbers from image EXIF prior to ingestion"
+    deployment_frame: "Positioned as decision support with uncertainty abstention; no unreviewed auto-execution"
+    genai_policy: "Permitted only for grammar editing and plotting boilerplate; all citations and numbers verified firsthand and disclosed transparently"
+```
+
+## Holding the Four Pillars of Trustworthiness and Generative AI Boundaries
+
+**Whether peers trust a study depends on four pillars standing simultaneously: Validity, Reliability, Reproducibility, and Ethical Care. Letting any single pillar fail undermines the entire conclusion.** In engineering terms, each maps to concrete checks:
+
+1. **Validity**: Are you actually measuring the capability you claim to evaluate? Internal validity rules out leakage and confounders; external validity ensures generalization beyond the training environment; construct validity aligns metrics with real domain goals.
+2. **Reliability**: If the same measurement is repeated (or executed by a second independent annotator), do results stay stable? If changing a random seed swings F1 between 0.65 and 0.85, reliability is broken.
+3. **Reproducibility**: Can another researcher take your code, locked environment, and public data and regenerate consistent tables and figures independently? Stopping at "it ran on my machine" drives the reproducibility crisis.
+4. **Ethical Care**: Does the study respect informed consent, protect sensitive metadata, and honestly evaluate asymmetric error harms on vulnerable groups?
+
+Finally, now that generative AI is part of daily development, enforce four baseline rules from day one: **Verify** (never trust any paper citation or statistic emitted by a model without primary-source verification), **Keep Records** (log key prompts and design decisions), **Protect Data** (never paste un-anonymized participant data or restricted logs into public cloud LLMs), and **Disclose** (transparently state where AI provided substantive assistance according to venue standards). Building these four habits into your workflow lets you harness AI speed without eroding scientific or engineering credibility.
+
+## References
+
+1. Shaw, M. (2003). Writing Good Software Engineering Research Papers. In *Proceedings of the 25th International Conference on Software Engineering (ICSE 2003)*, 726-736. https://doi.org/10.1109/ICSE.2003.1201262
+2. Hevner, A. R., March, S. T., Park, J., & Ram, S. (2004). Design Science in Information Systems Research. *MIS Quarterly*, 28(1), 75-106. https://doi.org/10.2307/25148625
+3. Peffers, K., Tuunanen, T., Rothenberger, M. A., & Chatterjee, S. (2007). A Design Science Research Methodology for Information Systems Research. *Journal of Management Information Systems*, 24(3), 45-77. https://doi.org/10.2753/MIS0742-1222240302
+4. Zobel, J. (2014). *Writing for Computer Science* (3rd ed.). Springer. https://doi.org/10.1007/978-1-4471-6639-9
+5. Creswell, J. W., & Creswell, J. D. (2018). *Research Design: Qualitative, Quantitative, and Mixed Methods Approaches* (5th ed.). SAGE Publications. https://us.sagepub.com/en-us/nam/research-design/book255675

@@ -1,0 +1,180 @@
+---
+title: 'Data Science Lifecycle and Scientific Thinking: Confirmatory vs. Exploratory Analysis and Variable-to-Method Mapping'
+date: '2026-07-18'
+lang: en
+tags:
+  - Data-Science
+  - R
+  - Tidyverse
+categories:
+  - Data Science
+draft: false
+images:
+  - /static/images/blog/ai-ds-tidy-workflow.png
+summary: >-
+  Tracing the value progression from Data to Information to Insight, this guide breaks down the non-linear iterative data science lifecycle, the scientific boundary between confirmatory and exploratory analysis, four research question archetypes, strict variable-to-method mapping, dirty-data anti-pattern audits, and modern R engineering with the native pipe, tibble, and purrr.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - Raw data never creates decision value on its own. Actionable conclusions must climb three levels (`Data -> Information -> Insight`): raw observations are merely raw material, statistical summaries turn them into structured information, and combining those summaries with domain mechanisms and operational constraints yields actionable insight.
+> - A data science workflow is never a one-way waterfall. Visualization or modeling frequently exposes physically impossible values or sentinel codes missed during early cleaning, forcing loops back upstream; how cheaply you can iterate determines your analytical ceiling.
+> - The sharpest scientific watershed in data analysis is the strict separation between **Confirmatory Analysis** and **Exploratory Analysis**: the former locks hypotheses before inspecting test data, while the latter generates hypotheses from data. Running significance tests on the same data that inspired a discovery inflates false-positive rates dramatically.
+> - Variable types rigidly constrain which summary statistics and plots are valid downstream. Pairing modern R's native pipe `|>`, `tibble`, and `purrr` functional helpers catches sentinel values, `NA`-vs.-`0` confusion, and type drift right at ingestion.
+
+When I first started running data analysis projects independently, I repeatedly fell into the same trap: receive a CSV, barely check field definitions or measurement scales, and rush straight into fitting a regression or tree model. The validation scores looked respectable until a domain expert pointed out in the review, "You included the missing-value sentinel `999999999` as real high-income earners in your mean." Stepping on a few rakes like that taught me that data science rests not on how fast you invoke modeling libraries, but on a disciplined scientific framework, clear variable-type boundaries, and an engineering workflow built to rewind cleanly. This note organizes the data science lifecycle, the boundary between confirmatory and exploratory analysis, strict variable-to-method mapping, and modern R / Tidyverse engineering habits.
+
+## Why Raw Data Does Not Equal Insight: The Three-Tier Jump from Data to Insight
+
+Many people equate data science with writing code to spit out charts, yet the costliest waste in analytics is burning compute on intermediate summaries that inform no decision. Through the lens of information theory and decision science, data creates value only by crossing three tiers, **Data (raw observations) -> Information (structured metrics) -> Insight (domain-grounded action)**, and skipping a tier distorts conclusions.
+
+1. **Data (Raw Observations)**: Isolated facts and uncontextualized log entries, such as a weather station row `station_id = "S04", temp_c = 38.4, rainfall_mm = 0`. Looking at that single row, you cannot tell whether 38.4 degrees Celsius is unusual for the season, nor whether 0 mm rainfall means dry skies or a disconnected gauge.
+2. **Information (Structured Information)**: Aggregating, grouping, aligning time windows, or computing ratios compresses raw observations into comparable indicators, such as "Station S04's July mean high temperature ran 3.2 degrees Celsius above its 10-year seasonal norm, with 18 consecutive days of zero precipitation." The data now has descriptive meaning, yet still does not explain why it matters or what to do next.
+3. **Insight (Actionable Insight)**: Placing structured information back inside operational constraints, physical mechanisms, or causal hypotheses points directly to an intervention or alert, such as "Sustained heat plus zero rainfall has driven regional soil moisture below the crop stress threshold; prioritize irrigation dispatch to high-evaporation plots within the next 48 hours."
+
+![Conceptual architecture of the modern Tidyverse data science workflow](/static/images/blog/ai-ds-tidy-workflow.png)
+
+Wickham, Çetinkaya-Rundel, and Grolemund (2023) formalize this cycle in *R for Data Science (2e)* as six stages: **Import -> Tidy -> Transform -> Visualize -> Model -> Communicate**. Beginners often treat this as a left-to-right assembly line, whereas real data projects are almost always **non-linear and iterative**. You draw a scatter plot in Visualize, spot isolated points hovering in the bottom-right corner, trace them back to the raw CSV, and discover unknown ages encoded as `-12`. Immediately you must rewind to Tidy and Transform, patch the cleaning rules, regenerate every figure, and refit the model. If your workflow relies on manual Excel clicks or ad-hoc scripts tangled with hidden global state, every loop turns into painful rework.
+
+## Where Is the Methodological Boundary Between Confirmatory and Exploratory Analysis?
+
+John Tukey (1977), in his landmark book *Exploratory Data Analysis*, first divided data analysis into two complementary paradigms: **Exploratory Data Analysis (EDA)** and **Confirmatory Data Analysis (CDA)**. In graduate-level data science, blurring these two modes is the single biggest driver of irreproducible false discoveries.
+
+**Confirmatory Analysis** follows deductive logic: before touching test data, the researcher specifies hypotheses $H_0$ and $H_1$, primary metrics, sample-size calculations, and significance threshold $\alpha$ from prior theory or domain mechanisms, then runs a single locked statistical test. Because the target test is fixed beforehand, the Type I error rate (false-positive probability) stays strictly controlled at nominal level $\alpha$.
+
+**Exploratory Analysis** follows inductive and abductive logic: without a rigid prior model, you slice data from multiple angles, inspect distributions, and examine residuals so unexpected structures, latent subgroups, or non-linear relationships surface, producing **candidate hypotheses to test later**. The trap arises when an analyst slices one dataset repeatedly, spots a dramatic subgroup gap, and immediately runs a t-test on that exact same data reporting $p < 0.01$. That is the Texas Sharpshooter Fallacy (firing first, painting the bullseye around the bullet hole afterward). Treating exploration as confirmation triggers implicit multiple comparisons that push the actual false-positive rate far above 0.05.
+
+![Flowchart of the data science lifecycle and the scientific watershed between EDA and CDA](/static/images/blog/svg-ds-01-lifecycle-science.svg)
+
+To retain exploratory flexibility alongside inferential rigor within one project, two standard isolation strategies work well. First is **Sample Splitting**: partition the data randomly (or by cluster unit) into an exploratory set and a confirmatory set up front; perform all discovery, feature engineering, and subgroup hypothesis generation strictly on the exploratory split, and run final tests once on the untouched confirmatory split. Second is **Two-Stage Reporting Discipline**: when sample size is too small to split, label "pre-specified primary hypothesis tests" and "post-hoc exploratory findings" explicitly in the report, stating clearly that post-hoc findings require independent replication.
+
+| Comparison Dimension | Exploratory Analysis (EDA) | Confirmatory Analysis (CDA) |
+| :--- | :--- | :--- |
+| Timing of Hypothesis | After inspecting data, induced from patterns and anomalies | Before inspecting data, locked from domain theory or prior studies |
+| Core Goal | Uncover structure, outliers, confounders, and new hypotheses | Strictly test pre-specified hypotheses and quantify sampling uncertainty |
+| Primary Toolkit | Distribution plots, stratified boxplots, robust summaries, subgroup slicing | Pre-registered tests, confidence intervals, effect sizes, power analysis |
+| Typical Risk | Confirmation bias (cherry-picking intuitive plots) and overfitting noise | Rigidly applying flawed model assumptions while missing obvious dirty data |
+| Claim Boundary | "Data suggests a candidate pattern warranting independent validation" | "At the pre-specified alpha level, evidence supports or fails to reject $H_0$" |
+
+## How to Frame Actionable Scientific Questions: Four Question Archetypes
+
+A vague prompt like "analyze the sales data" inevitably produces a pile of aimless charts. Before opening an R script, translating vague requests into structured scientific questions is the fastest way to raise signal-to-noise ratio. Ordered by analytical depth and statistical target, data science questions fall into four archetypes:
+
+1. **Descriptive**: Characterize the distribution shape and scale of one or more variables in the current sample. Example: "What are the median and 90th percentile of East China order fulfillment times in 2025, and is the distribution right-skewed or bimodal?"
+2. **Comparative**: Contrast location and spread across two or more clearly defined subgroups. Example: "Controlling for product category, how do damage-rate distributions differ between direct cold-chain shipping and standard warehouse fulfillment?"
+3. **Relationship / Association**: Investigate whether two or more variables co-vary, follow a monotonic trend, or harbor confounders. Example: "Is the link between monthly active days and next-month retention linear or subject to diminishing returns, and does the direction hold across acquisition channels?"
+4. **Inferential**: Generalize from a finite sample to population parameters with quantified uncertainty, or test whether an intervention effect exceeds random sampling variation. Example: "At the 95% confidence level, what is the interval estimate for the lift in mean session duration under the new recommendation ranker?"
+
+Notice that these four archetypes form a natural staircase: jumping straight to inferential tests without thorough descriptive checks invites broken parametric assumptions from hidden skew or bimodality.
+
+## Variable Taxonomy and Strict Mapping to Statistical and Visual Methods
+
+Most "wrong method" errors in data science reduce to a **mismatch between variable type and mathematical operation**. Averaging postal codes or city IDs coded as `1, 2, 3`, or running Pearson correlation on an unequally spaced 5-point Likert satisfaction scale as if it were continuous ratio data, produces plausible-looking numbers with zero physical meaning.
+
+At the top level, data divides into **structured tabular data** (row-and-column relational tables, sensor time series) and **unstructured data** (free text, image pixel arrays, audio waveforms). Inside structured analysis, every column belongs to one of four variable types, each dictating valid statistics and plots:
+
+| Variable Type | Subtypes and Examples | Valid Math Operations | Recommended Summaries | Primary Visualizations |
+| :--- | :--- | :--- | :--- | :--- |
+| Numeric Continuous | Temperature, height, latency (ms), rainfall | `+`, `-`, `*`, `/`, calculus, mean / variance | Mean / SD (symmetric); Median / IQR (skewed) | Histogram, density plot, boxplot, scatter plot |
+| Numeric Discrete | Daily failures, order item count, clicks | Counting, ordering, addition / subtraction | Mean, median, mode, Poisson rate $\lambda$ | Frequency bar chart, lollipop chart, dot plot |
+| Categorical Nominal | City name, payment method, category, species | Equality checks only (`=` / `!=`) | Counts, proportions, mode | Ordered bar chart (`geom_col`), mosaic plot |
+| Categorical Ordinal | Credit rating (AAA to C), risk tier (Low/Med/High) | Equality and ordering (`<` / `>`), not equal intervals | Median, quantiles, cumulative tier proportions | Ordered stacked bar chart, tiered dot plot |
+
+For bivariate pairs, the same constraints hold strictly:
+- **Numeric vs. Numeric**: scatter plot (using transparency `alpha` or hexagonal binning `geom_hex` for large N), paired with Pearson $r$ (linear) or Spearman $\rho$ (monotonic).
+- **Numeric vs. Categorical**: stratified boxplot overlaid with jittered points (`geom_boxplot() + geom_jitter()`) or violin plot, paired with group medians/means and Welch's t-test or ANOVA.
+- **Categorical vs. Categorical**: row- or column-normalized stacked bar chart or heatmap, paired with contingency tables and chi-square independence tests (plus Cramér's $V$ effect size).
+
+## Dirty-Data Anti-Pattern Audits and Modern R / Tidyverse Engineering Foundations
+
+Production tables are almost never clean. Before starting any exploration or modeling, I run a fixed ingestion audit script scanning for five high-frequency dirty-data anti-patterns:
+
+1. **String formatting and casing drift**: one entity recorded as `"Beijing"`, `"beijing"`, `"BEIJING"`, or with trailing invisible whitespace `"Beijing "`. In R grouping calls, these split into four separate categories, silently corrupting sample counts and shares.
+2. **Physically impossible values**: records violating domain laws or physical bounds, such as `Age = -12`, `Humidity = 115%`, or `Delivery_Minutes = -5`, typically caused by missing upstream validation or sensor overflow.
+3. **Sentinel codes**: legacy databases or survey systems encoding "missing" or "refused" as extreme numbers like `Income = 999999999` or `Rainfall = -999`. Leaving sentinels unmapped to real `NA` blows up means by orders of magnitude and can flip regression slopes.
+4. **Conflating `NA`, `0`, and empty strings `""`**: `0` is a genuine measurement (spent $0 today), `NA` means unknown spend, and `""` is a parsing artifact. Blindly calling global `replace_na(0)` is one of the most dangerous habits in analytics.
+5. **Silent type coercion and duplicate rows**: a single `"N/A"` or `"680 mm"` mixed into a numeric column forces the entire column to parse as `character`, while pipeline retries inject exact duplicate log rows.
+
+In modern R engineering, ever since R 4.1 introduced the native pipe `|>`, I have migrated completely away from `magrittr`'s `%>%`. The native pipe rewrites syntax directly in the parser with zero external dependency overhead, faster execution, and far cleaner error tracebacks. Combining `|>` with `tibble` (eliminating legacy `data.frame` implicit string-to-factor conversion and risky partial column-name matching) and `purrr` functional iteration (such as `map()` reading partitioned files and stacking them via `list_rbind()`) produces clean, self-documenting ingestion pipelines.
+
+The runnable R script below demonstrates automated quality auditing, sentinel cleaning, and explicit type locking on a simulated raw table carrying multiple dirty-data anti-patterns:
+
+```r
+library(tidyverse)
+
+# Construct a simulated raw table containing classic dirty-data anti-patterns
+raw_records <- tibble(
+  record_id = c(101, 102, 103, 104, 105, 105, 106),
+  city = c("Beijing", "beijing ", "BEIJING", "Shanghai", "", "Shanghai", "Shenzhen"),
+  age = c(29, -12, 34, 41, 27, 27, 36),
+  annual_income = c(180000, 210000, 999999999, 0, 150000, 150000, NA),
+  satisfaction = c("High", "Medium", "Low", "High", "Medium", "Medium", "High")
+)
+
+# Step 1: Write a reusable data-quality audit helper to quantify issues
+audit_raw_data <- function(df) {
+  list(
+    n_rows = nrow(df),
+    n_exact_duplicates = sum(duplicated(df)),
+    na_profile = df |>
+      summarise(across(everything(), ~ sum(is.na(.x)))) |>
+      pivot_longer(everything(), names_to = "column", values_to = "n_na"),
+    empty_string_profile = df |>
+      summarise(across(where(is.character), ~ sum(.x == "", na.rm = TRUE)))
+  )
+}
+
+audit_before <- audit_raw_data(raw_records)
+print(audit_before)
+
+# Step 2: Run explicit, auditable cleaning and type locking via the native pipe |>
+clean_records <- raw_records |>
+  distinct() |>
+  mutate(
+    # Trim whitespace, normalize casing, and convert empty strings explicitly to NA
+    city = city |> str_trim() |> str_to_title() |> na_if(""),
+    # Convert impossible values and sentinel codes explicitly to NA, never silently to 0
+    age = if_else(age < 0 | age > 120, NA_real_, as.numeric(age)),
+    annual_income = na_if(annual_income, 999999999),
+    # Lock ordinal variables as ordered factors so alphabetical sorting never corrupts plots or models
+    satisfaction = factor(
+      satisfaction,
+      levels = c("Low", "Medium", "High"),
+      ordered = TRUE
+    )
+  )
+
+# Step 3: Output robust per-city summaries
+city_summary <- clean_records |>
+  summarise(
+    n = n(),
+    n_income_valid = sum(!is.na(annual_income)),
+    median_income = median(annual_income, na.rm = TRUE),
+    iqr_income = IQR(annual_income, na.rm = TRUE),
+    .by = city
+  )
+
+print(city_summary)
+```
+
+For multi-file batch ingestion, replacing manual `for` loops with `purrr::map()` avoids implicit memory reallocation and keeps loop variables out of the global environment:
+
+```r
+# Suppose data/raw/ contains multiple identically structured monthly CSV files
+# monthly_files <- list.files("data/raw", pattern = "\\.csv$", full.names = TRUE)
+# all_data <- monthly_files |>
+#   set_names(basename) |>
+#   map(\(path) read_csv(path, show_col_types = FALSE)) |>
+#   list_rbind(names_to = "source_file")
+```
+
+The anonymous-function shorthand `\(path)` is also native R 4.1+ syntax. Paired with `list_rbind(names_to = "source_file")`, it tags every row with its originating filename, leaving complete data lineage for downstream anomaly tracing. Making quality audits, clear scientific questions, and strict variable typing mandatory upfront habits keeps every subsequent stage of EDA, visualization, and statistical inference on solid ground.
+
+## References
+
+1. Tukey, J. W. (1977). *Exploratory Data Analysis*. Addison-Wesley. https://www.pearson.com/en-us/subject-catalog/p/exploratory-data-analysis/P200000006266
+2. Wickham, H., Çetinkaya-Rundel, M., & Grolemund, G. (2023). *R for Data Science (2nd ed.)*. O'Reilly Media. https://r4ds.hadley.nz/
+3. Wickham, H. (2014). *Tidy Data*. Journal of Statistical Software, 59(10), 1-23. https://doi.org/10.18637/jss.v059.i10
+4. Posit / Tidyverse Team. *purrr Documentation: Functional Programming Tools*. https://purrr.tidyverse.org/
+5. Posit / Tidyverse Team. *tibble Documentation: Simple Data Frames*. https://tibble.tidyverse.org/

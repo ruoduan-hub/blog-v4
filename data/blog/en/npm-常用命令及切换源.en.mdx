@@ -1,0 +1,134 @@
+---
+title: 'Common npm Commands and Switching Registries'
+date: '2018-12-26'
+lang: en
+tags:
+  - Nodejs
+categories:
+  - Nodejs
+draft: false
+summary: >-
+  A quick reference for essential npm commands (init, install, uninstall, help) and switching package registries via npm config or nrm to speed up installs and manage private registries.
+authors:
+  - default
+---
+
+## npm
+
+- Node Package Manager (website: npmjs.com)
+
+---
+
+- Installing Node automatically installs npm.
+
+- npm is versioned independently as well:
+
+  ```javascript
+  npm --version // Check installed npm version
+
+  npm install --global npm // Upgrade npm to the latest version
+  ```
+
+### Common Commands
+
+- `npm init` // Generate a `package.json` file
+  - `npm init -y` // Generate `package.json` quickly, skipping the interactive wizard
+- `npm install <package>` // Download and install a package
+- `npm install` // Install all dependencies listed in `package.json` at once
+  - `npm install --save <package>` // Download and save the package into `dependencies` in `package.json`
+  - Shorthand: `npm i -S <package>`
+
+* `npm uninstall <package>` // Remove the package without removing its entry from `package.json`
+* `npm uninstall --save <package>` // Remove the package and delete its entry from `package.json`
+  - Shorthand: `npm un -S <package>`
+
+- `npm --help` // View general CLI help
+  - `npm <command> --help` // View help for a specific command
+  - Example: `npm uninstall --help`
+
+```shell
+npm uninstall [<@scope>/]<pkg>[@<version>]... [--save-prod|--save-dev|--save-optional] [--no-save]
+
+aliases: un, unlink, remove, rm, r
+## alias names
+```
+
+For a fuller command list, see [this reference](http://www.cnblogs.com/itlkNote/p/6830682.html).
+
+### Switching npm Registries to Fix Slow Downloads
+
+When installing packages from the official npm registry is slow, switching to a mirror registry helps immediately.
+
+Check your current npm registry configuration in the terminal:
+
+`npm config list`
+
+You will see the default official registry:
+
+```
+metrics-registry = "https://registry.npmjs.org/"
+```
+
+A commonly used mirror in mainland China is the Taobao npm mirror: `https://registry.npm.taobao.org/`
+
+Switching the registry URL takes a single command:
+
+`npm set registry https://registry.npm.taobao.org/`
+
+If you later move abroad and no longer need the mirror, remove the override with `rm`:
+
+`npm config rm registry`
+
+And if you move back later, you can always set it again.
+
+At larger companies, you often need to switch back and forth between an internal private npm registry and external registries. Running `set` and `rm` manually gets old fast, which is where [nrm](https://github.com/Pana/nrm) comes in.
+
+**`nrm` is a dedicated tool for managing and rapidly switching between npm registries.**
+
+Install it globally:
+
+`npm install nrm -g`
+
+`nrm` ships with several built-in presets. Run `nrm ls` to list them (the entry marked with `*` is currently active):
+
+`nrm ls`
+
+![nrm-ls](/static/blog/npm-常用命令及切换源/nrm-ls.png)
+
+You can also inspect the active registry directly:
+
+`nrm current`
+
+To switch to `http://r.cnpmjs.org/`, run `nrm use <alias>`, for example:
+
+`nrm use cnpm`
+
+Expected output on success:
+
+```
+Registry has been set to: http://r.cnpmjs.org/
+```
+
+To add a private company registry (for example, `http://registry.npm.360.org` as a placeholder) under an alias like `qihoo`:
+
+`nrm add qihoo http://registry.npm.360.org`
+
+Check `nrm ls` again and you will see `qihoo` appended at the bottom:
+
+![nrm-add](/static/blog/npm-常用命令及切换源/nrm-add.png)
+
+You can also benchmark registry latency (note that `nrm test` takes a configured alias rather than a raw URL). Since the example URL above is made up, let us test the official registry:
+
+`nrm test npm`
+
+Output:
+
+`npm ---- 1547ms`
+
+Pretty slow indeed.
+
+Finally, if you leave the company and want to remove its private registry entry:
+
+`nrm del qihoo`
+
+![nrm-del](/static/blog/npm-常用命令及切换源/nrm-del.png)

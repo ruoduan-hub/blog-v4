@@ -1,0 +1,123 @@
+---
+title: 'Requesting Free SSL Certificates with Certbot'
+date: '2020-10-12'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  A practical walkthrough and troubleshooting log for issuing, configuring,
+  auto-renewing, and expanding free Let's Encrypt SSL certificates on CentOS 7
+  with Nginx using Certbot.
+authors:
+  - default
+---
+
+## Motivation
+
+> Recently my Alibaba Cloud SSL certificate expired and I needed to issue a new one. After comparing options, `certbot` stood out as the cleanest free tool, so I recorded the workflow and pitfalls here.
+
+![Cover](https://i.loli.net/2021/09/15/ewXvh4NmO6qYITn.jpg)
+
+[Official Website](https://certbot.eff.org/lets-encrypt/centosrhel7-nginx)
+
+> Certbot is an automation tool built on top of letsencrypt.org.
+
+- Let us jump straight into the setup.
+
+## Start
+
+### 1. Select Your Operating System and Web Server on the Official Website
+
+### 2. Install Dependencies
+
+```shell
+sudo yum install certbot python2-certbot-nginx
+```
+
+> Installation may fail at this step; if so, download the EPEL package first and retry.
+
+If you encounter this error, do not panic:
+
+`ImportError: No module named 'requests.packages.urllib3'`
+
+Install the EPEL release repository:
+
+```shell
+yum install https://dl.fedoraproject.org/pub/epel/epel-release-latest-7.noarch.rpm
+```
+
+> Then rerun the step above.
+
+### 3. Run Certbot to Issue and Install the SSL Certificate
+
+```shell
+# One-step automatic Nginx configuration
+sudo certbot --nginx
+or
+# Obtain the certificate only and configure Nginx manually
+sudo certbot certonly --nginx
+```
+
+PS: There are a few pitfalls here.
+
+#### One: You may hit a `urllib3` error and need to reinstall it
+
+```python
+pip uninstall urllib3
+pip install urllib3
+```
+
+#### Two: It relies on Python 2, so if your machine has both Python 2 and Python 3 installed like mine, run pip with `python2`
+
+```
+python2 -m pip urllib3
+```
+
+#### Three: If it still fails, here is one more pitfall
+
+```shell
+trypip install --upgrade --force-reinstall 'requests==2.6.0' urllib3 , I've had the same problem https://niuhp.com/other/https-certbot.html
+```
+
+You need to pin `requests` to version `2.6.0`.
+
+- Next, Certbot prompts for your email address (which you can skip if desired), asks you to agree to the terms of service, and asks whether to receive notifications (answer `y` to proceed).
+
+### Automatic Renewal
+
+```shell
+echo "0 0,12 * * * root python -c 'import random; import time; time.sleep(random.random() * 3600)' && certbot renew -q" | sudo tee -a /etc/crontab > /dev/null
+```
+
+After that, finish any remaining Nginx configuration you need, and you can access your site directly over `https`.
+
+---
+
+> Updates:
+
+### Manual Certificate Renewal
+
+```shell
+certbot certonly --cert-name xxx.com
+```
+
+> If you forget the certificate name:
+
+> `certbot certificates` // List currently installed certificates
+
+- Or:
+
+```shell
+certbot --nginx certonly -n -d domain
+
+certbot renew
+```
+
+### Adding New Domains to an Existing Certificate
+
+```shell
+certbot --cert-name xxx.com -d aa.xx.com,bb.xxx.com,www.xxx.com
+```

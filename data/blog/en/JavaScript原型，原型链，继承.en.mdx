@@ -1,0 +1,332 @@
+---
+title: 'JavaScript Prototypes, Prototype Chain, and Inheritance'
+date: '2018-11-26'
+lang: en
+tags:
+  - ECMA-JavaScript
+categories:
+  - ECMA JavaScript
+draft: false
+summary: >-
+  An introductory walkthrough of JavaScript prototypes, the prototype chain, and six classical inheritance patterns (prototype, constructor stealing, instance, copy, combination, and parasitic combination inheritance), comparing their mechanics, strengths, and trade-offs.
+authors:
+  - default
+---
+
+## **Prototypes**
+
+- What prototypes do:
+  1. Attach shared methods onto a prototype so instances share behavior and save memory.
+  2. Power inheritance, allowing JavaScript to simulate object-oriented inheritance and polymorphism.
+
+- Constructor function:
+
+```js
+function Person(name, age) {
+  this.name = name
+  this.age = age
+}
+```
+
+- Adding a method via the prototype:
+
+```js
+Person.prototype.eat = function() {
+  console.log("Eating")
+}
+```
+
+- Instantiating objects:
+
+```js
+var per1 = new Person("Xiaoming", "18")
+var per2 = new Person("Xiaohong", "20")
+```
+
+- Now for the key question: do `per1.eat` and `per2.eat` point to the exact same function?
+  Let us verify:
+
+```js
+console.log(per1.eat == per2.eat) // true
+```
+
+The result is `true`.
+
+- Let us inspect their internal structure:
+  `console.dir(per1);`
+  `console.dir(per2);`
+
+![](/static/blog/JavaScript原型，原型链，继承/0.png)
+
+- Conclusion: inside each `Person` instance we see `age`, `name`, and `__proto__`. Under `__proto__` lives the `eat` method, giving us clean method sharing across instances. As for `constructor` and `__proto__: Object` underneath, those belong to the prototype chain and inheritance, which we explore next.
+
+Sharing methods within a single constructor saves memory, but that is only the starting point.
+
+Let us define another constructor:
+
+```js
+function Student(name, age, sex) {
+  this.name = name
+  this.age = age
+  this.sex = sex
+}
+```
+
+Add a method to its prototype:
+
+```js
+Student.prototype.study = function() {
+  console.log("Studying")
+}
+```
+
+Instantiate a `Student` object:
+
+```js
+var stu = new Student("Xiaohong", 17, "Female")
+```
+
+Now the question: how can `stu` access methods defined on `Person`? We can redirect `Student`'s prototype:
+
+```js
+Student.prototype = new Person("Xiaoming", "18")
+
+// Access Person's method from stu
+stu.eat() // Eating
+```
+
+By changing the prototype reference, an instance can access another constructor's methods. However, a new issue appears: after reassigning `Student.prototype`, `Student` instances can no longer access their original `study` method:
+
+```js
+console.log(stu.study) // undefined
+stu.study() // TypeError
+```
+
+Why does this happen? Because we attached `study` to `Student.prototype` first, and then overwrote `Student.prototype` entirely with `new Person(...)`. The original prototype object holding `study` was replaced and discarded.
+
+If we reverse the order, reassigning `Student.prototype` first and adding `Student`'s own prototype methods afterward, nothing gets lost.
+
+Here is the cleaned-up version in one place for clarity:
+
+```js
+// Person constructor
+function Person(age) {
+  this.age = 10
+}
+// Person prototype method
+Person.prototype.eat = function() {
+  console.log("Person")
+}
+// Student constructor
+function Student() {}
+Student.prototype = new Person(10)
+Student.prototype.sayHi = function() {
+  console.log("Student")
+}
+```
+
+Output:
+
+```js
+stu.eat() // Person
+stu.sayHi() // Student
+```
+
+Inspect the structure with `console.dir(stu);`:
+![Student instance prototype structure](/static/blog/JavaScript原型，原型链，继承/protype1.png)
+
+- Key takeaway:
+
+When accessing a property or calling a method on an object, JavaScript first checks the object itself. If it is not found there, lookup walks up the `__proto__` chain, meaning it searches the constructor's `prototype` object and continues upward.
+Here is a prototype chain reference diagram (sourced from the web):
+![JavaScript prototype chain diagram](/static/blog/JavaScript原型，原型链，继承/protype2.png)
+
+## **Inheritance**
+
+The pattern above is actually one of JavaScript's core inheritance techniques: **Prototype Inheritance**. Bringing it up here ties prototypes directly into inheritance so the mechanism makes intuitive sense. Below are several classic inheritance patterns along with their pros, cons, and examples.
+
+**Constructor Inheritance (Constructor Stealing)**
+Core idea: invoke the parent constructor inside the child constructor to copy parent instance properties onto the child instance (without using prototypes).
+
+```js
+function Cat(name) {
+  Animal.call(this)
+  this.name = name || "Tom"
+}
+
+// Test Code
+var cat = new Cat()
+console.log(cat.name)
+console.log(cat.sleep())
+console.log(cat instanceof Animal) // false
+console.log(cat instanceof Cat) // true
+```
+
+Advantages:
+
+1. Solves the shared reference-property issue of prototype inheritance.
+2. Allows passing arguments to the parent constructor when creating a child instance.
+3. Supports multiple inheritance (calling multiple parent constructors via `call`).
+
+Drawbacks:
+
+1. The instance is only an instance of the child class, not the parent class.
+2. Inherits only parent instance properties and methods, not parent prototype properties/methods.
+3. Cannot reuse functions across instances; every child instance carries its own copy of parent methods, hurting memory and performance.
+
+**Instance Inheritance**
+Core idea: create a parent instance, attach extra properties to it, and return it as the child instance.
+
+```js
+function Cat(name) {
+  var instance = new Animal()
+  instance.name = name || "Tom"
+  return instance
+}
+
+// Test Code
+var cat = new Cat()
+console.log(cat.name)
+console.log(cat.sleep())
+console.log(cat instanceof Animal) // true
+console.log(cat instanceof Cat) // false
+```
+
+Advantages:
+
+1. Calling style does not matter: both `new Cat()` and `Cat()` return an equivalent object.
+
+Drawbacks:
+
+1. The resulting object is an instance of the parent class, not the child class.
+2. Does not support multiple inheritance.
+
+**Copy Inheritance**
+
+```js
+var obj1 = {
+  name: 10,
+  age: "Female",
+  sleep: function() {
+    console.log("Sleeping")
+  },
+}
+// Copies only the reference pointer
+var obj2 = obj1
+console.log(obj2.name, obj2.age)
+obj2.sleep()
+// The assignment above only copies the reference on the stack.
+// The pattern below copies properties and methods from a parent instance onto the child prototype:
+
+function Cat(name) {
+  var animal = new Animal()
+  for (var p in animal) {
+    Cat.prototype[p] = animal[p]
+  }
+  Cat.prototype.name = name || "Tom"
+}
+
+// Test Code
+var cat = new Cat()
+console.log(cat.name)
+console.log(cat.sleep())
+console.log(cat instanceof Animal) // false
+console.log(cat instanceof Cat) // true
+```
+
+Advantages:
+
+1. Supports multiple inheritance.
+
+Drawbacks:
+
+1. Low efficiency and high memory overhead from copying parent properties.
+2. Cannot copy non-enumerable parent methods (since `for...in` skips non-enumerable properties).
+
+**Combination Inheritance (Most Commonly Used)**
+Core idea: call the parent constructor to inherit instance properties (preserving argument passing), and assign a parent instance as the child prototype to achieve method reuse.
+
+```js
+// Prototype inheritance + constructor stealing = combination inheritance
+function Person(name, age, sex) {
+  this.name = name
+  this.age = age
+  this.sex = sex
+}
+Person.prototype.sayHi = function() {
+  console.log("Person says hi")
+}
+function Student(name, age, sex, score) {
+  // Constructor stealing avoids duplicated/shared instance properties
+  Person.call(this, name, age, sex)
+  this.score = score
+}
+// Redirect prototype for inheritance
+Student.prototype = new Person() // No arguments needed
+Student.prototype.eat = function() {
+  console.log("Student prototype eat")
+}
+var stu1 = new Student("Xiaoming", "18", "Male", "100")
+console.log(stu1.name, stu1.age, stu1.sex, stu1.score) // Xiaoming 18 Male 100
+stu1.sayHi() // Person says hi
+stu1.eat() // Student prototype eat
+```
+
+Advantages:
+
+1. Fixes the limitations of constructor inheritance by inheriting both instance and prototype properties/methods.
+2. The instance is an instance of both the child and parent classes.
+3. No shared reference-property issue across child instances.
+4. Supports passing parameters to the parent constructor.
+5. Reuses prototype methods cleanly.
+
+Drawbacks:
+
+1. Calls the parent constructor twice, creating two sets of instance properties (with the child's own properties shadowing those on the child prototype).
+
+**Parasitic Combination Inheritance**
+Core idea: use a lightweight intermediary wrapper to avoid copying parent instance properties onto the child prototype, eliminating the double-initialization overhead of combination inheritance.
+
+```js
+function Cat(name) {
+  Animal.call(this)
+  this.name = name || "Tom"
+}
+;(function() {
+  // Create a temporary constructor without instance properties
+  var Super = function() {}
+  Super.prototype = Animal.prototype
+  // Assign its instance as the child prototype
+  Cat.prototype = new Super()
+})()
+
+// Test Code
+var cat = new Cat()
+console.log(cat.name)
+console.log(cat.sleep())
+console.log(cat instanceof Animal) // true
+console.log(cat instanceof Cat) // true
+```
+
+### Advantages:
+
+1. Virtually ideal in both semantics and performance.
+
+Drawbacks:
+
+1. Slightly more complex to implement.
+
+***
+
+A few extra side notes:
+
+- Object-oriented programming mindset: analyze requirements to identify objects, their attributes, and their behaviors, then model them in code. To build objects, define constructors, instantiate objects from them, and invoke their properties and methods.
+
+- Strictly speaking, JavaScript is an object-based (prototype-based) language rather than a classical class-based OOP language. We still study OOP principles in JavaScript because thinking in objects aligns well with human intuition, making code easier to organize and maintain over time.
+
+- Classical OOP languages have a built-in `class` construct (a distinct type), whereas traditional JS did not have classes and instead simulated them using constructor functions and prototypes.
+- Every reference type (functions, arrays, objects) has a `__proto__` property (implicit prototype).
+- Every function has a `prototype` property (explicit prototype, functions only).
+- Prototype object: the object referenced by a function's `prototype` property, created automatically when the function is defined.
+
+![JavaScript prototype relationship summary diagram](/static/blog/JavaScript原型，原型链，继承/protype3.png)

@@ -1,0 +1,39 @@
+---
+title: 'Disabling Rootless (SIP) on Mac OS X El Capitan'
+date: '2019-10-31'
+lang: en
+tags:
+  - Code-Tools
+categories:
+  - Code-Tools
+draft: false
+summary: >-
+  OS X El Capitan 10.11 introduced Rootless (System Integrity Protection),
+  locking /System, /sbin, and /usr by default. Here is how to disable Rootless
+  via Recovery Mode, manage Gatekeeper, and check protection status.
+authors:
+  - default
+---
+
+> OS X El Capitan 10.11 introduced Rootless (System Integrity Protection), which can be understood as a higher-level kernel protection mechanism. By default, the system locks the `/System`, `/sbin`, and `/usr` directories.
+>
+> However, this protection can be disabled using the steps below:
+
+### Disable Rootless
+
+1. Restart your Mac and hold `Command-R` to enter Recovery Mode, then open Terminal from the Utilities menu.
+   - Run: `csrutil disable; reboot`
+
+2. You will see a message indicating that System Integrity Protection has been disabled, and the Mac will reboot automatically. After that, you can modify system-level files.
+
+### Disable Gatekeeper
+
+3. macOS also includes another protection mechanism called Gatekeeper, which restricts untrusted third-party apps from running and accessing private data. If you also want to turn it off, run this in Terminal:
+   - `sudo spctl --master-disable`
+
+4. Re-enabling Gatekeeper is just as simple:
+   - `sudo spctl --master-enable`
+
+### Check Status
+
+5. You can check the current Rootless protection status at any time with `csrutil status`.

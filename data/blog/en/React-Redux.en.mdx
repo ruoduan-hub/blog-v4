@@ -1,0 +1,502 @@
+---
+title: React-Redux
+date: '2019-04-25'
+lang: en
+tags:
+  - React
+categories:
+  - React
+draft: false
+summary: >-
+  A beginner-friendly, hands-on crash course covering Redux and react-redux together. Starts with core concepts (render, action, store, connect, dispatch, mapStateToProps, mapDispatchToProps), then walks through a practical "pay raise" demo step by step.
+authors:
+  - default
+---
+
+# Redux and React-Redux Hands-On Crash Course (Beginner Must-Read)
+
+> To make getting started easier, this guide covers both `redux` and `react-redux` together. Once you understand `react-redux`, plain `redux` clicks immediately because `react-redux` is just a thin React binding layer on top.
+
+## How This Tutorial Works
+
+1. First, we walk through the core concepts so you know what `render`, `action`, `store`, `connect`, `dispatch`, and &#123; mapStateToProps, mapDispatchToProps &#125; actually do.
+
+2. If the theory feels slightly fuzzy at first, no worries: I prepared a dead-simple "pay raise" demo you can follow along with, and everything will click once you build it.
+
+**Download the companion demo first: https://github.com/ruoduan-hub/My-notes/tree/master/react-redux%E4%B9%8B%E6%B6%A8%E5%B7%A5%E8%B5%84**
+(Reading through it makes the entire flow crystal clear.)
+
+## Part 1
+
+- Introduction (if you already know the basics, skip straight to **Part 2** for the hands-on walkthrough)
+
+---
+
+> For large, complex applications, state management and component communication are precisely the hardest parts. That is why React alone is rarely enough for large apps.
+> To address this, Facebook introduced the Flux architecture in 2014, inspiring many implementations. In 2015, Redux combined Flux with functional programming principles and quickly became the most popular frontend state architecture.
+
+First, be clear about one thing: Redux is useful, not mandatory. In fact, for most apps you do not need it at all; React alone is plenty.
+
+As Dan Abramov, the creator of Redux, famously put it:
+
+`"If you aren't sure whether you need Redux, you don't need it."` - Dan Abramov
+
+> In short, if your UI layer is simple without heavy interaction, Redux only adds unnecessary boilerplate:
+> - User workflows are straightforward
+> - Users do not collaborate in real time
+> - There is no heavy server synchronization or WebSocket traffic
+> - The View layer pulls data from a single source
+
+#### Store
+
+The Store is where application data lives; think of it as a container. An entire application has only one Store.
+Redux provides `createStore` to instantiate a Store.
+
+```js
+import { createStore } from "redux"
+const store = createStore(fn)
+```
+
+#### Action
+
+Changes in State drive changes in the View. However, users never touch State directly; they only interact with the View. Therefore, State changes must originate from the View. An Action is the notification emitted by the View signaling that State needs to update.
+
+An Action is a plain object. Its `type` property is mandatory and names the Action. Other fields are flexible, though community conventions (like Flux Standard Action) are helpful references.
+
+```js
+const action = {
+  type: "ADD_TODO",
+  payload: "Learn Redux",
+}
+```
+
+In the snippet above, the Action is named `ADD_TODO` and carries the string payload `"Learn Redux"`.
+Think of an Action as describing what just happened. Dispatching an Action is the only way to change State, carrying data into the Store.
+
+#### Action Creator
+
+As many message types as a View can emit, that many Actions exist. Writing Action objects by hand every time gets tedious, so we define a helper function to generate them: an Action Creator.
+
+```js
+const ADD_TODO = "ADD_TODO"
+
+function addTodo(text) {
+  return {
+    type: ADD_TODO,
+    text,
+  }
+}
+```
+
+`const action = addTodo('Learn Redux');`
+Here, `addTodo` is an Action Creator.
+
+#### store.dispatch()
+
+`store.dispatch()` is the only way a View emits an Action.
+
+```js
+import { createStore } from "redux"
+const store = createStore(fn)
+
+store.dispatch({
+  type: "ADD_TODO",
+  payload: "Learn Redux",
+})
+```
+
+In the snippet above, `store.dispatch` takes an Action object and sends it into the Store.
+Combined with an Action Creator, it becomes:
+
+`store.dispatch(addTodo('Learn Redux'));`
+
+#### Reducer
+
+After receiving an Action, the Store must produce a new State so the View can update. That state-computation function is called a Reducer.
+
+A Reducer is a pure function that takes the current State and an Action as arguments and returns a new State.
+
+```js
+const reducer = function(state, action) {
+  // ...
+  return new_state
+}
+```
+
+The application's initial state can serve as the default value of `state`. Here is a concrete example:
+
+```js
+const defaultState = 0
+const reducer = (state = defaultState, action) => {
+  switch (action.type) {
+    case "ADD":
+      return state + action.payload
+    default:
+      return state
+  }
+}
+
+const state = reducer(1, {
+  type: "ADD",
+  payload: 2,
+})
+```
+
+When `reducer` receives an `ADD` action, it computes and returns the updated State. Other operations (such as subtraction) can be handled in additional `case` branches.
+
+In real applications, you do not invoke the Reducer manually; `store.dispatch` triggers it automatically. To make that happen, pass the Reducer into `createStore` when initializing the Store:
+
+```js
+import { createStore } from "redux"
+const store = createStore(reducer)
+```
+
+Now every time `store.dispatch` sends a new Action, the Store invokes `reducer` automatically to compute the next State.
+
+Why is it called a Reducer? Because it fits the signature of `Array.prototype.reduce`. Imagine a sequence of Action objects stored in an array:
+
+```js
+const actions = [
+  { type: "ADD", payload: 0 },
+  { type: "ADD", payload: 1 },
+  { type: "ADD", payload: 2 },
+]
+```
+
+`const total = actions.reduce(reducer, 0); // 3`
+In this snippet, `actions` queues three additions (0, 1, and 2). Passing `reducer` directly into `actions.reduce` folds them into the final state `3`.
+
+#### store.subscribe()
+
+The Store lets you register listener callbacks via `store.subscribe`, which run automatically whenever State changes.
+
+```js
+import { createStore } from "redux"
+const store = createStore(reducer)
+store.subscribe(listener)
+```
+
+Placing the View's update function (such as React's `render` or `setState`) inside the listener causes the View to re-render automatically on every state update.
+
+`store.subscribe` returns an unsubscribe function you can call to detach the listener:
+
+```js
+let unsubscribe = store.subscribe(() => console.log(store.getState()))
+
+unsubscribe()
+```
+
+#### Implementing a Minimal Store
+
+From the concepts above, you can see that a Store exposes three core methods:
+
+```js
+store.getState()
+store.dispatch()
+store.subscribe()
+```
+
+`import { createStore } from 'redux';`
+`let { subscribe, dispatch, getState } = createStore(reducer);`
+`createStore` also accepts a second argument representing the initial State, often hydrated from a server:
+
+`let store = createStore(todoApp, window.STATE_FROM_SERVER)`
+Here, `window.STATE_FROM_SERVER` sets the initial application state. Note that if supplied, it overrides the Reducer's default state parameter.
+
+Below is a minimal implementation of `createStore` showing how it works under the hood:
+
+```js
+const createStore = reducer => {
+  let state
+  let listeners = []
+
+  const getState = () => state
+
+  const dispatch = action => {
+    state = reducer(state, action)
+    listeners.forEach(listener => listener())
+  }
+
+  const subscribe = listener => {
+    listeners.push(listener)
+    return () => {
+      listeners = listeners.filter(l => l !== listener)
+    }
+  }
+
+  dispatch({})
+
+  return { getState, dispatch, subscribe }
+}
+```
+
+![reduxflow](/static/blog/React-Redux/reduxflow.png)
+
+- A simple counter example:
+
+```js
+const Counter = ({ value, onIncrement, onDecrement }) => (
+  <div>
+    <h1>{value}</h1>
+    <button onClick={onIncrement}>+</button>
+    <button onClick={onDecrement}>-</button>
+  </div>
+)
+
+const reducer = (state = 0, action) => {
+  switch (action.type) {
+    case "INCREMENT":
+      return state + 1
+    case "DECREMENT":
+      return state - 1
+    default:
+      return state
+  }
+}
+
+const store = createStore(reducer)
+
+const render = () => {
+  ReactDOM.render(
+    <Counter
+      value={store.getState()}
+      onIncrement={() => store.dispatch({ type: "INCREMENT" })}
+      onDecrement={() => store.dispatch({ type: "DECREMENT" })}
+    />,
+    document.getElementById("root")
+  )
+}
+
+render()
+store.subscribe(render)
+```
+
+## Part 2
+
+**Download the companion demo first: https://github.com/Chad97/My-notes/tree/master/react-redux%E4%B9%8B%E6%B6%A8%E5%B7%A5%E8%B5%84**
+(Reading through it makes everything immediately clear.)
+
+> In this section, we briefly cover `react-redux` and jump straight into the hands-on walkthrough.
+
+- First, wrap the root component in `Provider` so every descendant component can access the `store`.
+- Next, in any component that needs to read state or trigger updates, use `connect()` to wire that component to the `store`.
+- Use `mapStateToProps` to map state values into the component's `props`.
+- Use `mapDispatchToProps` to wrap actions into callable functions passed into `props`.
+- Finally, invoke `this.props.xxx()` inside the component to trigger state changes. Direct and dead simple.
+
+### React-Redux Pay Raise Demo
+
+Create a fresh React project with `npx create-react-app redux-demo` (or `create-react-app` directly on older Node versions).
+
+- Inside `src`, create a `store` folder and add `reducer.js` as follows:
+
+```js
+import React from "react"
+import { connect } from "react-redux"
+
+const tiger = 30000 // Initial salary state
+
+// Actions
+const increase = {
+  type: "RAISE_SALARY",
+}
+const decrease = {
+  type: "CUT_SALARY",
+}
+
+const taxes = {
+  type: "PAY_TAX",
+}
+
+// Reducer
+const reducer = (state = tiger, action) => {
+  switch (action.type) {
+    case "RAISE_SALARY":
+      return (state += 100)
+    case "CUT_SALARY":
+      return (state -= 100)
+    case "PAY_TAX":
+      return state - (state - 5000) * 0.01
+    default:
+      return state
+  }
+}
+
+export default reducer
+```
+
+Next, open `index.js`:
+
+```js
+import React, { Component } from "react"
+import ReactDOM from "react-dom"
+import App from "./App"
+import { createStore } from "redux"
+import { Provider } from "react-redux"
+import reducer from "./store/reducer"
+
+// Create the store
+const store = createStore(reducer)
+
+ReactDOM.render(
+  <Provider store={store}>
+    <App />
+  </Provider>,
+  document.getElementById("root")
+)
+```
+
+- About the `Provider` component supplied by `react-redux`:
+  > Once `connect` wraps a UI component into a container component, that container needs access to `state` in order to compute props for the UI component.
+  > Passing `state` down manually as props gets painful fast, especially when containers sit several levels deep in the component tree.
+  > React-Redux provides the `Provider` component so any nested container can access the store cleanly.
+
+**Just remember: `Provider` exposes the mounted `store` via React context so every descendant component can read it. This is a straight-to-the-point tutorial; check the React Context and ES6 class docs if you want to dig into the internals.**
+
+Now let us open `App.js` and implement our pay raise buttons:
+
+```js
+import React, { Component } from "react"
+import { connect } from "react-redux"
+import Home from "./components/Home"
+
+class App extends Component {
+  componentDidMount() {
+    // console.log(this.props)
+  }
+
+  render() {
+    const { PayIncrease, PayDecrease } = this.props
+    return (
+      <div className="App">
+        <h2>Current monthly salary: {this.props.tiger}</h2>
+        <button onClick={PayIncrease}>Promotion Raise</button>
+        <button onClick={PayDecrease}>Late Penalty</button>
+
+        <Home />
+      </div>
+    )
+  }
+}
+
+// Which state slices to pass as props
+function mapStateToProps(state) {
+  return {
+    tiger: state,
+  }
+}
+// Which action dispatchers to pass as props
+function mapDispatchToProps(dispatch) {
+  return {
+    PayIncrease: () => dispatch({ type: "RAISE_SALARY" }),
+    PayDecrease: () => dispatch({ type: "CUT_SALARY" }),
+  }
+}
+
+export default App = connect(mapStateToProps, mapDispatchToProps)(App)
+```
+
+- #### connect
+  > React-Redux provides `connect` to generate a container component from a UI component, literally connecting the two together.
+
+Remember: whenever a component needs access to the store, bridge it with `connect()`. Do not overthink it at first; once you wire up a few components, the mechanics become second nature.
+
+### Printing the Salary
+
+Next, create a `Home.jsx` component under `src/components` to display the updated salary:
+
+```js
+import React from "react"
+import { connect } from "react-redux"
+import Counter from "./Counter "
+
+class Home extends React.Component {
+  constructor(props, context) {
+    super()
+    this.state = {}
+  }
+
+  mycl = () => {
+    alert(this.props.tiger)
+  }
+
+  render() {
+    return (
+      <div>
+        <hr /> <br />
+        <h1>Home Component</h1>
+        <button onClick={this.mycl}>Print Current Salary</button>
+        <hr /> <br />
+        <Counter />
+      </div>
+    )
+  }
+
+  componentDidMount() {
+    console.log(this.props)
+  }
+}
+
+// Which state slices to pass as props
+function mapStateToProps(state) {
+  return {
+    tiger: state,
+  }
+}
+// Which action dispatchers to pass as props
+function mapDispatchToProps(dispatch) {
+  return {
+    PayIncrease: () => dispatch({ type: "RAISE_SALARY" }),
+    PayDecrease: () => dispatch({ type: "CUT_SALARY" }),
+  }
+}
+
+export default connect(mapStateToProps, mapDispatchToProps)(Home)
+```
+
+### Paying Taxes
+
+With a salary that high after all those raises, time to pay taxes:
+
+```js
+import React from "react"
+import { connect } from "react-redux"
+
+class Counter extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = {}
+  }
+  render() {
+    const { Paytaxes } = this.props
+    return (
+      <div>
+        <h2>After-Tax Calculation</h2>
+        <button onClick={Paytaxes}>Pay Tax</button>
+        <p>{this.props.tiger}</p>
+      </div>
+    )
+  }
+}
+
+// Which state slices to pass as props
+function mapStateToProps(state) {
+  return {
+    tiger: state,
+  }
+}
+// Which action dispatchers to pass as props
+function mapDispatchToProps(dispatch) {
+  return {
+    PayIncrease: () => dispatch({ type: "RAISE_SALARY" }),
+    PayDecrease: () => dispatch({ type: "CUT_SALARY" }),
+    Paytaxes: () => dispatch({ type: "PAY_TAX" }),
+  }
+}
+
+export default connect(mapStateToProps, mapDispatchToProps)(Counter)
+```
+
+## Done
+
+Short, practical, and straight to the finish line.

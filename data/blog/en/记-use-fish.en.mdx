@@ -1,0 +1,61 @@
+---
+title: 'Notes: Using Fish Shell'
+date: '2021-01-18'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Quick macOS setup notes for installing fish shell with Homebrew, registering it in /etc/shells, switching the default login shell with chsh, and customizing themes in the browser via fish_config.
+authors:
+  - default
+---
+
+### Works Out Of The Box
+
+> `fish` is a clean, friendly interactive shell packed with powerful built-in features so you can skip heavy manual configuration.
+
+### Install fish-shell
+
+```shell
+brew install fish
+```
+
+### Check Current Allowed Shells
+
+```js
+cat /etc/shells
+
+# Looks something like this:
+/bin/bash
+/bin/csh
+/bin/dash
+/bin/ksh
+/bin/sh
+/bin/tcsh
+/bin/zsh
+```
+
+### Add fish-shell to `/etc/shells`
+
+```shell
+/usr/local/bin/fish
+```
+
+### Switch the Default Shell
+
+```js
+chsh -s /usr/local/bin/fish
+```
+
+### Restart Terminal => `fish_config`
+
+> Configure and save your prompt theme directly in the browser:
+
+```shell
+fish_config
+```
+
+![fish_config](https://i.loli.net/2021/09/15/6C23n4wyKQdFs9p.jpg)

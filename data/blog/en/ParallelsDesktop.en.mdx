@@ -1,0 +1,45 @@
+---
+title: 'Parallels Desktop Setup Notes'
+date: '2022-05-18'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Quick macOS troubleshooting notes on installing an older version of Parallels Desktop, enabling Gatekeeper unknown sources with spctl, revealing hidden app bundles in Finder, and clearing quarantine attributes via xattr.
+authors:
+  - default
+---
+
+### Background
+
+> Today I needed to run Windows on my Mac for a specific piece of software, and `Parallels Desktop` is naturally the top choice on macOS.
+>
+> On a tight budget, I tracked down an older v12 build for personal testing and learning.
+
+Note: Thankfully this machine does not have an M1 chip. Lately I have been frustrated with M1 compatibility across iPad and Mac, running into frequent compatibility glitches and crashes.
+
+Back to the main topic:
+
+When I opened the installer package, I spotted a very **hacker** line inside and jotted it down here 👇🏻
+
+```toml
+why join the navy if you can be a pirate ?
+```
+
+**Awesome!**
+
+Of course, using `official licensed software` is always encouraged; this note is strictly for technical study!
+
+---
+
+### Steps
+
+- A normal launch fails with the macOS warning: `"Parallels Desktop" is damaged and can't be opened. You should eject the disk image.`
+- First open System Preferences -> Security & Privacy -> Allow apps downloaded from: **Anywhere**.
+  - If the "Anywhere" option is hidden, enable it via `sudo spctl --master-disable`.
+- Next, press `Shift + Command + .` in Finder to reveal the hidden `Parallels Desktop.app` file inside the disk image.
+- Drag `Parallels Desktop.app` onto your Desktop.
+- Clear the macOS quarantine attribute: `sudo xattr -r -d com.apple.quarantine ~/Desktop/Parallels\ Desktop.app`

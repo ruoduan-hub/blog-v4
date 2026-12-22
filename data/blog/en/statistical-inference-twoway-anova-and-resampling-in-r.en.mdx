@@ -1,0 +1,216 @@
+---
+title: 'Statistical Inference in R: Two-Way ANOVA Interaction Effects, Non-Parametric Alternatives, and Resampling with FDR Correction'
+date: '2026-11-12'
+lang: en
+tags:
+  - Data-Science
+  - R
+  - Statistics
+categories:
+  - Data Science
+draft: false
+images:
+  - /static/images/blog/ai-stat-hypothesis-tails.png
+summary: >-
+  A practical R statistical inference decision matrix built on MASS::survey and ToothGrowth, covering Welch t-tests, paired tests, chi-square and Fisher exact tests, Welch one-way ANOVA, and non-parametric fallbacks. Includes an in-depth breakdown of Two-Way ANOVA interaction effects and interpretation guardrails, integrated with infer resampling and Benjamini-Hochberg (1995) FDR correction.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - Statistical inference uses finite sample statistics (such as $\bar{x}$) to make uncertainty-quantified claims about unknown population parameters (such as $\mu$). A $p$-value is the conditional probability of observing data at least this extreme assuming $H_0$ is true, never "the probability that $H_0$ is true." $p > 0.05$ does not prove "no effect," and $p < 0.05$ does not imply practical significance.
+> - In R, default to **Welch's t-test** for independent two-sample comparisons (`t.test()` defaults to `var.equal = FALSE`), use **Welch one-way ANOVA** (`oneway.test(..., var.equal = FALSE)`) when multi-group variances differ, and fall back smoothly to `wilcox.test()` and `kruskal.test()` for skewed or ordinal data.
+> - The biggest trap in **Two-Way ANOVA** is the **interaction effect**: when fitting `aov(len ~ dose * supp)` on `ToothGrowth`, a significant interaction `dose:supp` ($p < 0.05$) means one factor's direction or magnitude depends on the level of the other factor. Never interpret main effects in isolation; break them down via simple effects alongside an interaction plot.
+> - Modern data science pairs classical parametric tests with resampling inference (Bootstrap confidence intervals and permutation tests via `infer`) and applies `p.adjust(method = "BH")` to control the False Discovery Rate (FDR) across multiple hypotheses.
+
+When debugging R analysis scripts for colleagues, I frequently run into "blind-box hypothesis testing": regardless of whether observations are paired, variances are unequal, or distributions are heavily skewed, everything gets fed into `t.test(..., var.equal = TRUE)` or one-way `aov()`, and the moment a few `***` stars appear, conclusions go straight into the report. Even more common in factorial experiments is seeing strong interaction between two treatment factors while the write-up keeps boasting about each main effect in isolation. This note organizes classical parametric tests, Two-Way ANOVA interaction diagnostics, non-parametric fallbacks, and modern `infer` resampling plus multiple-testing correction into a ready-to-use R inference matrix.
+
+## Why Does Statistical Inference So Often Go Wrong? Parameters, Statistics, and Three p-Value Myths
+
+Before picking any R function, anchor two foundational concepts: a **population parameter** (such as population mean $\mu$ or proportion $\pi$) is an unknown fixed constant, whereas a **sample statistic** (such as sample mean $\bar{x}$ or proportion $\hat{p}$) is a random variable fluctuating across repeated samples. The entire logic of hypothesis testing places your observed statistic into its sampling distribution under the null hypothesis $H_0$ to quantify how far into the tails it falls.
+
+![Conceptual diagram of hypothesis test rejection tails, Type I error, and Type II error](/static/images/blog/ai-stat-hypothesis-tails.png)
+
+A disciplined five-step workflow covers: (1) formulating $H_0$, $H_1$, and significance level $\alpha$ from the research question; (2) checking independence, distribution shape, and variance homogeneity to pick the test statistic; (3) computing the test statistic and $p$-value under $H_0$; (4) reporting confidence intervals and effect sizes (such as Cohen's $d$ or Cramér's $V$) in tandem; and (5) interpreting results with restraint in domain context while balancing Type I error (false positive $\alpha$: flagging noise as signal) against Type II error (false negative $\beta$: missing a true effect).
+
+In the American Statistical Association (ASA) statement, Wasserstein and Lazar (2016) called out the three most persistent $p$-value misconceptions:
+1. **A $p$-value is never $P(H_0 \text{ is true} \mid \text{Data})$**: it is the reverse conditional probability $P(\text{Data as extreme or more} \mid H_0 \text{ is true})$.
+2. **$p > 0.05$ never proves "no effect"**: it merely states that given current sample size and variability, evidence is insufficient to reject $H_0$ (absence of evidence is not evidence of absence).
+3. **Statistical significance is not practical importance**: with large enough samples, even a `0.2 cm` height gap yields $p < 0.001$. Effect size and confidence interval width tell you whether a difference merits engineering or clinical action.
+
+## Complete R Statistical Inference Selection Matrix (with Non-Parametric Fallbacks)
+
+How do you map variable types and distributional assumptions quickly to the right R function? The matrix below covers over 95% of day-to-day research and data engineering inference scenarios:
+
+| Scenario & Variable Types | Classical Parametric Test (R) | Core Assumptions & Default Advantage | Non-Parametric / Robust Fallback (R) | Recommended Effect Size |
+| :--- | :--- | :--- | :--- | :--- |
+| Independent two-sample (Numeric ~ 2 groups) | `t.test(y ~ g)` (Welch default) | Independence, approximate normality or large $n$; **no equal-variance assumption** | `wilcox.test(y ~ g)` (Mann-Whitney U) | Cohen's $d$ / Hedges' $g$ |
+| Paired two-condition (Pre/post numeric) | `t.test(x1, x2, paired = TRUE)` | Focuses on normality of **differences $d_i = x_{1i}-x_{2i}$** | `wilcox.test(x1, x2, paired = TRUE)` (Signed-rank) | Paired Cohen's $d_z$ |
+| Categorical vs. Categorical (Contingency table) | `chisq.test(tbl)` | Expected counts $E_{ij} \ge 5$ (at least 80% of cells) | `fisher.test(tbl)` (Small-sample exact test) | Cramér's $V$ / Odds Ratio |
+| Numeric vs. Numeric (Association) | `cor.test(x, y, method = "pearson")` | Linear relationship, no extreme outliers; outputs 95% CI | `cor.test(x, y, method = "spearman")` | Correlation $r$ / $\rho$ |
+| One-way multi-group (Numeric ~ $k$ groups) | `aov(y ~ g)` + `TukeyHSD()` | Normal residuals + equal variances | `oneway.test(y ~ g, var.equal = FALSE)` (Welch ANOVA) or `kruskal.test(y ~ g)` | $\eta^2$ / $\omega^2$ |
+| Two-way with interaction (Numeric ~ A * B) | `aov(y ~ A * B)` | Normal residuals + homoscedasticity; **inspect interaction before main effects** | Aligned Rank Transform (ART ANOVA) or permutation test | Partial $\eta_p^2$ |
+
+Two thoughtful design choices in base R deserve highlighting. First, Delacre et al. (2017) demonstrated via simulation that Welch's t-test should be the unconditional default over Student's t-test for independent two-sample comparisons, and R's `t.test()` already defaults to `var.equal = FALSE`. Second, when one-way multi-group data exhibit clear heteroscedasticity, you do not have to abandon mean comparisons immediately: Welch's (1951) `oneway.test(y ~ g, var.equal = FALSE)` controls Type I error robustly under unequal variances. When distributions are severely skewed or ordinal, switch cleanly to the Kruskal-Wallis (1952) rank test via `kruskal.test()`.
+
+Below is an all-in-one example using `MASS::survey` (university student biometrics and habits) covering independent Welch t-test, paired t-test (dominant vs. non-dominant hand span `Wr.Hnd` vs. `NW.Hnd`), contingency table chi-square / Fisher tests, and correlation inference:
+
+```r
+library(tidyverse)
+library(MASS)
+
+surv <- as_tibble(survey)
+
+# 1. Independent two-sample Welch t-test: compare mean height by sex (default var.equal = FALSE)
+t_height <- t.test(Height ~ Sex, data = surv)
+print(t_height)
+
+# 2. Paired two-sample t-test: writing vs. non-writing hand span within the same subject
+t_hands <- t.test(surv$Wr.Hnd, surv$NW.Hnd, paired = TRUE)
+print(t_hands)
+
+# 3. Categorical contingency table: independence between sex and smoking habit
+smoke_tbl <- table(surv$Sex, surv$Smoke)
+prop.table(smoke_tbl, margin = 1) |> round(3)
+
+chi_res <- chisq.test(smoke_tbl)
+# Check minimum expected cell count: fall back to Fisher's exact test if < 5
+cat("Min expected count:", min(chi_res$expected), "\n")
+print(chi_res)
+if (min(chi_res$expected) < 5) print(fisher.test(smoke_tbl))
+
+# 4. Numeric association: Pearson vs. Spearman correlation between height and writing hand span
+cor.test(surv$Height, surv$Wr.Hnd, method = "pearson")
+cor.test(surv$Height, surv$Wr.Hnd, method = "spearman", exact = FALSE)
+```
+
+Notice Step 2's paired test: because overall body size varies widely across individuals, treating `Wr.Hnd` and `NW.Hnd` as independent groups lets massive between-subject variance drown out the subtle yet consistent physiological gap between a person's two hands. Setting `paired = TRUE` turns each subject into their own control, canceling individual baselines and boosting statistical power dramatically.
+
+## Why Must Main Effects Never Be Interpreted in Isolation When a Two-Way ANOVA Interaction Is Significant?
+
+When an experiment simultaneously varies two categorical factors $A$ ($a$ levels) and $B$ ($b$ levels), Two-Way ANOVA decomposes every observation $Y_{ijk}$ into the grand mean, two main effects, an interaction term, and random error:
+
+$$Y_{ijk} = \mu + \alpha_i + \beta_j + (\alpha\beta)_{ij} + \varepsilon_{ijk}, \qquad \varepsilon_{ijk} \sim N(0, \sigma^2)$$
+
+In a balanced design, the total sum of squares partitions orthogonally into four components:
+
+$$\text{SS}_{\text{Total}} = \text{SS}_A + \text{SS}_B + \text{SS}_{A \times B} + \text{SS}_{\text{Error}}$$
+
+The critical piece is the interaction term $(\alpha\beta)_{ij}$. **In plain terms, an interaction means "the effect of factor A depends on which level factor B takes."** Visually, plotting cell means across levels gives an interaction plot: roughly parallel lines indicate no meaningful interaction, so main effects add cleanly; clearly non-parallel lines (converging, diverging, or crossing) signal an interaction. Once the interaction $F$-test hits $p < 0.05$, reporting an average "main effect of factor A" creates a misleading average-of-averages illusion. Instead, hold one factor fixed at each level and unpack the **simple effects** of the other factor.
+
+![R statistical inference selection matrix, Two-Way ANOVA interaction plot, and resampling FDR workflow](/static/images/blog/svg-ds-07-inference-twoway-anova.svg)
+
+Let us demonstrate one-way Welch ANOVA, Two-Way ANOVA with interaction `aov(len ~ dose_f * supp)`, and an interaction plot on R's built-in `ToothGrowth` dataset (60 guinea pigs testing vitamin C delivery method `supp`: orange juice `OJ` vs. ascorbic acid `VC`, across three doses `0.5`, `1.0`, `2.0 mg/day`, measuring odontoblast length `len`):
+
+```r
+tg <- as_tibble(ToothGrowth) |>
+  mutate(dose_f = factor(dose))
+
+# 1. One-way ANOVA vs. Welch one-way ANOVA (heteroscedasticity-robust) + Tukey HSD post-hoc
+fit_oneway <- aov(len ~ dose_f, data = tg)
+summary(fit_oneway)
+oneway.test(len ~ dose_f, data = tg, var.equal = FALSE)
+TukeyHSD(fit_oneway)
+
+# 2. Two-Way ANOVA (dose_f * supp expands to dose_f + supp + dose_f:supp)
+fit_twoway <- aov(len ~ dose_f * supp, data = tg)
+summary(fit_twoway)
+
+# Check approximate normality of model residuals
+shapiro.test(residuals(fit_twoway))
+
+# 3. Interaction plot: visualize why the dose_f:supp interaction is significant (p ~= 0.022)
+ggplot(tg, aes(x = dose_f, y = len, colour = supp, group = supp)) +
+  stat_summary(fun = mean, geom = "line", linewidth = 1.1) +
+  stat_summary(fun = mean, geom = "point", size = 3.2) +
+  stat_summary(fun.data = mean_se, geom = "errorbar", width = 0.12) +
+  scale_colour_manual(values = c("OJ" = "#E69F00", "VC" = "#0072B2")) +
+  labs(
+    title = "ToothGrowth Interaction Plot: OJ Advantage Vanishes at 2.0 mg High Dose",
+    subtitle = "Significant dose_f:supp interaction (p = 0.022); do not claim 'OJ always beats VC'",
+    x = "Vitamin C Dose (mg/day)",
+    y = "Mean Tooth Length (+/- 1 SE)",
+    colour = "Delivery Method"
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+One glance at `summary(fit_twoway)` and the interaction plot captures the heart of factorial interpretation: at low (`0.5`) and medium (`1.0`) doses, orange juice (`OJ`) outperforms ascorbic acid tablets (`VC`) substantially; at the high dose (`2.0`), however, the two lines converge almost completely around `26.1` (the gap drops to zero). Looking only at the significant `supp` main effect ($p < 0.001$) and concluding broadly that "orange juice is more effective than tablets" would be dead wrong at the high dose.
+
+### ANOVA Assumption Diagnostics, Balanced Designs, and the Type I/II/III Sum-of-Squares Trap
+
+Calling `aov(len ~ dose_f * supp)` in base R hides a subtle pitfall whenever cell sample sizes $n_{ij}$ are unbalanced: **base R's `summary(aov(...))` computes Type I sequential sums of squares by default**. In a balanced experiment like `ToothGrowth` (exactly 10 guinea pigs per cell), factor order does not affect $F$-values or $p$-values. In real observational datasets where cell counts are almost always unequal, flipping `aov(y ~ A * B)` to `aov(y ~ B * A)` changes the main-effect $p$-values! For unbalanced two-way designs, use `car::Anova(fit, type = 2)` (for main effects when no interaction is present) or `type = 3` (paired with orthogonal sum-to-zero contrasts) so inference stays invariant to term ordering.
+
+Moreover, ANOVA assumption checks must target **model residuals** (`residuals(fit)`) rather than the marginal distribution of raw $Y$. Verify three items: (1) approximate residual normality via Q-Q plots and Shapiro-Wilk (with larger samples, ANOVA remains fairly robust to mild skewness); (2) roughly homogeneous group variances via residual-vs-fitted plots or Levene's test (`car::leveneTest()`); and (3) most importantly, **observation independence**. If the same subjects are measured repeatedly across doses, standard Two-Way ANOVA is invalid; switch to repeated-measures ANOVA or linear mixed-effects models (`lme4::lmer()`).
+
+## Handling Skewness and Multiple Comparisons: `infer` Resampling and Benjamini-Hochberg FDR Correction
+
+When data are heavily skewed, or when your target estimand is a median, 90th percentile, or complex ratio rather than a mean, closed-form parametric formulas fall short. In *Introduction to Modern Statistics (2e)*, Çetinkaya-Rundel and Hardin (2024) champion simulation-based inference: combining Bradley Efron's (1979) **Bootstrap** (resampling with replacement to build empirical confidence intervals) with **permutation tests** (shuffling group labels to construct an exact null distribution) delivers robust inference with minimal distributional assumptions.
+
+Meanwhile, whenever an exploratory study or product experiment tests $m$ hypotheses simultaneously (such as 12 product metrics or 20 gene expressions), a 5% per-test false positive rate snowballs rapidly. Yoav Benjamini and Yosef Hochberg (1995) introduced the **BH procedure** in *JRSS-B*, comparing sorted $p$-values $p_{(1)} \le \dots \le p_{(m)}$ against a step-up threshold $\frac{k}{m}q$ to control the **False Discovery Rate (FDR)** while preserving far higher statistical power than the overly conservative Bonferroni correction ($\alpha/m$).
+
+```r
+library(infer)
+
+# 1. Simulation-based inference on ToothGrowth (OJ vs. VC at 1.0 mg dose) using infer
+tg_mid <- tg |> filter(dose == 1.0)
+
+obs_stat <- tg_mid |>
+  specify(len ~ supp) |>
+  calculate(stat = "diff in medians", order = c("OJ", "VC"))
+
+set.seed(2026)
+# Bootstrap 95% confidence interval for difference in medians (zero normality assumption)
+boot_ci <- tg_mid |>
+  specify(len ~ supp) |>
+  generate(reps = 2000, type = "bootstrap") |>
+  calculate(stat = "diff in medians", order = c("OJ", "VC")) |>
+  get_confidence_interval(level = 0.95, type = "percentile")
+
+# Permutation test for two-sided empirical p-value
+set.seed(2026)
+perm_p <- tg_mid |>
+  specify(len ~ supp) |>
+  hypothesize(null = "independence") |>
+  generate(reps = 2000, type = "permute") |>
+  calculate(stat = "diff in medians", order = c("OJ", "VC")) |>
+  get_p_value(obs_stat = obs_stat, direction = "two-sided")
+
+list(obs_diff_median = obs_stat, boot_ci = boot_ci, perm_p_value = perm_p)
+
+# 2. Multiple-testing correction: raw p-values vs. Bonferroni vs. Benjamini-Hochberg (FDR)
+multi_tests <- tibble(
+  hypothesis = paste0("H", 1:8),
+  p_raw = c(0.002, 0.009, 0.018, 0.036, 0.047, 0.110, 0.340, 0.780)
+) |>
+  mutate(
+    p_bonf = p.adjust(p_raw, method = "bonferroni"),
+    p_fdr  = p.adjust(p_raw, method = "BH"),
+    keep_raw  = p_raw < 0.05,
+    keep_bonf = p_bonf < 0.05,
+    keep_fdr  = p_fdr < 0.05
+  )
+
+print(multi_tests)
+```
+
+In real projects, combining classical parametric tests, residual diagnostics, non-parametric or `infer` resampling cross-checks, and BH multiple-testing correction creates a workflow that neither collapses when normality fails nor falls into false-discovery traps during multi-metric screening.
+
+## Effect Sizes and Statistical Power Planning: Translating "Significant" into Decisions
+
+To move past star-gazing reports that omit magnitude, pair every key hypothesis test with a standardized **effect size**:
+- **Independent two-sample mean difference (Cohen's $d$)**: $d = (\bar{x}_1 - \bar{x}_2) / s_{\text{pooled}}$, expressing the gap in pooled standard deviation units. For small samples ($n < 20$), prefer Hedges' $g$, which corrects small-sample upward bias.
+- **Contingency table association (Cramér's $V$)**: $V = \sqrt{\chi^2 / (n \cdot \min(r-1, c-1))}$, bounded in `[0, 1]` and decoupled from sample-size inflation so tables with $N = 100$ and $N = 100,000$ remain directly comparable.
+- **ANOVA variance explained ($\eta^2$ and partial $\eta_p^2$)**: $\eta_p^2 = \text{SS}_{\text{Effect}} / (\text{SS}_{\text{Effect}} + \text{SS}_{\text{Error}})$, directly quantifying what share of remaining variance a factor or interaction explains.
+
+Before launching an experiment, run prospective power analysis (such as R's `power.t.test(delta = ..., sd = ..., power = 0.80, sig.level = 0.05)`) to determine the minimum sample size needed for 80% detection power. Underpowered studies miss genuine effects and severely inflate whichever noisy estimates happen to cross significance (the Winner's Curse); overpowered studies waste budget and flag trivial noise as statistically significant. Pairing prospective power planning with post-hoc effect size reporting closes the engineering decision loop.
+
+## References
+
+1. Wasserstein, R. L., & Lazar, N. A. (2016). *The ASA Statement on p-Values: Context, Process, and Purpose*. The American Statistician, 70(2), 129-133. https://doi.org/10.1080/00031305.2016.1154108
+2. Welch, B. L. (1951). *On the Comparison of Several Mean Values: An Alternative Approach*. Biometrika, 38(3-4), 330-336. https://doi.org/10.1093/biomet/38.3-4.330
+3. Kruskal, W. H., & Wallis, W. A. (1952). *Use of Ranks in One-Criterion Variance Analysis*. Journal of the American Statistical Association, 47(260), 583-621. https://doi.org/10.1080/01621459.1952.10483441
+4. Efron, B. (1979). *Bootstrap Methods: Another Look at the Jackknife*. The Annals of Statistics, 7(1), 1-26. https://doi.org/10.1214/aos/1176344552
+5. Benjamini, Y., & Hochberg, Y. (1995). *Controlling the False Discovery Rate: A Practical and Powerful Approach to Multiple Testing*. Journal of the Royal Statistical Society: Series B, 57(1), 289-300. https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
+6. Çetinkaya-Rundel, M., & Hardin, J. (2024). *Introduction to Modern Statistics (2nd ed.)*. OpenIntro. https://openintro-ims.netlify.app/
+7. Tidymodels Team. *infer: Tidy Statistical Inference*. https://infer.tidymodels.org/

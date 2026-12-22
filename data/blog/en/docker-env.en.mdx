@@ -1,0 +1,59 @@
+---
+title: 'Note: Docker Container Timezone and Common ENV Variables'
+date: '2023-08-02'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Troubleshooting an 8-hour timestamp offset inside a Docker container caused by the default UTC timezone, fixing it with TZ="Asia/Shanghai" via docker run -e or Dockerfile ENV, plus a quick reference table of common container environment variables.
+authors:
+  - default
+---
+
+## Note: Docker Container Timezone and Common ENV Variables
+
+### Background
+
+> When formatting the current timestamp with `format('YYYY-MM-DD HH:mm:ss')`, local execution returned the right time, but running inside the server's Docker container was 8 hours behind. Opening a shell via `docker exec` and running `date` confirmed the container defaulted to UTC.
+
+Solutions:
+
+1. Pass it at runtime: `docker run -e TZ="Asia/Shanghai" xxxx`
+2. Configure `ENV` directly in the `Dockerfile`:
+
+```dockerfile
+FROM node:18.15.0
+
+# Set timezone
+ENV TZ="Asia/Shanghai"
+
+# Set hostname
+ENV HOSTNAME="my-container"
+
+WORKDIR /app
+
+COPY . .
+
+# ...omitted
+
+```
+
+Here `TZ` specifies the container's timezone setting.
+
+While checking `ENV` options, I also put together a quick reference of commonly used container environment variables:
+
+| Variable | Description |
+| --- | --- |
+| `PATH` | Search path for locating executable binaries. |
+| `HOME` | Path to the current user's home directory. |
+| `USER` | Username of the current user. |
+| `PWD` | Path to the current working directory. |
+| `LANG` | Default locale and language setting for the container. |
+| `TERM` | Terminal type controlling terminal behavior and rendering. |
+| `HOSTNAME` | Container hostname. |
+| `TZ` | Timezone setting for the container. |
+| `HTTP_PROXY` / `HTTPS_PROXY` | HTTP/HTTPS proxy server addresses. |
+| `NO_PROXY` | List of hosts that bypass the proxy. |

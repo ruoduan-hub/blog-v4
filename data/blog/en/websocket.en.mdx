@@ -1,0 +1,174 @@
+---
+title: 'WebSocket Notes: HTTP, HTTPS, Handshake Protocol, and JS Memory Leak Profiling'
+date: '2018-03-02'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  An introductory overview of WebSocket starting from HTTP request-response lifecycles and HTTPS SSL/TLS encryption, walking through the WebSocket upgrade handshake headers and browser API, plus an appendix on diagnosing JavaScript memory leaks with Chrome Heap Profiling.
+authors:
+  - default
+---
+
+> Role: Web Frontend
+>
+> My CSDN: [me.csdn.net/Chad97](https://link.juejin.im/?target=https%3A%2F%2Fme.csdn.net%2FChad97)
+>
+> Personal Blog: Ruoduan.top
+
+---
+
+### Key Takeaways
+
+#### **WebSocket**
+
+WebSocket is a protocol introduced with HTML5 that enables servers to push messages directly to clients, establishing full-duplex communication between browser and server. WebSocket fills HTTP's lack of persistent connections. Before studying WebSocket, let's briefly review HTTP.
+
+# HTTP
+
+HTTP is an application-layer protocol for transferring resources such as HTML files, images, and query results between servers and clients. During operation, the client opens a connection to send a request and waits for the server's response; the server cannot initiate requests to the client. HTTP is stateless, meaning the server retains no data between consecutive requests. This creates a problem on sites like e-commerce stores: when you add an item to your cart, navigate to another page, and add a second item, the two requests have no inherent link, so the server cannot tell which items belong to the user. The standard fix is attaching cookies in HTTP headers so requests share session state.
+
+## How Does the HTTP Request-Response Workflow Operate?
+
+1. The client connects to the web server and establishes a TCP socket connection on the server's HTTP port (default 80).
+2. Send HTTP request: over the TCP socket, the client sends a text request message composed of four parts: request line, request headers, blank line, and request body.
+3. The server receives the request and returns an HTTP response: the web server parses the request, locates the resource, and writes a copy back to the TCP socket for the client to read. A response also consists of four parts: status line, response headers, blank line, and response body.
+4. Close the TCP connection: the web server actively closes the TCP socket to release the connection, and the client passively closes its end.
+5. The browser parses the HTML content: it first inspects the status line to check the status code, then parses each response header (which specifies content length and character encoding), and finally reads and renders the HTML document in the browser window.
+That is enough on HTTP basics; for deeper coverage, *HTTP: The Definitive Guide* is an approachable and clear read.
+
+# HTTPS
+
+What is HTTPS, and how does it relate to HTTP? As noted above, HTTP carries web traffic in plain text without encryption, making it unsafe for sensitive information. **To encrypt private data in transit, SSL was designed on top of HTTP, giving birth to HTTPS.** Subsequent upgrades to SSL produced TLS, though the name SSL stuck around out of habit as shorthand for HTTPS encryption.
+The diagram below illustrates the relationship between HTTP and HTTPS clearly:
+
+![HTTP and HTTPS protocol stack comparison](/static/blog/websocket/HTTP1.png)
+
+How does HTTPS encryption actually work?
+
+## The Encryption Handshake Process:
+
+1. The browser sends the set of cipher suites and encryption rules it supports to the website.
+2. The website selects an encryption algorithm and hash algorithm, and sends back its identity in the form of a digital certificate containing the domain name, public key, and certificate authority (CA) details.
+3. Upon receiving the certificate, the browser performs the following steps:
+(1) Verifies certificate validity (whether the issuing CA is trusted and whether the domain matches the visited address). If trusted, the address bar displays a padlock; otherwise, a certificate warning appears.
+(2) If trusted (or accepted by the user), the browser generates a random session key and encrypts it with the certificate's public key.
+(3) Computes a hash of the handshake messages using the agreed hash algorithm, encrypts the message with the generated random key, and sends everything to the website.
+4. After receiving the browser's payload, the website performs:
+(1) Decrypts the payload with its private key to recover the session key, uses that key to decrypt the handshake message, and verifies that the hash matches.
+(2) Encrypts a confirmation handshake message with the session key and sends it back to the browser.
+5. The browser decrypts and verifies the server's handshake hash. If it matches, the handshake completes, and all subsequent traffic is encrypted symmetrically using the shared random session key.
+
+# WebSocket
+
+With that background in place, let's look at WebSocket. Compared to HTTP, WebSocket is a persistent connection protocol. Below is a typical WebSocket handshake request:
+
+```shell
+GET /chat HTTP/1.1
+Host: server.example.com
+Upgrade: websocket
+Connection: Upgrade
+Sec-WebSocket-Key: x3JJHMbDL1EzLkh9GBhXDw="="
+Sec-WebSocket-Protocol: chat, superchat
+Sec-WebSocket-Version: 13
+Origin: http://example.com
+```
+
+Notice several extra fields compared with a standard HTTP header. You can think of WebSocket as borrowing HTTP's handshake as an upgrade mechanism to solve persistent bidirectional messaging.
+
+Let's examine what changed relative to standard HTTP headers:
+
+```
+Upgrade: websocket
+Connection: Upgrade
+```
+
+This is the core signal telling the server that this is a WebSocket upgrade request rather than a normal HTTP request.
+
+```powershell
+Sec-WebSocket-Key: x3JJHMbDL1EzLkh9GBhXDw="="
+Sec-WebSocket-Protocol: chat, superchat
+Sec-WebSocket-Version: 13
+```
+
+`Sec-WebSocket-Key` is a randomly generated Base64-encoded value used to verify a genuine WebSocket handshake.
+`Sec-WebSocket-Protocol` is a user-defined string distinguishing sub-protocols served under the same URL.
+`Sec-WebSocket-Version` specifies the WebSocket protocol version. In response, the server replies with:
+
+```js
+HTTP/1.1 101 Switching Protocols
+Upgrade: websocket
+Connection: Upgrade
+Sec-WebSocket-Accept: HSmrc0sMlYUkAGmm5OPpG2HaGWk=
+Sec-WebSocket-Protocol: chat
+```
+
+`Sec-WebSocket-Accept` confirms the server validated and hashed the client's `Sec-WebSocket-Key`.
+`Sec-WebSocket-Protocol` indicates the negotiated sub-protocol.
+How do WebSocket and HTTP differ in runtime communication? The diagram below shows the contrast clearly:
+
+![Comparison between HTTP polling and WebSocket persistent full-duplex communication](/static/blog/websocket/HTTP2.png)
+
+With HTTP, fetching updates requires repeatedly polling the server ("Do you have data for me yet?"): if yes, it replies; if not, the client waits and asks again. With WebSocket, the connection is established once and stays open, letting the server push updates automatically whenever new data arrives.
+
+Also recall that HTTP is stateless ("forgetful"), requiring cookies on every request to maintain session context. Because WebSocket runs over a single persistent connection, you do not need to resend cookies with every message, which simplifies stateful communication considerably.
+
+Here is a basic frontend WebSocket usage snippet:
+
+```js
+if ("WebSocket" in window) {
+  websocket = new WebSocket("ws://example.com/socket")
+} else {
+  // WebSocket is not supported
+}
+websocket.send = "msg"
+alert(websocket.readyState) // Current WebSocket connection state
+websocket.onerror = function() {}
+websocket.onopen = function() {}
+websocket.onmessage = function() {}
+websocket.onclose = function() {}
+```
+
+That wraps up the WebSocket basics.
+
+---
+## Appendix: An Interview Question
+
+## What Tools Detect JavaScript Memory Leaks, and How Do You Troubleshoot Them?
+
+(Added later as a study note.)
+
+1. Use **Heap Profiling**
+
+(1) Heap Profiling captures snapshots of the current JavaScript heap memory and generates an object profile listing all live JS objects, their memory footprints, and their reference hierarchies.
+
+(2) At runtime, JavaScript uses both stack memory and heap memory. When you instantiate an object with `new`, the object itself lives on the heap while its reference is stored on the stack; code locates the object via its stack reference. For example, in `var a = [1, 2, 3]`, `a` is a reference on the stack pointing to the Array object `[1, 2, 3]` on the heap.
+
+(3) Open DevTools, navigate to the **Memory** panel (Profiles tab), select **"Take Heap Snapshot"**, and click **"Start"** to record a snapshot of the current JS heap.
+
+![Chrome DevTools Heap Snapshot interface](/static/blog/websocket/Heap1.png)
+
+The right-hand pane lists objects currently in the heap:
+
+- `Constructor`: class/constructor name
+- `Distance`: reference chain distance from the GC root
+- `Objects Count`: number of instances of that class
+- `Shallow Size`: memory held directly by the object itself (excluding memory of objects it references)
+- `Retained Size`: total memory freed if this object were garbage-collected (including referenced objects)
+
+Click the record circle icon in the top-left corner to capture a second heap snapshot.
+
+2. Diagnosing Memory Leaks
+
+![Chrome DevTools Heap Snapshot Comparison view](/static/blog/websocket/Heap2.png)
+
+Switch the dropdown shown above to **Comparison** mode, which displays object differences between the current snapshot and the previous snapshot:
+
+- `#New`: number of newly allocated objects
+- `#Deleted`: number of garbage-collected objects
+- `#Delta`: `#New` minus `#Deleted`
+
+Pay special attention to `Closure`: if `#Delta` stays positive across multiple snapshots and never drops back negative, it indicates closures are being retained without being released.

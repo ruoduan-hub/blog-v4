@@ -1,0 +1,216 @@
+---
+title: 'CryptoAdvisor AI: A Frontend-Only AI Crypto Analysis Tool Without a Backend'
+date: '2026-06-27'
+lang: en
+tags:
+  - Open Source
+  - Next.js
+  - AI
+  - Crypto
+categories:
+  - Open Source
+draft: false
+summary: >-
+  Pure frontend + AI + 8 public data sources equals a complete crypto investment analysis assistant. No signup, no top-ups, and no backend server; all data stays inside your browser. Built with Next.js 16, Anthropic Claude, and CCXT for both desktop and mobile.
+authors:
+  - default
+---
+
+## Inspiration
+
+> Existing crypto trading tools sit at two extremes: exchange terminals with nothing but candlestick charts and order books (too narrow), or on-chain analytics platforms like Glassnode and Dune (too steep a learning curve). An everyday trader who just wants to gauge whether a coin is worth touching right now ends up juggling CoinMarketCap, news feeds, and funding rates across seven or eight browser tabs.
+
+Could we compress that entire workflow into a single page?
+
+**Pick a coin -> Inspect market data -> Generate an AI report -> Confirm the order**, all in four steps, without your keys ever leaving the browser.
+
+That is CryptoAdvisor AI.
+
+---
+
+## Quick Look
+
+<div style={{ width: '67%', margin: '0 auto' }}>
+
+![CryptoAdvisor AI Desktop](/static/blog/cryptoadvisor-ai/table-iMac.png)
+
+</div>
+
+<div style={{ width: '33%', margin: '0 auto' }}>
+
+![CryptoAdvisor AI Mobile](/static/blog/cryptoadvisor-ai/mobile-iPhone-X.png)
+
+</div>
+
+Both desktop and mobile layouts are supported, keeping the market data panel, analysis report, and order execution area clear at a glance.
+
+---
+
+## Four-Step Workflow
+
+### 1. Select a Coin
+
+Search and choose a trading pair to analyze, covering hundreds of coins across major centralized exchanges.
+
+### 2. Configure Parameters
+
+Set your risk appetite (Conservative / Balanced / Aggressive), time horizon, and budget. These inputs are passed directly to the AI to shape position sizing and stop-loss recommendations in the report.
+
+### 3. Analyze (Core Step)
+
+Clicking Analyze triggers two tasks in parallel:
+
+- **Aggregate data**: Fetch live market quotes, funding rates, on-chain metrics, market news, and the Fear & Greed Index from 8 public APIs.
+- **Stream AI report**: Feed all aggregated signals to Claude and stream the report back via SSE.
+
+Each report covers four dimensions:
+
+| Dimension | Coverage |
+| --- | --- |
+| Technicals | Current price level, support/resistance zones, trend direction |
+| Fundamentals | Market cap, TVL, on-chain activity |
+| Sentiment | Fear & Greed Index, funding rate bias, news sentiment |
+| Risk | Suggested entry price, stop-loss, take-profit, position sizing |
+
+> Streaming gives the analysis a conversational rhythm: you watch the report materialize line by line instead of staring at a spinner for 15 seconds waiting for a wall of text.
+
+### 4. Place Order
+
+Based on the analysis, the AI prepares a standard CCXT order payload:
+
+```json
+{
+  "symbol": "BTC/USDT",
+  "type": "limit",
+  "side": "buy",
+  "amount": 0.01,
+  "price": 65000,
+  "stopLoss": 64000,
+  "takeProfit": 67000
+}
+```
+
+You review every field inside the Order Preview panel and click Execute only when satisfied. **The machine drafts the plan; the human makes the call.**
+
+---
+
+## 8 Public Data Sources
+
+Every dataset comes from open APIs that require zero third-party account registration. Proxying through Next.js `rewrites` keeps CORS out of the way.
+
+| Data Source | Data Provided | Refresh Interval |
+| --- | --- | --- |
+| **CCXT** | Live ticker, 24h OHLC | 1 min |
+| **Binance Futures** | Funding rate (8h), open interest | 1 min |
+| **CoinPaprika** | Token market cap, supplemental pricing | 5 min |
+| **CoinGecko** | Global market cap, BTC/ETH dominance | 5 min |
+| **mempool.space** | BTC on-chain mempool, recommended fees | 2 min |
+| **CoinDesk** | Crypto market news | 10 min |
+| **Alternative.me** | Fear & Greed Index (0-100) | 15 min |
+| **DeFiLlama** | Ethereum DeFi TVL | 15 min |
+
+---
+
+## Why "No Backend" Is a Feature, Not a Shortcut
+
+This is the central architectural choice of the project.
+
+In a traditional setup, your API keys sit in `.env.local` while a backend server calls AI providers and exchanges on your behalf. The core problem is **trust**. How can you be sure the server is not logging your credentials or intercepting your trading activity?
+
+CryptoAdvisor AI avoids the problem by **never giving a backend server the chance**:
+
+- Exchange API key -> `sessionStorage`, wiped the moment you close the tab
+- AI API key -> `sessionStorage`, scoped to the same single session
+- External market requests pass through Next.js `rewrites`, while secrets stay client-side
+- Analysis history is stored locally in IndexedDB inside your browser
+- AI reports render through `react-markdown` without `dangerouslySetInnerHTML`
+
+```
+┌─ Your Browser ───────────────────────┐
+│                                      │
+│  sessionStorage     IndexedDB        │
+│  ├─ AI Key          ├─ History       │
+│  └─ Exchange Key    └─ Cached Data   │
+│                                      │
+│  Close tab = keys permanently wiped  │
+└──────────────────────────────────────┘
+```
+
+> Open source offers one decisive advantage: you do not have to take my word for the security model, you can audit the code yourself.
+
+---
+
+## Architecture Overview
+
+```
+Browser / Electron
+    │
+    ├─ React 19 · Next.js App Router
+    │   ├─ CryptoSelector      Coin picker
+    │   ├─ InvestmentConfig    Risk & budget settings
+    │   ├─ MarketDataPanel     Aggregated market metrics
+    │   ├─ AnalysisReport      AI report (streaming Markdown)
+    │   ├─ OrderPreview        CCXT order preview + execution
+    │   └─ HistoryPanel        Historical replay
+    │
+    ├─ API Routes (Next.js)
+    │   ├─ /api/analyze        SSE streaming AI analysis
+    │   ├─ /api/market         CCXT market quotes
+    │   ├─ /api/markets        Available trading pairs
+    │   └─ /api/order          Order submission
+    │
+    └─ Proxy (rewrites)
+        ├─ coinpaprika, alternative, llama
+        ├─ coindesk, coingecko, binfutures
+        └─ mempool
+```
+
+Caching relies on a module-level `Map` with TTL across three tiers:
+
+| Tier | TTL | Data |
+| --- | --- | --- |
+| High frequency | 1 min | Live prices, funding rates |
+| Medium frequency | 2-5 min | On-chain data, market overview |
+| Low frequency | 10-15 min | News, Fear & Greed Index |
+
+---
+
+## Tech Stack
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 16 (App Router) |
+| Language | TypeScript (strict) |
+| Styling | Tailwind CSS 4 |
+| AI | Anthropic Claude (SSE streaming) |
+| Exchange SDK | CCXT |
+| Local Storage | IndexedDB (`idb`) |
+| Desktop | Electron + electron-builder |
+| Icons | Lucide React |
+| Typography | Orbitron / JetBrains Mono |
+| Internationalization | Chinese/English bilingual, Cookie + SSR, zero hydration flicker |
+
+---
+
+## Built for Myself and for Users: History Replay
+
+Every completed analysis is saved automatically to IndexedDB. You can revisit past reports anytime to inspect what the AI concluded, what stop-loss it proposed, and whether the call held up in hindsight.
+
+> Chances are it will be wrong plenty of times. That is fine: having a written record at least proves you thought the trade through.
+
+History replay also supports one-click re-runs using historical parameters, letting you check how the AI's conclusion shifts under today's market conditions with the exact same configuration.
+
+---
+
+## Closing Notes
+
+CryptoAdvisor AI will never place trades behind your back, and it certainly does not promise profits. It is a straightforward toolchain: gather market signals, let the AI synthesize a report, keep the decision in your hands, and help execute cleanly.
+
+Staying "frontend-only" is both a constraint and a defining strength. Doing multi-source aggregation, AI streaming, and CCXT order execution without a stateful backend takes more work, but it pays off in privacy and verifiability.
+
+- [GitHub Repository](https://github.com/ruoduan-hub/ai_trade_analyze_bot)
+- MIT License
+
+---
+
+> There is still plenty of interesting ground to explore at the intersection of AI and Crypto. CryptoAdvisor AI is just a starting point.

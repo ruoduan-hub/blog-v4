@@ -1,0 +1,58 @@
+---
+title: 'Mini Program Data Observers: Avoiding Infinite Assignment Loops'
+date: '2019-11-14'
+lang: en
+tags:
+  - web-other
+categories:
+  - web-other
+draft: false
+summary: >-
+  Why mutating a watched property inside a WeChat Mini Program component observer triggers an infinite update loop, and how storing the transformed value in a separate data field avoids it.
+authors:
+  - default
+---
+
+> During Mini Program development, when using `observers` to watch and transform component `properties`, you often need to process the incoming value.
+> Writing directly back to the observed field triggers an infinite loop, a common pitfall across most reactive frameworks.
+
+- Example [Wrong Approach]
+
+```js
+   properties: {
+    playlist: {
+      type: Object
+    }
+  },
+  // Data observer
+  observers: {
+    ['playlist.playCount'] (count) {
+      this.setData({
+        ['playlist.playCount']: this._tranNumber(count, 2)
+      })
+    }
+  },
+```
+
+- Example [Correct Approach]
+
+```js
+
+data: {
+
+  // Data observer
+  observers: {
+    ['playlist.playCount'] (count) {
+      this.setData({
+        _count: this._tranNumber(count, 2)
+      })
+    }
+  },
+    // Separate field to avoid an infinite observer assignment loop
+    _count: 0
+  },
+```
+
+- [ ] Cause: `playlist.playCount` is actively observed. Whenever `playlist.playCount` changes, the observer fires; calling `setData` on that same field re-triggers the observer endlessly, creating an infinite loop.
+
+- [x] Fix: Define a separate field inside the component's `data` (here `_count`) to store the transformed value, and bind `_count` in the template instead.

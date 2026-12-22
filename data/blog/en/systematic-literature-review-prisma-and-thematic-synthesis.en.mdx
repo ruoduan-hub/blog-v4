@@ -1,0 +1,165 @@
+---
+title: 'Systematic Literature Review (SLR) in Practice: Boolean Search Logs, PRISMA Screening, and Thematic Synthesis of Provisional Research Gaps'
+date: '2026-09-21'
+lang: en
+tags:
+  - Research-Methods
+  - SLR
+  - Academic-Writing
+categories:
+  - Research Methods
+draft: false
+images:
+  - /static/images/blog/ai-rm-research-cycle.png
+summary: >-
+  A practical engineering guide to upgrading chronological paper summaries into critical thematic synthesis for Systematic Literature Reviews (SLR): covering the 6-step workflow, six major academic databases, reproducible YAML Boolean search logs, the PRISMA 2020 funnel, Wohlin (2014) snowballing, and framing a defensible provisional research gap across four empirical papers by Mohanty, Barbedo, Picon, and Snyder.
+authors:
+  - default
+---
+
+> **TL;DR**
+> - **A literature review is not a stitched pile of paper summaries**: arranging twenty papers chronologically as "Author A did X, Author B did Y" is an annotated bibliography; a real review synthesizes evidence critically across themes and methodologies.
+> - **Systematic search must be auditable and reproducible**: build Boolean queries from `DOMAIN + METHOD + ROBUSTNESS` concept blocks and log every database, date, exact query string, and raw hit count to guard against selection bias.
+> - **Combine the PRISMA 2020 funnel with snowballing**: document every exclusion reason transparently using PRISMA 2020 (Page et al., 2021), then apply Wohlin's (2014) backward and forward snowballing to recover relevant studies using different terminology across communities.
+> - **Frame gaps as "Provisional Gaps"**: never claim "nobody has ever tried this before"; ground your gap in empirical tensions showing under what boundary conditions existing evidence diverges or breaks down.
+
+For a long time, my habit for writing the "Related Work" section of technical surveys followed a predictable script: open a dozen browser tabs, copy a paragraph from each abstract, arrange them chronologically into five or six paragraphs, and wrap up with "In summary, existing work still has limitations, so this paper proposes...". Only when I audited my workflow against Systematic Literature Review (SLR) standards did I realize how fragile that approach is under serious peer review. If a reviewer asks, "How do you know you did not miss the strongest baseline from the last two years? On what evidence do you claim nobody solved this?", there is no search log and no screening trail to back it up.
+
+Hannah Snyder (2019) argued in the *Journal of Business Research* that a literature review is a rigorous research methodology in its own right, not a warm-up reading exercise before starting experiments. This note outlines how I turned "searching for papers" into a reproducible, auditable engineering pipeline, and uses four empirical computer vision studies across different years to show how fragmented findings weave into a defensible "provisional research gap".
+
+## Why Summarizing Papers One by One Is Not a Literature Review: The 6-Step SLR Workflow
+
+**Listing authors and findings one paper at a time only produces an Annotated Bibliography; a true Systematic Literature Review completes a six-step evidence loop: Define Scope -> Reproducible Search -> Transparent Screening -> Critical Reading -> Thematic Synthesis -> Defensible Provisional Gap.** Barbara Kitchenham and Stuart Charters (2007), in their software engineering SLR guidelines (EBSE-2007-01), emphasize that the fundamental difference between a systematic review and a narrative review is locking a review protocol upfront to minimize confirmation bias.
+
+![Six-step Systematic Literature Review workflow and PRISMA 2020 screening funnel](/static/images/blog/svg-rm-05-slr-prisma.svg)
+
+Following the diagram above, each of the six stages locks tightly into the next:
+
+1. **Define Scope**: anchor time range, target domain, method classes, and language boundaries directly to your core Research Questions (RQs), and freeze Inclusion / Exclusion Criteria before searching.
+2. **Reproducible Search & Log**: execute structured Boolean queries across complementary multidisciplinary databases, archiving exact dates, query strings, filters, and raw hit counts.
+3. **Transparent Screening**: deduplicate by DOI and normalized title first, then perform title/abstract screening and full-text eligibility checks, recording explicit exclusion reasons at every drop.
+4. **Critical Reading**: break the habit of passively paraphrasing abstracts; decompose every included paper into a `Claim -> Evidence -> Limitation` triplet.
+5. **Thematic Synthesis**: step back from single papers to synthesize consensus, methodological splits, and conflicting findings horizontally across themes.
+6. **Defensible Provisional Gap**: translate evidence discontinuities exposed by the synthesis matrix into concrete, testable experimental questions.
+
+## Six Core Academic Databases and Reproducible Boolean Search Logs
+
+**No single database captures all high-quality literature in computer science and applied AI; a systematic search must combine 3 to 4 complementary primary databases and replace ad-hoc natural-language queries with concept-block Boolean strings.**
+
+| Database / Platform | Core Positioning & Coverage Strengths | Search Engineering Characteristics | Boundaries & Caveats |
+| :--- | :--- | :--- | :--- |
+| **IEEE Xplore** | Premier journals and conferences in CV, hardware systems, software engineering, and signal processing | Supports precise field filters (title/abstract/index terms) and strict Boolean nesting | Single queries cap the number of Boolean operators; long strings must be split |
+| **ACM Digital Library** | Flagship literature in systems, databases, HCI, programming languages, and software engineering | Clean metadata with filtering by ACM Computing Classification System | Focused on core CS venues; weaker coverage of cross-domain agri/medical/environmental journals |
+| **Scopus** | Broad interdisciplinary peer-reviewed abstract and citation database | Best Boolean syntax and bulk export (BibTeX/CSV), ideal for primary search and deduplication | Slight indexing lag for conference papers from the last six months |
+| **Web of Science (WoS)** | High-bar core collections (SCI/SSCI) with authoritative citation networks | High query reproducibility; strong for quality-filtered interdisciplinary reviews | Slightly lower CS conference coverage than IEEE/ACM/Scopus |
+| **Google Scholar** | Grey literature, theses, and web-wide academic resources | Very convenient for forward citation tracking ("Cited by") and exploratory discovery | Black-box ranking, volatile results over time, restricted bulk export; never use as the sole primary source |
+| **arXiv** | Fastest primary preprint source for cutting-edge ML/CV/NLP | Open access; captures the latest 6 months of technical progress | Not peer-reviewed; always verify whether a formal conference/journal version exists before citing |
+
+The cleanest engineering pattern for constructing Boolean strings is partitioning into **three Concept Blocks**: **`DOMAIN (application context) AND METHOD (technical approach) AND ROBUSTNESS (evaluation and generalization focus)`**. Inside each block, connect synonyms and wildcard stems `*` with `OR`; join blocks with `AND`. Storing a YAML search log like the template below directly in Git ensures any search can be replayed verbatim a year later:
+
+```yaml
+# slr_search_log.yaml
+review_topic: "Generalization decay of deep learning mobile visual recognition in uncontrolled field settings"
+protocol_version: "2.0"
+search_date: "2026-09-10"
+
+concept_blocks:
+  domain: '("plant disease" OR "crop disease" OR "leaf lesion" OR "field inspection")'
+  method: '("deep learning" OR "convolutional neural network*" OR "CNN" OR "vision transformer*")'
+  robustness: '("domain shift" OR "external validation" OR "in the wild" OR "uncontrolled" OR "mobile capture")'
+
+combined_query: >
+  ("plant disease" OR "crop disease" OR "leaf lesion" OR "field inspection")
+  AND ("deep learning" OR "convolutional neural network*" OR "CNN" OR "vision transformer*")
+  AND ("domain shift" OR "external validation" OR "in the wild" OR "uncontrolled" OR "mobile capture")
+
+database_runs:
+  - database: "Scopus"
+    field_filter: "TITLE-ABS-KEY"
+    year_filter: "2016-2026"
+    document_type: "Article OR Conference Paper"
+    raw_hits: 214
+  - database: "IEEE Xplore"
+    field_filter: "All Metadata"
+    year_filter: "2016-2026"
+    document_type: "Journals OR Conferences"
+    raw_hits: 138
+  - database: "ACM Digital Library"
+    field_filter: "Abstract"
+    year_filter: "2016-2026"
+    document_type: "Research Article"
+    raw_hits: 41
+  - database: "Web of Science"
+    field_filter: "TS (Topic)"
+    year_filter: "2016-2026"
+    document_type: "Article OR Proceeding Paper"
+    raw_hits: 162
+
+inclusion_criteria:
+  - "Peer-reviewed English journal articles or full conference papers"
+  - "Includes at least one empirical evaluation on cross-environment/unseen external sets or real mobile captures"
+exclusion_criteria:
+  - "Internal random split validation on a single controlled laboratory background dataset only"
+  - "Pure architecture proposals or short poster abstracts without quantitative classification error metrics"
+```
+
+## Pairing the PRISMA 2020 Funnel with Snowballing for High Recall and Auditability
+
+**Database keyword searches are inherently constrained by author terminology; pairing the transparent PRISMA 2020 screening funnel with Wohlin's (2014) backward and forward snowballing achieves both auditability and high recall.**
+
+The *PRISMA 2020 Statement* published in *The BMJ* by Matthew J. Page et al. (2021) is the cross-disciplinary gold standard for systematic review reporting, requiring researchers to quantify every attrition step from initial hits to final inclusion. Once full-text screening produces a seed set of core papers, Claes Wohlin's (2014) **Snowballing Guidelines** from EASE systematically recover high-value studies that used different vocabulary:
+
+- **Backward Snowballing**: inspect reference lists of seed papers to trace foundational problem definitions and benchmark dataset origins.
+- **Forward Snowballing**: inspect "Cited by" records in Scopus, Web of Science, or Google Scholar to capture follow-up improvements and empirical refutations citing the seed papers.
+
+| PRISMA 2020 Screening Stage | Operational Action & Rules | Paper Count (Example) | Exclusion Attribution Details |
+| :--- | :--- | :---: | :--- |
+| **1. Identification** | Pooled raw hits from 4 primary databases (214 + 138 + 41 + 162) | 555 | Initial merged pool |
+| **1b. Deduplication** | Exact DOI match + normalized fuzzy title comparison | 364 | Removed 191 cross-database duplicates |
+| **2. Screening** | Dual-reviewer / two-pass title & abstract filtering against criteria | 89 | Excluded 275 (non-vision tasks, satellite remote sensing rather than close-range mobile, etc.) |
+| **3. Eligibility** | Full-text review verifying external validation protocol & quantitative errors | 27 | Excluded 62 (controlled internal split only: 39; missing reproducibility details: 14; non-empirical: 9) |
+| **3b. Snowballing** | Two rounds of forward + backward snowballing from the 27-paper seed set | +6 | Included after passing identical full-text eligibility criteria |
+| **4. Included** | Core literature entering critical reading and thematic synthesis matrix | **33** | 100% linked to unique IDs and primary DOIs |
+
+![Question-driven cycle connecting literature screening, critical reading, and thematic synthesis](/static/images/blog/ai-rm-research-cycle.png)
+
+## Five Critical Reading Questions: Turning Papers into Structured Evidence Cards
+
+**The lowest-yield way to read a paper is covering every page with highlighter; interrogating each paper with five fixed critical questions distills a long article into a synthesis-ready evidence card in 15 minutes.**
+
+1. **Why read it**: which exact sub-component of my research question does it address (mechanism, domain-shift counterexample, or evaluation protocol)?
+2. **What is the authors' goal**: what concrete bottleneck are they solving, and under what assumptions and constraints?
+3. **What are the relevant claims**: what explicit, verifiable conclusions do the authors assert?
+4. **How convincing is the evidence, and why**: how large is the dataset? Did the split prevent group leakage? Are baselines fair? Are external domain tests and subgroup breakdowns reported?
+5. **How will I use it in my own study**: as a supporting premise, a counterexample illustrating method limits, or a baseline source?
+
+Forcing yourself to answer questions 4 and 5 shifts your reading posture from passive acceptance to active peer-review interrogation.
+
+During team collaborations or multi-month reviews, another operational challenge emerges: **how to prevent subjective screener drift**, where borderline papers pass on a generous day and similar ones get rejected under deadline pressure. The most reliable engineering safeguard is **Pilot Screening Calibration**: before screening all 364 deduplicated abstracts, draw a random sample of 30 abstracts and have two reviewers (or one reviewer across two blind passes 48 hours apart) label them strictly against the criteria and measure inter-rater agreement. Every disagreement immediately exposes ambiguity in the protocol (for example, clarifying whether "cross-season capture" qualifies as external domain validation or whether "fewer than 50 external test images" meets the minimum empirical bar). Spending two hours on calibration prevents criteria drift across the entire PRISMA funnel.
+
+Equally critical is **primary-source verification and anti-patchwriting discipline**. Once your 33 included papers populate a horizontal comparison matrix, never draft synthesis paragraphs by taking original sentences and swapping a few synonyms; even with parenthetical citations, preserving source sentence skeletons crosses into patchwriting plagiarism. Instead, read patterns across your matrix, close the individual PDFs, and articulate consensus, methodological divergence, and conflicting boundary conditions in your own analytical voice. Always follow the **primary-source rule**: whenever Paper A quotes a metric from Paper B, trace Paper B directly to verify the number before citing it.
+
+## Hands-On Cross-Study Thematic Synthesis: Weaving Four Classic Papers into a Provisional Gap
+
+**A strong literature review brings papers from different years and perspectives onto a single logical board so the research gap emerges naturally from tensions in the evidence.** Using four representative studies on visual recognition generalization, consider how thematic synthesis transforms disconnected summaries:
+
+- **Mohanty, Hughes & Salathé (2016)** in *Frontiers in Plant Science* demonstrated that deep learning models reached 99.35% internal test accuracy on 54,306 controlled-background images, yet dropped sharply to 31.40% on 121 real external images, quantifying severe lab-to-field domain shift.
+- **Jayme Garcia Arnal Barbedo (2018)** in *Biosystems Engineering* dissected the underlying factors limiting deep learning for plant disease recognition, pointing out that cluttered backgrounds, capture lighting shifts, symptom diversity, and ambiguous annotation boundaries drive cross-environment failure, and deeper architectures alone cannot fix poor data representativeness.
+- **Artzai Picon et al. (2019)** in *Computers and Electronics in Agriculture* moved forward by capturing uncontrolled mobile field images across multiple seasons and incorporating metadata, showing that training closer to real capture distributions plus architectural adaptation improves in-the-wild robustness.
+- **Hannah Snyder (2019)** in *Journal of Business Research* cautioned methodologically that synthesizing heterogeneous empirical literature requires explicitly accounting for non-comparable evaluation protocols and contexts rather than overgeneralizing local gains into universal rules.
+
+Bringing these four studies together under **thematic synthesis** yields a grounded, disciplined **Provisional Research Gap**:
+
+> Existing empirical evidence establishes a clear consensus: outside controlled laboratory settings, cluttered backgrounds, lighting shifts, and device variation severely degrade visual model generalization (Mohanty et al., 2016; Barbedo, 2018). Although training on realistic mobile capture distributions and cross-season modeling markedly alleviates aggregate accuracy drop (Picon et al., 2019), current evaluations still focus predominantly on global aggregate accuracy, leaving **group-level uncertainty across unseen sites** and **recall degradation under poor network or harsh capture subgroups** under-quantified. Within our current search scope (as of September 2026), testing under a controlled comparative protocol whether architectural upgrades exhibit performance inversions on harsh-environment subgroups remains an empirically open **provisional research gap**.
+
+Notice the precision of that framing: **it never overclaims that "nobody has studied field robustness"**. Instead, it credits what prior work already established, pinpoints the exact evidence fault line between global aggregate scores and unseen-site subgroup degradation, and maintains scientific humility with phrases like "within our current search scope" and "provisional research gap". Whether in a thesis proposal or a top-venue Related Work section, that discipline immediately commands credibility.
+
+## References
+
+1. Page, M. J., McKenzie, J. E., Bossuyt, P. M., Boutron, I., Hoffmann, T. C., Mulrow, C. D., ... & Moher, D. (2021). The PRISMA 2020 statement: an updated guideline for reporting systematic reviews. *BMJ*, 372, n71. https://doi.org/10.1136/bmj.n71
+2. Wohlin, C. (2014). Guidelines for snowballing in systematic literature studies and a replication in software engineering. In *Proceedings of the 18th International Conference on Evaluation and Assessment in Software Engineering (EASE '14)*, Article 38, 1-10. https://doi.org/10.1145/2601248.2601268
+3. Kitchenham, B., & Charters, S. (2007). *Guidelines for performing Systematic Literature Reviews in Software Engineering* (Version 2.3, EBSE Technical Report EBSE-2007-01). Keele University and University of Durham. https://www.cs.auckland.ac.nz/~norsaremah/2007%20Guidelines%20for%20performing%20SLR%20in%20SE%20v2.3.pdf
+4. Snyder, H. (2019). Literature review as a research methodology: An overview and guidelines. *Journal of Business Research*, 104, 333-339. https://doi.org/10.1016/j.jbusres.2019.07.039
+5. Mohanty, S. P., Hughes, D. P., & Salathé, M. (2016). Using Deep Learning for Image-Based Plant Disease Detection. *Frontiers in Plant Science*, 7, 1419. https://doi.org/10.3389/fpls.2016.01419
+6. Barbedo, J. G. A. (2018). Factors influencing the use of deep learning for plant disease recognition. *Biosystems Engineering*, 172, 84-91. https://doi.org/10.1016/j.biosystemseng.2018.05.013
+7. Picon, A., Alvarez-Gila, A., Seitz, M., Ortiz-Barredo, A., Echazarra, J., & Johannes, A. (2019). Deep convolutional neural networks for mobile capture device-based crop disease classification in the wild. *Computers and Electronics in Agriculture*, 161, 280-290. https://doi.org/10.1016/j.compag.2018.04.002

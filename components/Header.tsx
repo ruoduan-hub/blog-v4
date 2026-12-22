@@ -1,12 +1,22 @@
 import siteMetadata from '@/data/siteMetadata'
-import headerNavLinks from '@/data/headerNavLinks'
+import { getHeaderNavLinks } from '@/data/headerNavLinks'
 import { Logo } from '@/components/Logo'
+import { defaultLocale, localePath, type Locale } from 'i18n/config'
+import { getDictionarySync } from 'i18n/get-dictionary'
 import Link from './Link'
+import LocaleSwitch from './LocaleSwitch'
 import MobileNav from './MobileNav'
 import ThemeSwitch from './ThemeSwitch'
 import SearchButton from './SearchButton'
 
-const Header = () => {
+type HeaderProps = {
+  locale?: Locale
+}
+
+const Header = ({ locale = defaultLocale }: HeaderProps) => {
+  const dict = getDictionarySync(locale)
+  const navLinks = getHeaderNavLinks(locale)
+
   let headerClass =
     'flex h-16 w-full items-center justify-between border-b border-[#DFDFDA] bg-[#F6F6F4]/95 dark:border-[#23262D] dark:bg-[#0F1012]/95'
   if (siteMetadata.stickyNav) {
@@ -16,31 +26,23 @@ const Header = () => {
   return (
     <header className={headerClass}>
       <Link
-        href="/"
-        aria-label={
-          typeof siteMetadata.headerTitle === 'string'
-            ? siteMetadata.headerTitle
-            : siteMetadata.title
-        }
+        href={localePath('/', locale)}
+        aria-label={dict.site.headerTitle || dict.site.title}
         className="group flex items-center gap-2.5 text-gray-950 transition-colors dark:text-gray-50"
       >
         <Logo className="size-7 shrink-0 transition-transform duration-150 group-hover:scale-[1.03]" />
-        {typeof siteMetadata.headerTitle === 'string' ? (
-          <span className="hidden font-mono text-sm leading-none font-semibold tracking-[0.14em] uppercase sm:inline-block">
-            {siteMetadata.headerTitle}
-          </span>
-        ) : (
-          siteMetadata.headerTitle
-        )}
+        <span className="hidden font-mono text-sm leading-none font-semibold tracking-[0.14em] uppercase sm:inline-block">
+          {dict.site.headerTitle}
+        </span>
       </Link>
 
       <div className="flex items-center gap-3 sm:gap-5">
-        <nav aria-label="主导航" className="hidden items-center gap-6 sm:flex">
-          {headerNavLinks
-            .filter((link) => link.href !== '/')
+        <nav aria-label={dict.nav.mainAriaLabel} className="hidden items-center gap-6 sm:flex">
+          {navLinks
+            .filter((link) => link.key !== 'home')
             .map((link) => (
               <Link
-                key={link.title}
+                key={link.key}
                 href={link.href}
                 className="hover:text-primary-700 dark:hover:text-primary-400 relative py-1 text-sm font-medium text-gray-700 transition-colors dark:text-gray-300"
               >
@@ -55,9 +57,14 @@ const Header = () => {
         />
 
         <div className="flex items-center gap-1.5">
-          <SearchButton />
-          <ThemeSwitch />
-          <MobileNav />
+          <SearchButton locale={locale} />
+          <LocaleSwitch
+            locale={locale}
+            label={dict.localeSwitch.label}
+            ariaLabel={dict.localeSwitch.ariaLabel}
+          />
+          <ThemeSwitch locale={locale} />
+          <MobileNav locale={locale} />
         </div>
       </div>
     </header>

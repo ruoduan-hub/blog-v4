@@ -1,0 +1,250 @@
+---
+title: 'Reading Notes: You Don''t Know JS (Middle Volume)'
+date: '2021-02-08'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Reading notes from You Don't Know JS (Types & Grammar, Async & Performance): JavaScript's seven built-in types, arrays and array-likes, generators and two-way message passing, stateful iterators, Web Workers, SharedWorkers, SIMD, and asm.js.
+authors:
+  - default
+---
+
+### Types
+
+JavaScript has seven **built-in types**:
+
+- `null`
+- `undefined`
+- `boolean`
+- `number`
+- `string`
+- `object`
+- `symbol` (added in ES6)
+
+`typeof null === "object"; // true`
+
+### Values
+
+#### Arrays
+
+```js
+arr = [1,2,3]
+delete arr[1] // [1, empty, 3]
+```
+
+#### Array-Likes
+
+- Sometimes you need to convert an array-like value (a collection of numerically indexed values) into a true array, typically by borrowing array utilities such as `indexOf(..)`, `concat(..)`, `forEach(..)`, or `slice(..)`:
+
+```js
+function foo() {
+  var arr = Array.prototype.slice.call(arguments);
+  arr.push("bam");
+  console.log(arr);
+}
+
+foo( "bar", "baz" ); // ["bar","baz","bam"]
+```
+
+- ES6's built-in `Array.from(..)` accomplishes the same thing cleanly:
+
+```js
+function f() {
+  return Array.from(arguments);
+}
+
+f(1, 2, 3);
+```
+
+### Generators
+
+```js
+var x = 1
+function * foo () {
+  x++
+  yield // pause!
+  console.log('x:', x)
+}
+function bar () {
+  x++
+}
+var it = foo()
+// Start foo() here: it.next();
+x // 2; bar();
+x // 3; it.next(); // x: 3
+```
+
+#### Iteration Messaging
+
+```js
+function* foo(x) {
+  var y = x * (yield);
+  return y;
+}
+var it = foo(6);
+// Start foo(..): it.next();
+var res = it.next(7);
+res.value; // 42
+```
+
+```js
+function *foo() {
+    var x = yield 2;
+    z++;
+    var y = yield (x * z);
+    console.log( x, y, z );
+}
+var z = 1;
+var it1 = foo();
+var it2 = foo();
+var val1 = it1.next().value;
+var val2 = it2.next().value;
+val1 = it1.next( val2 * 10 ).value;
+val2 = it2.next( val1 * 5 ).value;
+it1.next( val2 / 2 );
+it2.next( val1 / 4 );
+// 2 <-- yield 2
+// 2 <-- yield 2
+// 40   <-- x:20,  z:2
+// 600  <-- x:200, z:3
+// y:300
+// 20 300 3
+// y:10
+// 200 10 3
+```
+
+> **Tracing the execution step by step**
+>
+> (1) Both instances of `*foo()` start concurrently, and both initial `next()` calls receive `2` from `yield 2`.
+> (2) `val2 * 10` (`2 * 10`) is sent into the first generator instance `it1`, assigning `20` to `x`. `z` increments from `1` to `2`, and `20 * 2` is yielded out, setting `val1` to `40`.
+> (3) `val1 * 5` (`40 * 5`) is sent into the second generator instance `it2`, assigning `200` to `x`. `z` increments again from `2` to `3`, and `200 * 3` is yielded out, setting `val2` to `600`.
+> (4) `val2 / 2` (`600 / 2`) is sent into `it1`, assigning `300` to `y`, and it logs `x y z` as `20 300 3`.
+> (5) `val1 / 4` (`40 / 4`) is sent into `it2`, assigning `10` to `y`, and it logs `x y z` as `200 10 3`.
+
+### Producers and Iterators
+
+- Suppose you want to produce a sequence of values where each value depends on the previous one. This requires a stateful producer that remembers the last value it generated:
+
+```js
+var gimmeSomething = (function () {
+  var nextVal
+  return function () {
+    if (nextVal === undefined) {
+      nextVal = 1
+    } else {
+      nextVal = (3 * nextVal) + 6
+    }
+    return nextVal
+  }
+})()
+
+gimmeSomething(); // 1
+gimmeSomething(); // 9
+gimmeSomething(); // 33
+gimmeSomething(); // 105
+```
+
+### Program Performance
+
+#### Web Workers
+
+> Imagine splitting your program into two parts: one running on the main UI thread, and the other running in a completely separate thread.
+>
+> The key question is whether running in a separate thread enables true parallelism (on multi-CPU / multi-core machines) so long-running work on the second thread does not block the main thread. Otherwise, "virtual multithreading" would add little over JavaScript's existing async concurrency.
+
+- From the main JavaScript program (or another Worker), instantiate a Worker like this:
+
+```js
+var w1 = new Worker( "http://some.url.1/mycoolworker.js" );
+```
+
+> The URL must point to a JavaScript file (not an HTML page), which is loaded into the Worker. The browser spins up a separate thread and runs that file there as an independent program.
+
+- Here is how to listen for and send messages (using the fixed `"message"` event):
+
+```js
+w1.addEventListener("message", function (evt) {
+  // evt.data
+});
+// You can also send a "message" event to the Worker:
+w1.postMessage("something cool to say");
+// Inside the Worker, sending and receiving are completely symmetrical:
+
+// "mycoolworker.js"
+addEventListener("message", function (evt) {
+  // evt.data
+});
+postMessage("a really cool reply");
+```
+
+> Note that a dedicated Worker has a one-to-one relationship with the program that spawned it. Because of that, `"message"` events have no ambiguity: they either came from the Worker or from the main page.
+>
+> Usually the main page creates Workers, but a Worker can also spawn its own child Workers (called subworkers). Delegating orchestration to a "master" Worker that spawns subworkers for subtasks can be handy. At the time the book was written, Chrome did not yet support subworkers, though Firefox did.
+>
+> To stop a Worker from the creating program, call `terminate()` on the Worker object (like `w1` above). Terminating a Worker kills the thread immediately without giving it a chance to finish work or clean up resources, similar to closing a browser tab.
+
+#### Worker Environment
+
+Inside a Worker, you cannot access any resources from the main program: no shared global variables, no page DOM, and no main-thread objects. It is a completely isolated thread.
+
+However, a Worker can perform network I/O (Ajax, WebSockets) and set timers, and it has access to local copies of several key globals and APIs including `navigator`, `location`, `JSON`, and `applicationCache`.
+
+You can also load additional JavaScript files inside a Worker using `importScripts(..)`:
+
+```js
+// Inside a Worker
+importScripts( "foo.js", "bar.js" );
+```
+
+These script loads are synchronous: `importScripts(..)` blocks further execution inside the Worker until the scripts finish loading.
+
+#### Shared Workers
+
+> If your site or app allows users to open multiple tabs of the same page (a common pattern), you may want to avoid duplicating dedicated Workers to conserve system resources. A classic scarce resource is socket connections, since browsers cap simultaneous connections to the same host, and consolidating connections also reduces server load.
+>
+> In these cases, creating a single centralized Worker shared across all page instances of the site or app is very useful.
+
+- This is a `SharedWorker`, created as follows (supported in Firefox and Chrome):
+
+```js
+var w1 = new SharedWorker( "http://some.url.1/mycoolworker.js" );
+```
+
+- Because a SharedWorker connects to multiple page instances, it needs a way to know which caller sent a message. That unique channel is called a `port` (analogous to a network socket port), so the caller communicates through the Worker's `port` object:
+
+```js
+w1.port.addEventListener( "message", handleMessages );
+// ..
+w1.port.postMessage( "something cool" );
+// Initialize the port connection
+w1.port.start();
+```
+
+- Inside the SharedWorker, you handle one additional event, `"connect"`, which hands you the `port` object for each incoming connection. The cleanest way to keep multiple connections isolated is via closure over `port` (see *Scope & Closures* in the first volume of *You Don't Know JS*), registering message listeners and replies inside the `"connect"` handler:
+
+```js
+// Inside a SharedWorker
+addEventListener("connect", function (evt) {
+  // Assigned port for this connection
+  var port = evt.ports[0];
+  port.addEventListener("message", function (evt) {
+    // ..
+    port.postMessage("...1123");
+    // ..
+  });
+  // Initialize the port connection
+  port.start();
+});
+```
+
+### SIMD
+
+> Single Instruction, Multiple Data (SIMD) is a form of data parallelism, as opposed to the task parallelism of Web Workers: instead of splitting program logic into parallel chunks, it processes multiple lanes of data in parallel with a single instruction.
+
+### asm.js
+
+> `asm.js` (http://asmjs.org) refers to a highly optimizable subset of JavaScript. By carefully avoiding constructs that are hard to optimize (such as garbage collection and dynamic type coercion), `asm.js`-style code can be recognized by JavaScript engines for aggressive low-level optimization.

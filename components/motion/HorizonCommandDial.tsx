@@ -22,12 +22,92 @@ import {
 } from 'react'
 import Link from '@/components/Link'
 import { openSearchDialog } from '@/components/search/SearchDialogController'
+import { localePath, type Locale } from 'i18n/config'
+import { useLocale } from 'i18n/locale-context'
 import { MotionIsland } from './MotionIsland'
 
 export type HorizonCommandDialProps = {
   postCount: number
   tagCount: number
   trackCount: number
+  locale?: Locale
+}
+
+const DIAL_COPY: Record<
+  Locale,
+  {
+    commandBarAriaLabel: string
+    rangeAriaLabel: string
+    currentTickPrefix: string
+    comma: string
+    blogLabel: string
+    blogMeta: (count: number) => string
+    blogDesc: (count: number) => string
+    blogAction: string
+    tagsLabel: string
+    tagsMeta: (count: number) => string
+    tagsDesc: (count: number) => string
+    tagsAction: string
+    searchLabel: string
+    searchDesc: string
+    searchAction: string
+    aboutLabel: string
+    aboutMeta: (count: string) => string
+    aboutDesc: (count: string) => string
+    aboutAction: string
+    designLabel: string
+    designDesc: string
+    designAction: string
+  }
+> = {
+  zh: {
+    commandBarAriaLabel: 'CHAD LAB 交互指令栏',
+    rangeAriaLabel: 'CHAD LAB 水平交互指令码表刻度',
+    currentTickPrefix: '当前刻度：',
+    comma: '，',
+    blogLabel: '文章',
+    blogMeta: (count) => `${count} 篇`,
+    blogDesc: (count) => `全部文章 (${count})`,
+    blogAction: '进入文章',
+    tagsLabel: '标签',
+    tagsMeta: (count) => `${count} 个`,
+    tagsDesc: (count) => `标签索引 (${count})`,
+    tagsAction: '浏览标签',
+    searchLabel: '搜索',
+    searchDesc: '全站检索',
+    searchAction: '打开搜索',
+    aboutLabel: '关于',
+    aboutMeta: (count) => `${count} 曲目`,
+    aboutDesc: (count) => `关于与曲目 (${count})`,
+    aboutAction: '查看关于',
+    designLabel: '设计',
+    designDesc: '设计体系',
+    designAction: '查看规范',
+  },
+  en: {
+    commandBarAriaLabel: 'CHAD LAB command bar',
+    rangeAriaLabel: 'CHAD LAB horizontal command dial',
+    currentTickPrefix: 'Current station: ',
+    comma: ', ',
+    blogLabel: 'Blog',
+    blogMeta: (count) => `${count} posts`,
+    blogDesc: (count) => `All posts (${count})`,
+    blogAction: 'Open Blog',
+    tagsLabel: 'Tags',
+    tagsMeta: (count) => `${count} tags`,
+    tagsDesc: (count) => `Tag index (${count})`,
+    tagsAction: 'Browse Tags',
+    searchLabel: 'Search',
+    searchDesc: 'Site-wide search',
+    searchAction: 'Open Search',
+    aboutLabel: 'About',
+    aboutMeta: (count) => `${count} tracks`,
+    aboutDesc: (count) => `About & tracks (${count})`,
+    aboutAction: 'View About',
+    designLabel: 'Design',
+    designDesc: 'Design system',
+    designAction: 'View Spec',
+  },
 }
 
 type StationKind = 'link' | 'search'
@@ -408,74 +488,88 @@ function ShutterEchoLayer({
   )
 }
 
-function HorizonCommandDialInner({ postCount, tagCount, trackCount }: HorizonCommandDialProps) {
+function HorizonCommandDialInner({
+  postCount,
+  tagCount,
+  trackCount,
+  locale,
+}: HorizonCommandDialProps) {
+  const contextLocale = useLocale()
+  const activeLocale = locale ?? contextLocale
+  const copy = DIAL_COPY[activeLocale]
+
   const router = useRouter()
   const prefersReducedMotion = Boolean(useReducedMotion())
 
-  const stations = useMemo<DialStation[]>(
-    () => [
+  const stations = useMemo<DialStation[]>(() => {
+    const blogHref = localePath('/blog', activeLocale)
+    const tagsHref = localePath('/tags', activeLocale)
+    const aboutHref = localePath('/about', activeLocale)
+    const designHref = localePath('/design', activeLocale)
+    const paddedTracks = String(trackCount).padStart(2, '0')
+
+    return [
       {
         id: 'blog',
         code: '01',
-        label: '文章',
+        label: copy.blogLabel,
         enLabel: 'BLOG',
-        meta: `${postCount} 篇`,
+        meta: copy.blogMeta(postCount),
         kind: 'link',
-        href: '/blog',
-        channelCode: 'CH-01 // /blog',
-        description: `全部文章 (${postCount})`,
-        actionShort: '进入文章',
+        href: blogHref,
+        channelCode: `CH-01 // ${blogHref}`,
+        description: copy.blogDesc(postCount),
+        actionShort: copy.blogAction,
       },
       {
         id: 'tags',
         code: '02',
-        label: '标签',
+        label: copy.tagsLabel,
         enLabel: 'TAGS',
-        meta: `${tagCount} 个`,
+        meta: copy.tagsMeta(tagCount),
         kind: 'link',
-        href: '/tags',
-        channelCode: 'CH-02 // /tags',
-        description: `标签索引 (${tagCount})`,
-        actionShort: '浏览标签',
+        href: tagsHref,
+        channelCode: `CH-02 // ${tagsHref}`,
+        description: copy.tagsDesc(tagCount),
+        actionShort: copy.tagsAction,
       },
       {
         id: 'search',
         code: '03',
-        label: '搜索',
+        label: copy.searchLabel,
         enLabel: 'SEARCH',
         meta: '⌘K',
         kind: 'search',
         channelCode: 'CH-03 // ⌘K',
-        description: '全站检索',
-        actionShort: '打开搜索',
+        description: copy.searchDesc,
+        actionShort: copy.searchAction,
       },
       {
         id: 'about',
         code: '04',
-        label: '关于',
+        label: copy.aboutLabel,
         enLabel: 'ABOUT',
-        meta: `${String(trackCount).padStart(2, '0')} 曲目`,
+        meta: copy.aboutMeta(paddedTracks),
         kind: 'link',
-        href: '/about',
-        channelCode: 'CH-04 // /about',
-        description: `关于与曲目 (${String(trackCount).padStart(2, '0')})`,
-        actionShort: '查看关于',
+        href: aboutHref,
+        channelCode: `CH-04 // ${aboutHref}`,
+        description: copy.aboutDesc(paddedTracks),
+        actionShort: copy.aboutAction,
       },
       {
         id: 'design',
         code: '05',
-        label: '设计',
+        label: copy.designLabel,
         enLabel: 'DESIGN',
         meta: 'SPEC',
         kind: 'link',
-        href: '/design',
-        channelCode: 'CH-05 // /design',
-        description: '设计体系',
-        actionShort: '查看规范',
+        href: designHref,
+        channelCode: `CH-05 // ${designHref}`,
+        description: copy.designDesc,
+        actionShort: copy.designAction,
       },
-    ],
-    [postCount, tagCount, trackCount]
-  )
+    ]
+  }, [activeLocale, copy, postCount, tagCount, trackCount])
 
   const [activeIndex, setActiveIndex] = useState(0)
   const activeIndexRef = useRef(0)
@@ -700,7 +794,7 @@ function HorizonCommandDialInner({ postCount, tagCount, trackCount }: HorizonCom
     <div className="w-full border-y border-[#26282C] bg-[#ECECE8] dark:border-[#343842] dark:bg-[#16181C]">
       {/* TOP COMMAND BAR: 5 integrated real page actions flush above the horological dial */}
       <nav
-        aria-label="CHAD LAB 交互指令栏"
+        aria-label={copy.commandBarAriaLabel}
         className="grid grid-cols-2 border-b border-[#DFDFDA] bg-[#ECECE8] sm:grid-cols-5 dark:border-[#23262D] dark:bg-[#16181C]"
       >
         {stations.map((station, index) => {
@@ -804,8 +898,8 @@ function HorizonCommandDialInner({ postCount, tagCount, trackCount }: HorizonCom
           max={STATION_COUNT}
           step={1}
           value={activeIndex + 1}
-          aria-label="CHAD LAB 水平交互指令码表刻度"
-          aria-valuetext={`${activeStation.code} ${activeStation.label} ${activeStation.enLabel}，${activeStation.description}`}
+          aria-label={copy.rangeAriaLabel}
+          aria-valuetext={`${activeStation.code} ${activeStation.label} ${activeStation.enLabel}${copy.comma}${activeStation.description}`}
           onChange={(event) => selectStation(Number(event.target.value) - 1)}
           onKeyDown={handleRangeKeyDown}
           className="sr-only"
@@ -878,7 +972,7 @@ function HorizonCommandDialInner({ postCount, tagCount, trackCount }: HorizonCom
         />
 
         <output className="sr-only" aria-live="polite">
-          {`当前刻度：${activeStation.code} ${activeStation.label}，${activeStation.description}`}
+          {`${copy.currentTickPrefix}${activeStation.code} ${activeStation.label}${copy.comma}${activeStation.description}`}
         </output>
       </div>
 

@@ -1,0 +1,252 @@
+---
+title: "Summary of Flutter Web Bridge Communication"
+date: '2023-01-22'
+lang: en
+tags:
+  - Flutter
+categories:
+  - Flutter
+draft: false
+summary: >-
+  How a lean healthcare frontend team unified cross-platform communication across Flutter mobile apps (WebView JavascriptChannel + evaluateJavascript) and Flutter Web (dart:js Promise interop and js.context) using a shared bridge layer.
+authors:
+  - default
+---
+
+![image](https://s2.loli.net/2023/01/23/8JPjSBiZuqKzncl.png)
+
+
+## Background
+> Our company's healthcare product has a small, lean team, yet our frontend architecture spans quite a few targets:
+> 
+> toC: Mini Program
+> toB2C: Flutter + H5 (SPA - React) [builds 👉🏻 Android + iOS], Flutter Web + H5 [WeCom service-provider app]
+> 
+> toB: Admin dashboards and data visualization screens in Vue
+> 
+> Edge business lines: community, platform pages, etc., written in native/vanilla stacks
+
+- Even though the team is small, the tech stack is diverse. As for why we introduced hybrid development inside Flutter: we wanted a micro-architecture split to maximize resource reuse, using Flutter for cross-platform reuse and SPA micro-apps for cross-business reuse. Putting architecture debates aside for now, this note summarizes our bridge communication layer in Flutter.
+
+**High-level architecture diagram** 👇🏻
+
+![Flutter-web 2 H5.png](https://p1-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/fe8cef58055d489d91745e2181b3adb1~tplv-k3u1fbpfcp-watermark.image?)
+
+
+The bridge layer solves the following across clients:
+
+1. Compatibility and platform differences
+2. OS-specific handling
+3. Cross-client communication
+4. Third-party SDK integration
+5. Business logic reuse across clients
+6. Unified Auth authorization across platforms
+7. ...
+---
+
+
+## Communication Approaches
+> A classic topic: at its core, it is bidirectional invocation and method injection between JS and Dart.
+
+### JS & Dart Calls Inside Mobile App (WebView)
+
+- Inside the mobile app
+> Communication in the mobile app goes through a WebView, much like any hybrid app setup: H5 and App each register handlers, triggering calls via `postMessage` or URL changes.
+
+**Core code:**
+
+- Injecting Flutter handlers via Flutter WebView
+
+- Flutter side
+```dart
+javascriptChannels: <JavascriptChannel>[
+                  JavascriptChannel(
+                    name: 'xxBridge',
+                    onMessageReceived: (JavascriptMessage jsMessage) {
+                      Map messageMap = json.decode(jsMessage.message);
+                      print(messageMap);
+                      if (messageMap['type'] == 'appPagePop') {
+                        Navigator.pop(context, messageMap['value']);
+                        return;
+                      }
+                      if (messageMap['type'] == 'navigateTo') {
+                        Map params = messageMap['params'];
+                        String patientCode = params['code'];
+                        Routes.navigateTo(context, messageMap['url'],
+                            params: {'id': UserUtil.transferCodeToId(patientCode)});
+                        return;
+                      }
+                    },
+                  ),
+                ].toSet()
+```
+
+- H5 side
+
+
+```ts
+export default class xxBridge {
+  isApp: boolean;
+  constructor() {
+    /**
+     *  receipt app  message callback func
+     * @param message
+     * @returns boolean
+     */
+    window.flutterMessage = (message: string) => {
+      console.log(message, ' receipt app message');
+
+      return true;
+    };
+  }
+
+  appPagePop = (value = false) => {
+    if (!this.isApp) {
+      console.log('Not running in app environment or Bridge runtime unavailable.');
+      window.history.back();
+      return;
+    }
+
+    window.xxBridge.postMessage(
+      JSON.stringify({
+        type: 'appPagePop',
+        value: value,
+      }),
+    );
+  };
+}
+```
+
+- Calling a method registered on `window` by H5 from Flutter
+
+```dart
+onPageFinished: (url) {
+                  print(url + ' finished loading');
+
+                  Map data = {
+                    'doctorCode': UserUtil.doctorCode(),
+                    'doctorName': SpUtil.getString(DOCTOR_NAME_KEY),
+                  };
+                  var dataJson = json.encode(data);
+                  print(dataJson);
+
+                  _webviewController?.evaluateJavascript("getAppLoginInfo('$dataJson')").then((res) {
+                    print("evaluateJavascript-res: ${res}"); // evaluateJavascript-res: true
+                  });
+
+                  // print('loading complete');
+                },
+
+```
+
+
+1. `xxBridge` is the communication object injected via `Flutter JavascriptChannel`.
+2. `onMessageReceived` listens for `postMessage` calls from the web side and triggers Dart logic.
+3. On the web side, `window.flutterMessage` registers callbacks for Flutter to invoke inside the app.
+
+---
+
+**That covers the core pattern for Flutter App and H5 communication (URL schemes and Storage-based channels also exist, omitted here).**
+
+
+
+### JS & Dart Calls Inside Flutter Web
+
+#### Dart Calling JS
+
+> There are two main approaches
+
+**1. Calling a Promise-returning JS function**
+
+Define the JS function:
+
+```js
+function print(msg) {
+  return new Promise((resolve, reject) => {
+     resolve('code : xxxxx')
+    alert(msg)
+  });
+}
+
+```
+
+Invoke from Dart:
+
+```dart
+import 'dart:js' as js;
+
+@JS()
+external print(String msg);
+
+var wxScanPromise = print('123');
+String code = await jsUtil.promiseToFuture(wxScanPromise)
+
+```
+
+**2. Calling via `js.context`**
+
+
+- First, inject methods during `init`
+
+webapp `main.dart`:
+
+```dart
+class Application {
+  static Future init(ui.VoidCallback callback) async {
+    DarttoJS().into();
+   
+  }
+
+  ...
+}
+```
+
+
+```dart
+//  This's a test dart to js func
+class DarttoJS {
+  // js call dart
+  static void myalert(String text) {
+    Fluttertoast.showToast(
+        msg: "This's JS pass on test ! :$text",
+        toastLength: Toast.LENGTH_SHORT,
+        gravity: ToastGravity.CENTER,
+        timeInSecForIosWeb: 1,
+        backgroundColor: Colors.red,
+        textColor: Colors.white,
+        fontSize: 16.0);
+  }
+
+
+  void into() {
+    js.context["myalert"] = myalert;
+    js.context.callMethod('onLogin');
+  }
+}
+
+```
+
+Add `onLogin` to the webapp index file:
+```js
+const onLogin = () => {
+    ...
+}
+
+export { onLogin }
+```
+
+
+1. Inject the interop helper class during `init`.
+2. Use `js.context` to expose global methods on `window` for JS.
+
+
+#### JS Calling Dart
+1. Register the method via `js.context["myalert"] = myalert`.
+
+2. Call it directly from JavaScript files.
+
+---
+
+## Summary
+
+From here we can keep integrating third-party capabilities like the WeChat SDK and DingTalk SDK alongside domain methods into `xxBridge`, bundle it with `rollup`, and publish it as an internal NPM package to unify our toolchain.

@@ -1,0 +1,48 @@
+---
+title: Disabling iOS WebView Bounce Effect in Flutter
+date: '2022-11-04'
+lang: en
+tags:
+  - Flutter
+categories:
+  - Flutter
+draft: false
+summary: >-
+  A workaround for disabling the iOS WebView rubber-band bounce effect in Flutter via evaluateJavascript when native scrollView bounce flags are unavailable.
+authors:
+  - default
+---
+
+## Background
+
+> Flutter's WebView does not expose an iOS-style native flag like this 👇🏻
+
+<img src="https://s2.loli.net/2022/11/04/smGNQAh9URx7gbK.jpg" alt="bounce.jpeg" width="40%" />
+
+```swift
+_webView.scrollView.alwaysBounceVertical = NO;
+_webView.scrollView.bounces = NO;
+```
+
+- As a workaround, you can inject `overflow: hidden` onto `document.body` via `evaluateJavascript`:
+
+```dart
+...
+
+onWebViewCreated: (WebViewController webViewController) {
+    _webviewController = webViewController;
+},
+
+/**
+ * Todo: This's a test function . WebView disable bounce on iOS 
+ * issues: https://github.com/flutter/flutter/issues/57090
+ */
+onPageFinished: (url) {
+    _webviewController?.evaluateJavascript('document.body.style.overflow = \'hidden\';');
+}
+
+...
+
+```
+
+- While not a perfect fix, it works as a stopgap while waiting for an official upstream solution.

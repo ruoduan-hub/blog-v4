@@ -1,0 +1,92 @@
+---
+title: 'Vue: Why Component data Must Be a Function'
+date: '2018-11-15'
+lang: en
+tags:
+  - VUE
+categories:
+  - VUE
+draft: false
+summary: >-
+  A hands-on code demo comparing a shared external dataObj against returning a
+  fresh object from a Vue component's data function, showing why each component
+  instance needs its own isolated state object.
+authors:
+  - default
+---
+
+## Straight to a Code Test
+
+### Defining a Global Component Bound to State
+
+- First, let us see what happens if `data` returns an external object defined outside the component rather than creating a new object inside the component:
+
+```html
+<body>
+  <div id="app">
+    <counter></counter>
+    <hr />
+    <counter></counter>
+    <hr />
+    <counter></counter>
+  </div>
+
+  <template id="temp">
+    <div>
+      <input type="button" value="Add one" @click="increment" />
+      <h3>{{count}}</h3>
+    </div>
+  </template>
+
+  <script>
+    var dataObj = { count: 0 }
+    Vue.component("counter", {
+      template: "#temp",
+      data: () => {
+        return dataObj
+      },
+      methods: {
+        increment() {
+          this.count++
+        },
+      },
+    })
+
+    var vm = new Vue({
+      el: "#app",
+      data: {},
+      methods: {},
+    })
+  </script>
+</body>
+.GIF
+```
+
+![External shared object](/static/blog/VUE-components-data/data1.gif)
+
+- Now comment out `dataObj` and `return { count: 0 }` instead:
+
+```js
+//var dataObj={count:0}
+Vue.component("counter", {
+  template: "#temp",
+  data: () => {
+    return { count: 0 }
+  },
+  methods: {
+    increment() {
+      this.count++
+    },
+  },
+})
+```
+
+![After returning a fresh object](/static/blog/VUE-components-data/data2.gif)
+
+## Summary
+
+### The Official Documentation Explanation Can Feel Abstract
+
+![Official docs explanation](/static/blog/VUE-components-data/22.png)
+
+> It is easy to see that the key lies in `return {}`. When an object is passed in from outside the component scope, the click handler in all three component instances mutates the `count` property on that exact same external object, so they share one variable. By contrast, when `return { count: 0 }` is written inside the component's `data` function, rendering each component instance on the page creates a brand-new `count` object of its own, so instances do not interfere with one another. Understanding this small detail lets you share or isolate state intentionally as needed without extra boilerplate code.

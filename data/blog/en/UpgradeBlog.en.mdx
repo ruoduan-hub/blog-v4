@@ -1,0 +1,148 @@
+---
+title: 'Upgrading My Blog & Notes on Vibe Coding'
+date: '2026-06-26'
+lang: en
+tags:
+  - Notes
+  - AI
+categories:
+  - Notes
+draft: false
+summary: >-
+  Migrating my personal blog from Gatsby to Next.js 15, documenting the rebuild process alongside hands-on impressions of coding with Claude Code and Codex and honest thoughts on AI-assisted engineering.
+authors:
+  - default
+---
+
+## Background
+
+> This blog has been with me for quite a few years now.
+
+It started on Hexo, moved to Gatsby, and has now migrated to Next.js. Every rebuild feels like turning over the soil in your own small garden: what you plant stays roughly the same, yet swapping in a fresh shovel changes your mood.
+
+Honestly, the old site still worked fine. The Gatsby version ran for a long time; posts loaded, comments worked, and builds passed without real trouble. Still, seeing shiny new tools always makes your hands itch.
+
+> The real motivation this time was simple: I just wanted the blog to feel clean again.
+
+Dependencies on the old site had piled up, several plugins had gone unmaintained, and every `npm install` turned into a fight with peer dependencies. With Next.js 15 out, React 19 stable, and Tailwind CSS 4 feeling much cleaner to write, I decided to pull the trigger.
+
+---
+
+## Current Architecture
+
+> A quick snapshot of the current stack.
+
+### Framework & Build
+
+- **Next.js 15 (App Router)**: moving from Gatsby SSG, App Router's file conventions and Server Components made the codebase noticeably tidier. I did not switch for SSR, though having the option never hurts.
+- **React 19**: nothing dramatic to report, just modern and steady.
+- **TypeScript**: end-to-end TS with much stronger type coverage than before, largely thanks to Contentlayer's generated types.
+
+### Content & Rendering
+
+- **Contentlayer2**: my favorite part of the upgrade. Every post lives as an MDX file under `data/blog/`, and Contentlayer generates types, slugs, TOCs, and reading times at build time. Publishing only takes an `.mdx` file plus frontmatter.
+- **Remark + Rehype stack**: GFM tables and task lists, KaTeX math, Prism syntax highlighting, and automatic heading anchors worked almost out of the box after a quick tweak to heading anchor styles.
+
+### Styling & Interaction
+
+- **Tailwind CSS 4**: v4's `@theme` and CSS-first configuration feel far more direct than v3's `tailwind.config`. For a content site like a blog, Tailwind hits the sweet spot without needing piles of custom CSS.
+- **motion** (formerly framer-motion): added light transitions mainly for navigation and post-list entrances. Nothing flashy, just the subtle "feels smooth without drawing attention to itself" level.
+- **Headless UI / Base UI**: a handful of unstyled primitives for focus management and accessibility, saving me from hand-rolling those details.
+- **Gitalk**: GitHub Issues-backed comments that still do the job. I considered switching to Giscus, but all the existing comments already live in Gitalk, so I stayed put.
+- **Kbar**: local search triggered with `cmd+k`, fed by Contentlayer's generated `search.json`, snappy and immediate.
+
+### Engineering Tooling
+
+- **ESLint 9 + Prettier + Husky**: flat config, auto-formatting, and pre-commit checks.
+- **Custom migration scripts**: written with AI assistance to migrate content from the old Gatsby blog and rewrite frontmatter and image paths (more on that below).
+
+---
+
+## From Gatsby to Next.js
+
+> Why switch? Put simply, Gatsby felt too heavy.
+
+Gatsby's GraphQL data layer feels over-engineered for a personal blog. With a few dozen articles, there is no real need for a GraphQL middleware layer. Powerful as Gatsby's plugin ecosystem is, keeping plugins compatible over time becomes an ongoing tax.
+
+Choosing Next.js was just as straightforward:
+
+- App Router's file-based routing is more intuitive than Gatsby's `createPage`
+- Server Components pre-render almost every page statically
+- Contentlayer2 replaces Gatsby's GraphQL data layer cleanly with friendlier types
+- Large community, so answers are easy to find when hitting edge cases
+
+> The whole migration took scattered pockets of time over a single weekend, surprisingly painless.
+
+---
+
+## On Vibe Coding
+
+> The vast majority of code in this upgrade was written with AI assistance. Yes, really.
+
+Specifically, I used two tools side by side: **Claude Code** and **Codex**. Each felt distinct, so here are my honest notes while they are fresh.
+
+### Claude Code
+
+Claude Code feels like someone you are genuinely comfortable delegating real work to.
+
+For instance, when I said, "Migrate all MDX posts from the Gatsby blog and convert their frontmatter to match the Contentlayer schema," it inspected both formats first and wrote the migration script directly. I pointed out a few image-path edge cases along the way, it patched them cleanly, and almost nothing needed rework.
+
+> What felt best about Claude is that it reads context before touching code instead of coding blindly.
+
+When adding page transitions, I asked for subtle motion; it read my `layout.tsx` first to understand the existing layout and proposed a targeted change instead of dumping a generic code block. That feeling of "thinking before typing" is worlds apart from AI coding tools just a year ago.
+
+It also shone on chores I did not want to spend brainpower on:
+- Updating ESLint flat config. Its syntax is quirky enough to burn an hour solo; handing it to Claude solved it in five minutes.
+- TypeScript typing. Contentlayer's `computedFields` had a few tricky type edges that it typed out cleanly.
+- Bulk renames and refactors. Adjusting routes across dozens of files took a single sentence.
+
+### Codex
+
+Codex felt more exploratory. I leaned on it for quick experiments such as:
+
+- Prototyping page layouts quickly
+- Comparing implementation options ("How would this component look in Headless UI vs. plain Radix?")
+- Checking newer API usage patterns
+
+> Codex felt like a prolific teammate: fast tempo and high output, though you want to review carefully.
+
+Chaining both tools together gave the best experience: Claude for grounded engineering work, Codex for fast exploration and prototyping. It genuinely felt like pairing with two teammates of complementary styles.
+
+---
+
+## My Current Take on AI Coding
+
+> No hype, no doom, just practical takeaways.
+
+**The speed boost is undeniable.** Writing this upgrade completely by hand would conservatively have taken 2x to 3x as long. Config files, migration scripts, and boilerplate that used to mean copying across tabs of docs now take one prompt. Those time savings are real.
+
+**Yet AI is not a replacement; it is an amplifier.**
+
+After more than a month of daily use, my main impression is that AI makes strong engineers stronger, while rarely making someone who lacks fundamentals suddenly capable. The reason comes down to three things you still must bring yourself:
+
+1. **Knowing what you want**: articulating clear requirements and expected outcomes is a real skill. Saying "upgrade my blog" vs. "fix Contentlayer's `computedFields` typing" produces completely different results.
+2. **Judging whether its output is right**: you still need to read and evaluate generated code. If you do not understand React, would you dare ship AI-generated React straight to production?
+3. **Knowing when to stop**: it is tempting to let AI write everything. Yet things like article voice, design taste, and architectural trade-offs still belong to you.
+
+> My honest breakdown: AI handled 80% of the legwork, while the remaining 20% of decisions (which motion library to pick, how routes are structured, whether to use SSR) still determined the quality of the project.
+
+Do not romanticize AI either. Its output sometimes carries an "AI smell": valid syntax and sound logic, yet subtly off, with over-defensive error handling, needless abstractions, or textbook naming that clashes with the rest of the repo. Left unreviewed, those pieces quietly compound into technical debt.
+
+> You always need to know what you want, and exactly what it handed back.
+
+---
+
+## Random Takeaways
+
+A few smaller lessons from the rebuild:
+
+- **Go easy on animations**. `motion` makes adding animations effortless, so I overdid it at first and the site felt noisy and tiring. Stripping out most of them and keeping only subtle navigation and post-list fades felt much better.
+- **Tailwind CSS 4 is worth upgrading to**. CSS-first config plus `@theme` beats v3's bloated `tailwind.config.js` by a mile.
+- **Static is plenty for a blog**. Next.js supports SSR, yet I ended up using static export. Personal blogs have very little dynamic state; static files on a CDN are fast, simple, and rock-solid.
+- **Less is more**. The real theme of this upgrade was subtraction: dropping unused plugins, trimming animations, and simplifying configs actually produced a better result.
+
+---
+
+> A blog is a bit like an old friend. You might only talk a few times a year, yet every time you drop by, it feels grounding.
+
+> Wishing you well.

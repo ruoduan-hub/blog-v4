@@ -1,0 +1,56 @@
+---
+title: Ant Design v4 Upgrade Guide
+date: '2020-03-06'
+lang: en
+tags:
+  - Notes
+categories:
+  - Notes
+draft: false
+summary: >-
+  Quick migration notes for upgrading a project to Ant Design v4: minimum IE 11 and React 16.9+ requirements, upgrading dependencies cleanly with yarn upgrade-interactive, and running @ant-design/codemod-v4 to automate code updates.
+authors:
+  - default
+---
+
+> Ant Design recently shipped its v4 major release, so I went ahead and upgraded a project. Logging the steps here.
+
+- I will skip repeating the full v4 changelog; [check the official migration guide](https://ant.design/docs/react/migration-v4-cn).
+
+A few key prerequisites to note:
+
+1. Minimum supported Internet Explorer version is IE 11.
+2. Minimum supported React version is React 16.9, as several components were refactored to use Hooks.
+3. Upgrade the project to React 16.12.0 or above.
+
+### Start Upgrading
+
+- Update dependencies
+  > Since this upgrade bumps to newer major versions, I updated packages directly to latest.
+
+`yarn upgrade --latest [pkg-name]` && `yarn upgrade --latest`
+
+- Update a specific package or all packages interactively:
+
+Because `yarn upgrade` only updates `yarn.lock` without rewriting `package.json`, sync `package.json` using:
+`yarn upgrade-interactive --latest`
+
+> Press Space to toggle an item, `a` to toggle all, and `i` to invert selection.
+
+### Run the Codemod
+
+```shell
+# Run directly via npx
+npx -p @ant-design/codemod-v4 antd4-codemod src
+# Or install globally
+# Using npm
+npm i -g @ant-design/codemod-v4
+# Or using yarn
+yarn global add @ant-design/codemod-v4
+# Execute
+antd4-codemod src
+```
+
+All set.
+
+The `codemod-v4` CLI prints each transformed file and snippet directly in the terminal, along with warnings for anything it could not transform automatically.
