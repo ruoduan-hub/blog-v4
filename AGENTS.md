@@ -37,7 +37,7 @@ Read [PRODUCT.md](./PRODUCT.md) before making UI, copy, or design decisions.
   - `i18n/locale-context.tsx`: Minimal `'use client'` context holding only `locale: Locale` for deeply nested client islands (e.g., `components/mdx/Pre.tsx`, `components/ui/dialog.tsx`). Never import full dictionaries into it.
 - `app/[locale]/`: All localized routes and root layout (`generateStaticParams` generates both `zh` and `en` statically):
   - `layout.tsx`, `page.tsx`, `Main.tsx`, `not-found.tsx`, `about/page.tsx`, `design/page.tsx`, `projects/page.tsx`, `blog/page.tsx`, `blog/page/[page]/page.tsx`, `blog/[...slug]/page.tsx`, `tags/page.tsx`, `tags/[tag]/page.tsx`, `tags/[tag]/page/[page]/page.tsx`.
-- `app/` root (non-localized): `api/newsletter/route.ts`, `robots.ts`, `sitemap.ts` (emits bilingual URLs + `alternates.languages`), `seo.tsx` (`genPageMetadata` with `locale`, `pathname`, `includeLanguageAlternates`), `theme-providers.tsx`, and generated `tag-data.json`.
+- `app/` root (non-localized): `api/newsletter/route.ts`, `robots.ts`, `sitemap.ts` (emits bilingual URLs + `alternates.languages`), `llms.txt/route.ts` & `en/llms.txt/route.ts` (`force-static` Markdown indexes following `llmstxt.org`, powered by `lib/content/llms.ts`), `seo.tsx` (`genPageMetadata` with `locale`, `pathname`, `includeLanguageAlternates`), `theme-providers.tsx`, and generated `tag-data.json`.
 - `data/`:
   - `data/blog/zh/<slug>.mdx` & `data/blog/en/<slug>.en.mdx`: 1:1 paired bilingual MDX posts.
   - `data/authors/default.mdx` & `data/authors/default.en.mdx`: Localized author profiles.

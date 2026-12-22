@@ -25,8 +25,8 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Skip internal routes, APIs, static assets, metadata/feed/search files, and paths with file extensions
-    '/((?!api|_next|_vercel|static|favicon\\.ico|robots\\.txt|sitemap\\.xml|feed\\.xml|en/feed\\.xml|search\\.json|search-zh\\.json|search-en\\.json|.*\\..*).*)',
+    // Skip internal routes, APIs, static assets, metadata/feed/search/llms files, and paths with file extensions
+    '/((?!api|_next|_vercel|static|favicon\\.ico|robots\\.txt|sitemap\\.xml|llms\\.txt|en/llms\\.txt|feed\\.xml|en/feed\\.xml|search\\.json|search-zh\\.json|search-en\\.json|.*\\..*).*)',
     // Allow blog slugs that contain dots (e.g. /blog/vue.config) to be rewritten/redirected cleanly
     '/blog/:path*',
     '/zh/blog/:path*',
